@@ -1,0 +1,384 @@
+"""Registro de capacidades opcionais: o nucleo nao conhece dominio pessoal.
+
+O nucleo (agente, ferramentas de arquivo/shell, memoria, voz, canais, Second
+Brain, painel) roda inteiro **sem nada registrado aqui**. E exactamente isso que
+o repo publico entrega, e a suite dele prova.
+
+Tudo que depende de um backend ou rotina pessoal — Agenda, backlog, estudos,
+carteira de ativos, focos, personas academicas, briefing montado sobre esses
+dados — entra por um *perfil*: um pacote Python importavel que chama
+``register()`` uma vez no boot.
+
+* perfil padrao: ``gaia_personal`` (existe so no repo privado);
+* ``GAIA_PROFILE`` troca o nome (ou desliga, com valor vazio).
+
+``Config.load()`` chama ``ensure_loaded()``, entao CLI, ``serve``, TUI e testes
+enxergam o mesmo conjunto de capacidades. Sem o pacote, nada acontece: o app
+segue generico.
+
+Nao existe entry point de empacotamento aqui de proposito: o repo privado nao
+precisaria empacotar o publico como dependencia de si mesmo, ``importlib`` e
+stdlib e o erro fica visivel na hora.
+"""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+import os
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+# Pacote que o repo privado instala/versiona com o perfil pessoal.
+DEFAULT_PROFILE = "gaia_personal"
+
+# Variavel que troca (ou desliga, com "") o perfil carregado.
+PROFILE_ENV = "GAIA_PROFILE"
+
+
+@dataclass(frozen=True)
+class Capability:
+    """Uma capacidade opcional, descrita pelo perfil que a instala.
+
+    Tudo aqui e opcional e por referencia (``Any``) para o nucleo nao importar
+    os modulos pessoais: quem chama ``register()`` e dono dos objetos.
+    """
+
+    id: str
+    # Personas/modos extras (objetos com ``key``, ``name``, ``summary``,
+    # ``directive``). O modo ``assistente`` e do nucleo, nunca do perfil.
+    personas: tuple[Any, ...] = ()
+    # Sinonimo falado -> chave da persona ("carreira" -> "trabalhadora").
+    aliases: dict[str, str] = field(default_factory=dict)
+    # Fabrica de ferramentas do agente: recebe o ``ToolContext`` e devolve os
+    # ``Tool`` da capacidade. Chamada por ``build_tools`` quando aplicavel.
+    tools: Callable[[Any], Sequence[Any]] | None = None
+    # Descritores do painel (``control.skills.Skill``).
+    skills: tuple[Any, ...] = ()
+    # Rotinas continuas (``control.routines.Routine``).
+    routines: tuple[Any, ...] = ()
+    # Corpo das rotinas que o perfil executa: id -> nome do metodo no mixin.
+    # O laco do nucleo so percorre o registry e resolve por aqui.
+    routine_handlers: dict[str, str] = field(default_factory=dict)
+    # Relogios internos que o "rodar agora" da tela precisa zerar.
+    routine_clocks: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # Agenda declarada (``control.automations.Automation``): recebe o ``Config``.
+    automations: Callable[[Any], Sequence[Any]] | None = None
+    # Mixins extras do ``Orchestrator`` (compostos por ``build_orchestrator``).
+    mixins: tuple[type, ...] = ()
+    # Comandos de barra do perfil (``controller.command_catalog.Command`` com
+    # ``handler``). Instalados no boot, aparecem no /ajuda e no web.
+    commands: tuple[Any, ...] = ()
+    # Telas extras do web: ``{"views": [{id, hash, title, script}]}``. O
+    # ``script`` e um arquivo .js servido em ``/static/`` e importado pela
+    # pagina; sem perfil, nenhuma tela extra existe.
+    views: dict[str, Any] | None = None
+    # Painel de abertura (foco/metas/lua): recebe o motor e devolve um dict de
+    # texto pronto (contrato em ``gaia_personal/dashboard.py``). Sem perfil,
+    # nao existe painel — as interfaces nao desenham card vazio.
+    dashboard: Callable[[Any], Any] | None = None
+    # Subcomandos de CLI do perfil: `cli_parser` recebe o parser para
+    # acrescentar os seus e `cli_commands` leva ``nome -> handler(cfg, args, ui)``
+    # (o nucleo so despacha; nao conhece o assunto).
+    cli_parser: Callable[[Any], None] | None = None
+    cli_commands: dict[str, Callable[..., Any]] = field(default_factory=dict)
+    # (`handler(cfg, args, ui)`; o nucleo chama em `asyncio.run`)
+    # Papeis que o perfil declara: ``{"agenda.enabled": "agenda do dia"}``.
+    # Entram no bloco adaptativo do prompt (``gaia/roles.py``).
+    roles: dict[str, str] = field(default_factory=dict)
+    # Schema das secoes de config que o perfil interpreta: nome da secao ->
+    # classe pydantic. O nucleo nao conhece nenhuma, mas o painel precisa do
+    # tipo e da faixa para editar o TOML sem chutar (``control/settings.py``).
+    config_models: dict[str, Any] = field(default_factory=dict)
+
+
+_CAPABILITIES: dict[str, Capability] = {}
+_LOADED = False
+# Pacote do perfil importado no boot (``None`` = nucleo puro). Guardado para
+# ``configure(cfg)`` poder chamar o gancho ``boot(cfg)`` depois, quando a
+# config existir.
+_PROFILE: Any = None
+
+
+def register(*capabilities: Capability) -> None:
+    """Registra (ou substitui, pelo id) capacidades do perfil."""
+    for capability in capabilities:
+        _CAPABILITIES[capability.id] = capability
+
+
+def unregister(capability_id: str) -> None:
+    _CAPABILITIES.pop(capability_id, None)
+
+
+def clear() -> None:
+    """Esvazia o registro (testes; o boot nunca chama isto)."""
+    _CAPABILITIES.clear()
+
+
+def capabilities() -> tuple[Capability, ...]:
+    return tuple(_CAPABILITIES.values())
+
+
+def get(capability_id: str) -> Capability | None:
+    return _CAPABILITIES.get(capability_id)
+
+
+def _root(package: str) -> str:
+    return package.split(".", 1)[0]
+
+
+def configure(cfg: Any) -> None:
+    """Gancho de config do perfil (``boot(cfg)``), depois do ``register()``.
+
+    O perfil e dono das secoes de dominio: ele usa a config para preencher
+    ``Config.extras`` com os defaults e aplicar o ambiente. Chamado por
+    ``Config.load`` **depois** de montar o `Config`; sem perfil e no-op.
+    """
+    arranque = getattr(_PROFILE, "boot", None) if _PROFILE is not None else None
+    if callable(arranque):
+        arranque(cfg)
+
+
+def ensure_loaded() -> None:
+    """Importa o perfil uma vez. Ausente = nucleo puro, sem erro."""
+    global _LOADED, _PROFILE
+    if _LOADED:
+        return
+    _LOADED = True
+
+    # `GAIA_PROFILE=""` desliga o perfil; so a variavel AUSENTE usa o padrao.
+    # (O `or` de antes transformava "" no pacote padrao e o repo publico
+    # carregaria `gaia_personal` se ele estivesse instalado.)
+    bruto = os.environ.get(PROFILE_ENV)
+    package = (DEFAULT_PROFILE if bruto is None else bruto).strip()
+    if not package:
+        return
+    try:
+        module = importlib.import_module(package)
+    except ModuleNotFoundError as exc:
+        # Pacote do perfil ausente e o caso normal do repo publico. Erro de
+        # import *dentro* do perfil e bug do perfil: sobe, nao pode passar
+        # silencioso (seria o app rodando sem metade das capacidades).
+        if str(exc.name or "") != _root(package):
+            raise
+        return
+    registrar = getattr(module, "register", None)
+    if callable(registrar):
+        registrar()
+        _install_commands()
+        _install_skills()
+        _install_routines()
+
+    # Guarda o pacote: `configure(cfg)` chama o gancho `boot(cfg)` quando a
+    # config existir (o `cli.main` importa o perfil antes de montar o parser,
+    # sem config nenhuma na mao).
+    _PROFILE = module
+
+    # Fora do pacote do perfil: um perfil pode ser so TOML (sem codigo) e
+    # declarar comandos em `[interface]`. Nada a fazer aqui nesse caso.
+
+
+def _install_commands() -> None:
+    """Publica no catalogo os comandos do perfil (idempotente)."""
+    from gaia.controller import command_catalog
+
+    if commands():
+        command_catalog.register(*commands())
+
+
+def _install_skills() -> None:
+    """Publica no painel as skills do perfil (idempotente)."""
+    from gaia.control import skills as skills_mod
+
+    if skills():
+        skills_mod.register(*skills())
+
+
+def _install_routines() -> None:
+    """Publica no painel as rotinas do perfil (idempotente)."""
+    from gaia.control import routines as routines_mod
+    from gaia.controller import routines as handlers_mod
+
+    if routines():
+        routines_mod.register(*routines())
+    for cap in _CAPABILITIES.values():
+        if cap.routine_handlers:
+            handlers_mod.register_handlers(cap.routine_handlers, cap.routine_clocks)
+
+
+def reset_loaded() -> None:
+    """Permite recarregar o perfil (testes)."""
+    global _LOADED, _PROFILE
+    _LOADED = False
+    _PROFILE = None
+
+
+# ------------------------------------------------------------------ consultas
+def commands() -> tuple[Any, ...]:
+    """Comandos de barra declarados pelo perfil."""
+    return tuple(c for cap in _CAPABILITIES.values() for c in cap.commands)
+
+
+def personas() -> tuple[Any, ...]:
+    """Personas extras do perfil, na ordem de registro."""
+    return tuple(p for cap in _CAPABILITIES.values() for p in cap.personas)
+
+
+def persona_aliases() -> dict[str, str]:
+    """Sinonimos falados de todas as capacidades (o nucleo fica com os seus)."""
+    aliases: dict[str, str] = {}
+    for cap in _CAPABILITIES.values():
+        aliases.update(cap.aliases)
+    return aliases
+
+
+def tools_for(ctx: Any) -> list[Any]:
+    """Ferramentas de todas as capacidades, na ordem de registro."""
+    encontradas: list[Any] = []
+    for cap in _CAPABILITIES.values():
+        if cap.tools is None:
+            continue
+        try:
+            encontradas.extend(cap.tools(ctx))
+        except Exception:  # capacidade quebrada nao derruba o nucleo
+            # Uma capacidade sem configuracao nao pode impedir o agente de
+            # subir; o painel mostra o erro da skill correspondente.
+            import logging
+
+            logging.getLogger("gaia.capabilities").warning(
+                "capacidade %s falhou ao montar ferramentas", cap.id, exc_info=True
+            )
+    return encontradas
+
+
+def skills() -> tuple[Any, ...]:
+    return tuple(s for cap in _CAPABILITIES.values() for s in cap.skills)
+
+
+def routines() -> tuple[Any, ...]:
+    return tuple(r for cap in _CAPABILITIES.values() for r in cap.routines)
+
+
+def automations(cfg: Any) -> list[Any]:
+    itens: list[Any] = []
+    for cap in _CAPABILITIES.values():
+        if cap.automations is None:
+            continue
+        itens.extend(cap.automations(cfg))
+    return itens
+
+
+def mixins() -> tuple[type, ...]:
+    return tuple(m for cap in _CAPABILITIES.values() for m in cap.mixins)
+
+
+def views() -> dict[str, Any]:
+    """Telas do web declaradas pelo perfil (vazio no repo publico)."""
+    for cap in _CAPABILITIES.values():
+        if cap.views:
+            return dict(cap.views)
+    return {}
+
+
+def install_cli(parser: Any) -> None:
+    """Deixa o perfil acrescentar subcomandos ao parser do `gaia`."""
+    for cap in _CAPABILITIES.values():
+        if cap.cli_parser is None:
+            continue
+        try:
+            cap.cli_parser(parser)
+        except Exception:  # parser quebrado nao impede o resto do CLI
+            import logging
+
+            logging.getLogger("gaia.capabilities").warning(
+                "capacidade %s falhou ao registrar CLI", cap.id, exc_info=True
+            )
+
+
+def cli_command(name: str) -> Callable[..., Any] | None:
+    """Handler do subcomando do perfil (``None`` quando o nucleo o conhece)."""
+    for cap in _CAPABILITIES.values():
+        handler = cap.cli_commands.get(name)
+        if handler is not None:
+            return handler
+    return None
+
+
+async def dashboard_payload(ctx: Any) -> dict[str, Any] | None:
+    """Painel do primeiro perfil que declarar um (``None`` sem perfil)."""
+    for cap in _CAPABILITIES.values():
+        if cap.dashboard is None:
+            continue
+        try:
+            dados = cap.dashboard(ctx)
+            if inspect.isawaitable(dados):
+                dados = await dados
+        except Exception:  # painel quebrado nao derruba a abertura
+            import logging
+
+            logging.getLogger("gaia.capabilities").warning(
+                "capacidade %s falhou ao montar o painel", cap.id, exc_info=True
+            )
+            continue
+        if isinstance(dados, dict) and dados:
+            return dados
+    return None
+
+
+def config_models() -> dict[str, Any]:
+    """Schema das secoes de config declaradas pelo perfil (vazio sem perfil)."""
+    modelos: dict[str, Any] = {}
+    for cap in _CAPABILITIES.values():
+        modelos.update(cap.config_models)
+    return modelos
+
+
+def roles(cfg: Any = None) -> dict[str, str]:
+    """Papeis declarados pelo perfil (secao/path do config -> frase)."""
+    declarados: dict[str, str] = {}
+    for cap in _CAPABILITIES.values():
+        declarados.update(cap.roles)
+    return declarados
+
+
+
+
+def orchestrator_base(base: type) -> type:
+    """Compõe o ``Orchestrator`` com os mixins que o perfil registrou.
+
+    O nucleo define a classe com os seus mixins; quem chama
+    (``cli_runtime``, ``serve``) passa por aqui para receber a composicao
+    final. Sem perfil, devolve a propria base.
+    """
+    extras = mixins()
+    if not extras:
+        return base
+    return type(base.__name__, (*extras, base), {"__module__": base.__module__})
+
+
+__all__ = [
+    "DEFAULT_PROFILE",
+    "PROFILE_ENV",
+    "Capability",
+    "automations",
+    "capabilities",
+    "clear",
+    "commands",
+    "config_models",
+    "configure",
+    "ensure_loaded",
+    "get",
+    "mixins",
+    "orchestrator_base",
+    "persona_aliases",
+    "personas",
+    "register",
+    "reset_loaded",
+    "roles",
+    "routines",
+    "skills",
+    "tools_for",
+    "unregister",
+    "views",
+]

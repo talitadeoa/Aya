@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/png" href="/static/icon.png">
+<title>Gaia — Control Center</title>
+<link rel="stylesheet" href="/control/static/control.css">
+</head>
+<body>
+<header>
+  <h1>Control Center</h1>
+  <span id="slot-instancia"></span>
+  <span id="pill-status" class="pill">aguardando</span>
+  <span id="pill-model" class="pill mono">—</span>
+  <span id="pill-provider" class="pill">—</span>
+  <span id="pill-key" class="pill mono" title="chave mascarada; nunca aparece inteira"></span>
+  <span id="status">informe o token para carregar</span>
+  <a class="pill" href="/" title="voltar para o chat">chat</a>
+  <button id="btn-token" class="pill" type="button">token</button>
+  <button id="btn-refresh" class="pill" type="button">atualizar</button>
+</header>
+
+<nav id="abas">
+  <button data-tab="overview" class="active" type="button">Overview</button>
+  <button data-tab="models" type="button">Models &amp; Providers</button>
+  <button data-tab="skills" type="button">Skills</button>
+  <button data-tab="automations" type="button">Automations</button>
+  <button data-tab="activity" type="button">Activity</button>
+  <button data-tab="errors" type="button">Error Center</button>
+  <button data-tab="settings" type="button">System Settings</button>
+</nav>
+
+<main>
+  <section id="tab-overview" class="tab active"></section>
+  <section id="tab-models" class="tab"></section>
+  <section id="tab-skills" class="tab"></section>
+  <section id="tab-automations" class="tab"></section>
+  <section id="tab-activity" class="tab"></section>
+  <section id="tab-errors" class="tab"></section>
+  <section id="tab-settings" class="tab"></section>
+</main>
+
+<div id="modal" class="modal" hidden>
+  <div class="modal-box">
+    <h2>Token do Control Center</h2>
+    <p class="dim">
+      É o valor de <code>GAIA_CONTROL_TOKEN</code> no <code>~/.config/gaia/.env</code>.
+      Ele é trocado por uma sessão (cookie <code>HttpOnly</code>) e vai no cabeçalho
+      uma única vez, nunca na URL. Desmarcado, nada do token fica guardado e a
+      sessão vale só até o navegador fechar (ou o servidor reiniciar).
+    </p>
+    <input id="input-token" type="password" placeholder="cole o token" autocomplete="off">
+    <label class="check">
+      <input id="input-lembrar" type="checkbox">
+      <span>lembrar o token neste navegador (refaz a sessão sozinho quando vencer)</span>
+    </label>
+    <div class="modal-actions">
+      <button id="btn-save-token" type="button" class="primary">salvar</button>
+      <button id="btn-clear-token" type="button">sair</button>
+      <button id="btn-close-modal" type="button">fechar</button>
+    </div>
+  </div>
+</div>
+
+<script src="/control/static/shared.js"></script>
+<script src="/control/static/control.js"></script>
+</body>
+</html>

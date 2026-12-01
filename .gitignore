@@ -1,0 +1,68 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+build/
+dist/
+
+# Segredos e configuracao local
+.env
+.env.*
+!.env.example
+*.key
+
+# Dados locais e pessoais (nunca versionar)
+.gaia/
+data/
+/config/
+config.toml.bak-*
+gaia.db
+gaia.db-*
+sb_index.db
+logs/
+models/
+tmp/
+*.personal.md
+memoria*.md
+# Ancorado na raiz e so no topo: sem a barra inicial, o macOS
+# (case-insensitive) ignorava o pacote gaia/secondbrain/ inteiro.
+/SecondBrain/
+cv/
+curriculo*.md
+*.pdf
+*.docx
+# Planilhas e afins: dado pessoal, nunca versionar (o repo e publico).
+# A planilha vive em ~/SecondBrain/planilhas/ e entra pelo backup do gmin.
+*.xlsx
+*.xls
+*.ods
+*.numbers
+*.csv
+*.tsv
+*.mp3
+*.wav
+*.aiff
+*.ogg
+*.sqlite
+*.pem
+agentes-chat-export.json
+
+# Markdown pessoal: por padrão ignora, mas docs do projeto entram
+*.md
+!README.md
+!CHANGELOG.md
+!AGENTS.md
+!docs/
+!docs/**
+
+# macOS
+.DS_Store
