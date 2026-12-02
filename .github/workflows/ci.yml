@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Instalar ferramentas
+        run: pip install "ruff>=0.15,<1" "mypy>=1.10,<3"
+      - name: Lint
+        run: ruff check gaia tests
+      - name: Tipos
+        run: mypy
+
+  test:
+    # Audio (sounddevice/PortAudio) e STT sao importados de forma tardia;
+    # a suite nao toca o hardware, entao roda em Linux.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Criar ambiente e instalar dependencias
+        run: |
+          uv venv --python 3.12
+          uv pip install --python .venv/bin/python -e ".[dev]"
+      - name: Testes
+        run: .venv/bin/python -m pytest -q

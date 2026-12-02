@@ -1,0 +1,284 @@
+# AGENTS.md — manual do agente que trabalha neste repo
+
+Fonte de verdade para agentes de código (humanos ou IA) que mexem na Gaia. Se o
+código e a documentação divergirem, **o código vence** — e a doc deve ser
+corrigida na mesma mudança. `README.md` é o manual do usuário; `docs/README.md`
+classifica o resto da documentação.
+
+## O que é
+
+Gaia: assistente pessoal local em Python 3.12. Fala e ouve em pt-BR (STT
+`faster-whisper` local, TTS `edge-tts`/`say`), roda um loop de agente próprio com
+ferramentas, guarda memória em SQLite + Second Brain em Markdown, e é proativa
+(lembretes, check-in, consolidação e sonho noturno). Roda em macOS e Linux,
+inclusive headless, controlada por Telegram ou por `gaia serve`.
+
+**Este repositório é o motor genérico.** Agenda, backlog, estudos, carteira,
+vagas e vocabulário de uma pessoa não vivem aqui: entram por um *perfil*
+(`profile.toml` + pacote Python que declara `Capability`). O núcleo não pode
+importar o pacote do perfil — ver `gaia/capabilities.py` e `docs/perfil.md`.
+
+## Comandos
+
+```bash
+# setup (o venv é obrigatório para os comandos abaixo)
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -e ".[dev]"
+
+# verificação — o CI roda exatamente estes três
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check gaia tests
+.venv/bin/mypy
+
+# uso
+.venv/bin/gaia                  # TUI (padrão; config interface.ui)
+.venv/bin/gaia -old             # terminal Rich
+.venv/bin/gaia --watch          # reinicia ao mudar .py
+.venv/bin/gaia ask "..."        # turno único, sem interface
+.venv/bin/gaia serve            # motor + HTTP/SSE + (opcional) Telegram
+.venv/bin/gaia --remote URL     # cliente fino do serve
+.venv/bin/gaia config --init    # cria ~/.config/gaia/config.toml
+.venv/bin/gaia doctor           # ambiente, provedor, voz, Second Brain
+```
+
+O CI (`.github/workflows/ci.yml`) instala as deps e roda `pytest`, `ruff check
+gaia tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
+
+## Mapa do código
+
+| Caminho | Responsabilidade |
+|---|---|
+| `gaia/cli.py`, `cli_parser.py`, `cli_commands.py`, `cli_integrations.py`, `cli_runtime.py`, `cli_serve.py` | entrada, subcomandos, bootstrap |
+| `gaia/config/` | modelo de config (pydantic), env `GAIA_*`, migração legada, template TOML, `Config.extras` |
+| `gaia/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, telas, mixins, roles, `config_models` |
+| `gaia/profile.py` | `profile.toml` (pasta do perfil), `gaia profile show/dir/export/import` |
+| `gaia/roles.py` | bloco adaptativo do prompt ("o que está instalado") |
+| `gaia/agent/runtime.py` | loop do agente: provedor, streaming, ferramentas, permissões |
+| `gaia/agent/session.py` | `AgentSession` e `SessionStore` (JSON em `sessions/`) |
+| `gaia/agent/providers/` | `factory.py` (presets), `openai_compat.py`, `anthropic.py` |
+| `gaia/agent/tools/` | `build_tools()` registra `read/list/glob/grep/write/edit/bash` + planilha/audiobook + `pi` (com `[pi] enabled`) + `criar_automacao`; agrega `Capability.tools` |
+| `gaia/controller/orchestrator.py` | cola entre UI e agente; conversa, sessão, workers |
+| `gaia/controller/turns.py` | execução de um turno, eventos, permissão |
+| `gaia/controller/commands.py` | comandos de barra (`/status`, `/modelo`, `/sonhar`…) + despacho dos comandos do perfil |
+| `gaia/controller/command_catalog.py` | catálogo dos comandos: ajuda do terminal, `GET /commands` e paleta do web |
+| `gaia/controller/modes.py` | personas/modos (prompt, não infraestrutura) |
+| `gaia/controller/prompt.py` | prompt em camadas (prefixo estável + bloco dinâmico) |
+| `gaia/controller/initiative.py` | lembretes e check-in proativo |
+| `gaia/controller/memory.py` | consolidação diária e sonho |
+| `gaia/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra e gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
+| `gaia/controller/scheduler.py` | agendador único: lê `automations`, calcula `due()`, chama o handler da skill, faz retry e notifica falha; despacha as `user:*` pela coluna `skill` |
+| `gaia/controller/routines.py` | gate único (`_routine_on`) e "rodar agora" das rotinas contínuas |
+| `gaia/memory/store.py` | SQLite (`gaia.db`, schema v11: conversations/turns/records/meta/reminders/**runs**/automations/routines/backlog_items) |
+| `gaia/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
+| `gaia/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
+| `gaia/interface/terminal.py` | UI Rich; `textual_app.py` | TUI |
+| `gaia/interface/remote.py` | `RemoteUI`: serializa eventos para o serve (fan-out + histórico) |
+| `gaia/serve/server.py` | HTTP + SSE + `/control`; `app.py` | ponte `OrchestratorTarget`; `voice.py` | modo voz do web; `control_api.py` | rotas do painel; `session.py` | nonces de cookie; `instances.py` | `instances.json` e sonda `/health`; `web.py`/`static/` | web |
+| `gaia/control/` | Control Center: `runs`, `skills`, `automations` (agenda + seed/load/retry), `routines`, `health`, `secrets`, `settings`, `providers`, `center` |
+| `gaia/agent/tools/automations.py` | ferramenta `criar_automacao` (aprovação obrigatória; só existe com `cfg`+`store`) |
+| `gaia/client/remote_client.py` | cliente `gaia --remote` |
+| `gaia/telegram/`, `whatsapp/`, `browser/` | canais e integrações |
+| `gaia/audiobook/` | PDF/texto → MP3: `extract.py` (PDF sem dependência), `normalize.py` (limpeza + capítulos), `jobs.py` (narração, ID3/CHAP), `service.py` (lote inbox→outbox) |
+| `gaia/pi/` | ponte com o pi: `config.py` (`[pi]` do TOML), `runner.py` (subprocesso `pi --print --mode json` → JSONL → `PiResult`) |
+
+## Fluxo de um turno
+
+1. A UI (terminal/TUI/Telegram/serve) chama `Orchestrator`.
+2. `turns.py` monta o prompt via `controller/prompt.py`, registra o turno no
+   `MemoryStore` e chama `AgentClient.prompt_async(session_id, ...)`.
+3. `AgentClient` fala direto com a API do provedor (sem servidor intermediário),
+   emite eventos (`TextDelta`, `ReasoningDelta`, `ToolStarted`,
+   `PermissionAsked`…) e executa ferramentas em thread (`asyncio.to_thread`).
+4. A UI consome eventos. No `serve`, `RemoteUI` serializa em `queue.Queue` e o
+   transporte HTTP/SSE entrega aos clientes.
+
+## Invariantes — não quebre
+
+- **Um único processo escritor.** `gaia serve` é dono do `gaia.db`, do Second
+  Brain, dos workers proativos e do poller do Telegram. Nunca rode dois
+  processos com o mesmo banco nem dois pollers do Telegram (409 `getUpdates` e
+  mensagem duplicada).
+- **A seta é única: o núcleo nunca importa o perfil.** `grep -rnE
+  "^\s*(from|import) gaia_personal" gaia --include=*.py` tem de sair vazio. O
+  perfil importa o núcleo à vontade; sem perfil, o app sobe genérico — e é isso
+  que a suíte prova (fixture `sem_perfil_instalado` em `tests/conftest.py`).
+- **Seção de domínio não mora no `Config`.** `[agenda]`, `[backlog]`,
+  `[briefing]`, `[career]`, `[estudos]`, `[focus]` e `[x]` chegam cruas em
+  `Config.extras`; o schema (e o default) é do perfil, publicado em
+  `Capability.config_models`. O núcleo lê caminho (`career.enabled`), não
+  modelo — `control/settings.py`, `control/routines.py`, `control/skills.py`,
+  `control/automations.py` e `roles.py` fazem atributo e depois `extras`.
+- **Canais têm escopo.** O modo ativo é salvo por canal (`mode` no `cli`,
+  `mode@telegram`/`mode@serve` fora dele). `channel` é `cli`, `telegram` ou
+  `serve`.
+- **Permissões são a fronteira de segurança.** `write`, `edit` e `bash` exigem
+  aprovação. `agent.auto_approve` é opt-in. No Telegram, `auto_approve` só vale
+  com `allowed_chat_id` fixado, e `bash/write/edit` continuam negados a menos
+  que `telegram.shell_access = true`. Em `serve`, a decisão remota passa pelo
+  `RemoteUI` (`POST /permission/{id}`).
+- **Segredos só no `.env`/ambiente**, nunca no TOML. A precedência é
+  ambiente/`.env` > `config.toml`. `Config.public_dict()` redige os segredos
+  conhecidos (`agent.api_key`, WhatsApp, Telegram, embed, `serve.token` e
+  `serve.control_token`).
+- **O Control Center tem token próprio.** `/control/api/*` exige
+  `GAIA_CONTROL_TOKEN`, nunca `GAIA_SERVE_TOKEN`. Sem ele, a API responde 503.
+  Toda resposta mascara segredo (`sk-…1234`) e nenhum valor completo aparece em
+  JSON ou log.
+- **Duas sessões de cookie, dois segredos.** O chat autentica com
+  `GAIA_SERVE_TOKEN` (`POST /session` -> cookie `gaia_chat`, `Path=/`); o painel
+  com `GAIA_CONTROL_TOKEN` (`POST /control/api/session` -> `gaia_control`,
+  `Path=/control`). Um nonce nunca vale no conjunto do outro, e o `Bearer`
+  continua aceito nas duas. Guardar token no `localStorage` é opt-in ("lembrar
+  token neste navegador"); o padrão é não guardar.
+- **`instances.json` é manual e nunca exposto.** Fica em `GAIA_DATA_DIR`
+  (segredos, `chmod 600`); `GET /instances` devolve só `id`/`name`/`url`/
+  `current`/`has_*_token` + status medido pelo servidor. O seletor **navega**
+  para a outra URL: cookie é por origem, então não há CORS com credenciais.
+- **Dados ficam fora do repo por padrão:** `~/.local/share/gaia`
+  (`GAIA_DATA_DIR`).
+- **Legado:** `ZAYA_*` é espelhado para `GAIA_*` e `zaya.db` é renomeado para
+  `gaia.db` na primeira execução. Não remova essa migração sem migrar os dados.
+- **Second Brain:** escrever fora da raiz é proibido; editar/excluir pede
+  confirmação, gera backup em `.gaia/backups` e move para `.gaia/trash`.
+- **Prompt em duas camadas:** prefixo estável (persona/preferências, cacheável) +
+  bloco dinâmico (data/hora/modo). Respeite isso ao adicionar contexto.
+- **Estilo do repo:** UI, mensagens e testes em português; comentários em ASCII
+  sem acento ("sessao", "execucao"). Evite dependência nova.
+- **Audiobook é estado em disco, não em banco.** `inbox` = pendente;
+  `processados`/`erros` = terminado (nunca reprocessa). Trechos já narrados ficam
+  em `tmp/<hash>/NNNN.mp3` para retomar após queda; só são apagados no sucesso.
+  A ferramenta `audiobook` roda em `asyncio.create_task` e devolve na hora — quem
+  entrega o MP3 é o canal (`AgentClient.set_audiobook_watch`), não a ferramenta.
+
+## Receitas
+
+- **Nova ferramenta:** crie o spec/handler em `gaia/agent/tools/`, registre em
+  `build_tools()` e marque `requires_approval=True` se alterar algo. Para
+  ferramenta de domínio, ela entra pelo perfil (`Capability.tools`), nunca aqui.
+- **Ferramenta `pi` (delegar código ao harness):** desligada por padrão em
+  `[pi] enabled = false`. O pi roda com `cwd = pi.workspace` (padrão
+  `~/pr-workspace`). O binário sai de `pi.binary`, do `PATH` ou de
+  `~/.pi/agent/bin/pi`. O GitHub **não** vai no `.env`: `gh auth login` grava
+  `~/.config/gh/hosts.yml` (600) e o subprocesso herda por `HOME`. Testes em
+  `tests/test_pi.py` (JSONL fake, nada de rede).
+- **Nova skill no Control Center (do núcleo):** adicione um `Skill(...)` em
+  `gaia/control/skills.py` (id, kind, `requires`, `provides`, `schedule_hint`,
+  `module`). Se tiver horário, descreva a janela em
+  `control/automations.py::describe` e registre o handler em
+  `controller/scheduler.py::_AUTOMATION_METHODS`. Se executar de verdade,
+  envolva o corpo com `record_run(...)` **depois** do gate de horário. Skill de
+  domínio entra por `Capability.skills`.
+- **Nova rota do chat:** adicione no `do_GET`/`do_POST` de
+  `gaia/serve/server.py` (atrás de `_autorizado()`), implemente o método
+  opcional no `OrchestratorTarget` (`gaia/serve/app.py`) e teste em
+  `tests/test_serve_web.py` (tela/comandos) ou `tests/test_serve.py`
+  (transporte).
+- **Nova rota do painel:** adicione no `get`/`post` de
+  `gaia/serve/control_api.py` e o método correspondente em
+  `gaia/control/center.py`. Toda rota `/control/api/*` exige
+  `GAIA_CONTROL_TOKEN` e teste em `tests/test_control_api.py`.
+- **Novo comando de barra (do núcleo):** adicione o `elif` em
+  `controller/commands.py:_handle_command` **e** o `Command(...)` em
+  `controller/command_catalog.py` (de lá saem a ajuda do terminal e a paleta do
+  web; `tests/test_command_catalog.py` compara catálogo × despacho por AST).
+  Comando de domínio entra por `Capability.commands` (com `handler`).
+- **Novo provedor:** edite `gaia/agent/providers/factory.py` (`PRESETS`,
+  `PUBLIC_PROVIDERS`, `preset_api_key`) e documente em `.env.example` e README.
+- **Novo campo de config:** adicione no modelo pydantic, em `_ENV_MAP`, no
+  `_DEFAULT_CONFIG_TEMPLATE` e em `.env.example`; atualize README se for
+  visível. Campo de domínio é do perfil (ele publica o schema em
+  `Capability.config_models` e aplica o env no `boot(cfg)`).
+- **Novo idioma do eco (tradução embaixo de cada mensagem):** é um item em
+  `ECHO_LANGUAGES`/`ECHO_LABELS`/`ECHO_NAMES` (`gaia/config/models.py`) mais a
+  tupla `(instrucao, system, titulo)` em `ECHO_PROMPTS` (`commands.py`). O
+  caminho é um só: `Orchestrator.translate_echo`. No `serve`, `IDIOMAS_ECO`
+  (`gaia/serve/app.py`) deriva a lista do config e `POST /language` troca
+  `interface.echo_language`. Testes: `tests/test_serve_web.py`,
+  `test_orchestrator.py` e `test_textual_app.py`.
+- **Novo modo:** `controller/modes.py` (`PERSONAS`) e teste em `test_modes.py`.
+  Modo de domínio entra por `Capability.personas`/`aliases`.
+- **Nova rotina contínua:** rotina é o que roda **sem horário declarado** —
+  boot, laço, evento ou varredura. São três passos:
+  1. o `Routine(...)` em `gaia/control/routines.py` (id namespaced, `trigger`,
+     `requires` com caminhos de config, `module`, `worker` e `runnable`);
+  2. o `id -> método` em `gaia/controller/routines.py::_ROUTINE_HANDLERS` **só**
+     se ela puder rodar à mão; se o laço tiver throttle, zere o relógio em
+     `_ROUTINE_CLOCKS`;
+  3. a chamada no laço dono passa por `_run_routine("id", handler, now)` (e o
+     boot por `_routine_on("id")`). **Nunca** um `if` solto no laço: o gate tem
+     de ser um só, senão a rotina nasce sem checkbox no painel.
+  A pausa mora na tabela `routines` (schema v9) como **override**: linha ausente
+  = ligada. Disparo automático **não** grava `runs`; só `trigger=manual` grava.
+  Rotina de domínio entra por `Capability.routines`/`routine_handlers`.
+- **Nova automação (do núcleo):** `controller/initiative.py`; use `claim_meta`
+  para garantir "uma vez por dia". Automação de domínio entra por
+  `Capability.automations` + `scheduler.register_automation_methods` (handler,
+  relógios de tentativa e `intervals`).
+- **Nova tela do web:** o núcleo só tem o mecanismo (`carregarTelas`, containers
+  `[data-view]`, `eventoDaTelaDoPerfil`). Tela de domínio é um módulo ES
+  declarado em `Capability.views` (contrato no `index.html` e em
+  `docs/perfil.md`); o `.js` é servido por `web.profile_asset` com allowlist do
+  registro, nunca da URL.
+- **Proteger branch no GitHub:** `scripts/branches-protegidas.sh` aplica o
+  ruleset `protege-branch-padrao` na branch padrão (proíbe `deletion` e
+  `non_fast_forward`, sem `bypass_actors`). O dono vem de `OWNER` ou do login do
+  `gh auth`. Rode `--check` antes; é idempotente.
+
+## Armadilhas já descobertas
+
+- **SSE:** assine a fila **antes** de enviar os cabeçalhos; o cliente dispara no
+  header e o evento se perde para sempre.
+- **Permissão:** quem espera é o `RemoteUI`, não o `Target`; o transporte
+  resolve a UI primeiro e só depois avisa o alvo (senão trava até o timeout).
+- **`ui.permission` precisa de `request_id`**; sem ele, nega por padrão.
+- **Texto final do turno** no `serve`/web vem em `run_finished.text`; o
+  `stream_end` pode chegar sem texto (provedor sem deltas).
+- **Reindex no start** roda antes de `servidor.start()`; com índice frio o HTTP
+  fica sem resposta por minutos. Evite `reindex_on_start` no serve.
+- **SIGTERM leva ~13 s** (worker de memória com `shield`); cada deploy paga isso.
+- **`bash` não é sandbox:** o guard de caminho cobre `read/write/edit/list/glob/
+  grep`, não o shell. O env do subprocesso herda o `.env` inteiro (chaves e
+  tokens) — trate como pendência de segurança.
+- **`always` de permissão** hoje é global ao processo, não à sessão (pendência
+  registrada em `docs/prompt-correcoes.md`).
+- **Rotina com gate duplicado escapa do painel.** Se o laço fizer
+  `if self.cfg.x.enabled:` antes de chamar a rotina, o checkbox do painel não tem
+  efeito nenhum. O gate de config mora em `Routine.requires`; no laço só pode
+  existir `_run_routine`/`_routine_on`.
+- **Seção do perfil ausente = default, não "desligado".** O núcleo não tem o
+  schema: sem o pacote, `extras` fica vazio e `automations._configured`/
+  `routines.config_value` consideram o caminho **ligado** (só um `false`
+  explícito desliga). Quem publica o default é o perfil, no `boot(cfg)`.
+- **Rotina não grava `run` a cada ciclo.** `_memory_loop` e `_proactive_loop`
+  rodam a cada 30-60 s: registrar todo ciclo encheria a tabela `runs`. Só
+  `trigger=manual` (o "rodar agora" da tela) registra.
+
+## Testes
+
+- `pytest` com `asyncio_mode = "auto"`; use `tmp_path` para dados e fakes para
+  rede/provedor. A suíte não toca microfone, rede nem baixa modelos.
+- Padrões úteis: `tests/test_agent.py` (ferramentas/provider),
+  `tests/test_orchestrator.py` (fluxo), `tests/test_serve_app.py` (thread↔loop),
+  `tests/test_telegram.py` (permissões), `tests/test_config.py` (env/TOML),
+  `tests/test_capabilities.py` (mecanismo das capacidades).
+- A fixture `sem_perfil_instalado` (autouse) desliga o perfil: a suíte prova o
+  núcleo genérico. Onde o teste precisa de domínio, ele instala uma capacidade
+  de teste (`tests/agenda_de_teste.py`, `tests/rotinas_de_teste.py`).
+- Para bug, escreva o teste que reproduz antes de corrigir; para permissão,
+  teste os dois lados (auto_approve e shell_access).
+
+## Status e backlog
+
+- Control Center: fases A e B implementadas (`gaia/control/`, `/control`);
+  fase C em andamento (schema v7, agendador único, retry com backoff em
+  `network`/`unknown`, notificação de falha no Telegram). Faltam em C: rotas
+  `run`/`pause`/`resume`/`runs` do painel, CRUD de skills e botões na UI do
+  `/control`. Fases D/E não implementadas.
+- Segurança pendente: sandbox/env do `bash`, lock no `POST /turn`, aprovação
+  remota vs. callback do Telegram, timeout de permissão,
+  `docs/prompt-correcoes.md` (spec ativa: lembretes perdidos, `always` por
+  sessão, truncamento do `bash` mantendo o fim).
+- Memória: o schema v6 (`facts`, `recall`, check-in 18h) **não** está
+  implementado; o código está no schema v5.
+- O domínio (Agenda, backlog, estudos, carteira, vagas) vive no repositório do
+  perfil, que não é público. Nada de vocabulário pessoal neste repo.
