@@ -344,7 +344,7 @@ O que ainda **não** existe: as rotas equivalentes no painel `/control`
 na tela de automações do chat), CRUD de skills no painel, níveis de autonomia
 da proatividade (`observe`/`inform`/`act`), retenção
 de execuções e exportação de diagnóstico. O estado item por item está em
-`docs/plans/2026-11-22-control-center-fases-cde.md`.
+`docs/automacoes-e-rotinas.md`.
 
 **Voz:** `F` fala uma vez, `V` alterna a voz, `C` liga a escuta contínua
 (microfone aberto: fala → executa → responde → volta a ouvir), `M` silencia.
@@ -664,7 +664,7 @@ gaia config --force  # sobrescreve
 ```
 
 A maioria dos campos tem uma variável `GAIA_*` correspondente (veja
-`.env.example` e `_ENV_MAP` em `gaia/config.py`).
+`.env.example` e `_ENV_MAP` em `gaia/config/env.py`).
 Configurações no formato antigo (`[opencode]`, `GAIA_OPENCODE_*`) ainda são
 aceitas e migradas na leitura.
 

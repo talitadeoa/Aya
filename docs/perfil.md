@@ -8,7 +8,7 @@ portas, todas sem tocar no código do nucleo:
 |---|---|---|
 | `profile.toml` | seções de config que o núcleo não conhece (`[agenda]`, `[estudos]`, `[meu_app]`…) | `~/.config/gaia/profile/profile.toml` |
 | `[interface]` do TOML/perfil | nome de quem usa, personas em texto, sinônimos falados, contexto do projeto | config |
-| pacote Python | o que precisa de código: ferramentas, telas, rotinas, mixins | `GAIA_PROFILE` (padrão `gaia_personal`) |
+| pacote Python | o que precisa de código: ferramentas, telas, rotinas, mixins | `GAIA_PROFILE` (vazio = sem perfil) |
 
 ## 1. `profile.toml` — dados e schemas
 
@@ -89,7 +89,8 @@ suíte do repo público prova (`tests/test_capabilities.py`).
 As seções de domínio (`[agenda]`, `[estudos]`, `[briefing]`, `[career]`,
 `[backlog]`, `[focus]`, `[x]`) **não** são campos do `Config`: chegam cruas em
 `Config.extras`, de onde o pacote do perfil as lê com o próprio modelo
-(`gaia_personal/config.py::secao`).
+(um leitor como `secao(cfg, "agenda", Modelo)`, que aceita o
+dicionario do `extras` e devolve o modelo validado).
 
 ```toml
 # profile.toml (ou o config.toml local, que ganha seção por seção)
@@ -120,7 +121,8 @@ Regras:
   então seção ausente vale o default (e não "desligado"). Sem pacote, `extras`
   fica vazio e nada de domínio existe;
 - **ambiente vence**: as variáveis `GAIA_*` do domínio continuam valendo e são
-  aplicadas pelo perfil depois do TOML (`gaia_personal/env.py::ENV_MAP`).
+  aplicadas pelo perfil depois do TOML (um `ENV_MAP` proprio, aplicado
+  no `boot(cfg)`).
   Precedência: ambiente/`.env` > TOML > default;
 - **o painel não perde a edição**: o perfil publica o schema em
   `capabilities.config_models()` e `control/settings.py` usa esse schema para

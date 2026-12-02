@@ -130,7 +130,7 @@ worker parado ou última execução falhou).
   simplesmente não mostra o botão.
 - Ids são contrato de teste (`tests/test_control_routines.py`,
   `tests/test_routines_gate.py`): não renomeie sem atualizar os testes e o
-  plano `docs/plans/2026-11-24-rotinas-continuas.md`.
+  registry `gaia/control/routines.py`.
 
 ---
 
@@ -226,7 +226,7 @@ aliases válidos (`ALIASES` em `modes.py`).
 2. Registre o handler em `gaia/controller/scheduler.py::_AUTOMATION_METHODS`.
 3. Instrumente com `runs` (`kind`/`status`/`detail`) — sem run, o painel mostra
    "nunca" e não há retry.
-4. Atualize `tests/test_control_automations.py`, `tests/test_runs_instrumentation.py`
+4. Atualize `tests/test_control_automations.py`, `tests/test_scheduler.py`
    e `tests/test_scheduler.py`.
 5. Confira a seção do README que descreve horários.
 
@@ -262,9 +262,8 @@ Verificação completa antes de commit: `.venv/bin/python -m pytest -q &&
 
 ## 8. História
 
-- [`plans/2026-11-22-control-center-fases-cde.md`](plans/2026-11-22-control-center-fases-cde.md)
-  — scheduler único, tabela `automations`, retry.
-- [`plans/2026-11-24-rotinas-continuas.md`](plans/2026-11-24-rotinas-continuas.md)
-  — rotinas contínuas e tabela `routines`.
-- [`plans/2026-11-24-automacoes-pelo-chat.md`](plans/2026-11-24-automacoes-pelo-chat.md)
-  — `criar_automacao` e confiança por regras.
+As três peças chegaram juntas e moram no código: agendador único
+(`gaia/controller/scheduler.py`, tabela `automations`), rotinas contínuas
+(`gaia/control/routines.py`, tabela `routines`) e `criar_automacao` com
+confiança por regras (`gaia/controller/automation_builder.py`). Os planos de
+sessão que as desenharam ficam no repositório do perfil.
