@@ -278,7 +278,7 @@ gaia tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
   remota vs. callback do Telegram, timeout de permissão,
   `docs/prompt-correcoes.md` (spec ativa: lembretes perdidos, `always` por
   sessão, truncamento do `bash` mantendo o fim).
-- Memória: o schema v6 (`facts`, `recall`, check-in 18h) **não** está
-  implementado; o código está no schema v5.
+- Memória: `docs/memoria-plano.md` descreve o schema v6 (`facts`, `recall`,
+  check-in 18h) — **não** implementado.
 - O domínio (Agenda, backlog, estudos, carteira, vagas) vive no repositório do
   perfil, que não é público. Nada de vocabulário pessoal neste repo.

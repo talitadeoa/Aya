@@ -19,7 +19,7 @@ Leia antes de editar:
 - `gaia/controller/initiative.py` — loop proativo e lembretes.
 - `gaia/controller/voice.py` — loop contínuo de voz (também dispara lembretes).
 - `gaia/memory/store.py` — SQLite (schema v4), tabela `reminders`.
-- `gaia/config/models.py` — `ProactiveConfig` e `AgentConfig`.
+- `gaia/config.py` — `ProactiveConfig` e `AgentConfig`.
 - `tests/test_memory.py`, `tests/test_proactive.py`, `tests/test_turns_events.py` — padrão de teste.
 
 ## Regras de escopo (importantes)
@@ -68,7 +68,7 @@ idêntico: `_proactive_loop` (`initiative.py:104`) e o loop de voz
 
 ### Onde mexer
 
-- `gaia/config/models.py`, em `ProactiveConfig`: adicionar
+- `gaia/config.py`, em `ProactiveConfig` (linha ~222): adicionar
   `reminder_grace_hours: float = 3.0` com comentário explicando que é o limite
   entre "atrasado" e "perdido".
 - `gaia/memory/store.py`: adicionar método `due_reminders_split(now_iso, cutoff_iso)`
@@ -190,7 +190,7 @@ verifique antes em `tests/test_agent.py`):
    `test_reminders`, `test_permissions`, `test_turns_events` e `test_telegram`.
 2. `uv run ruff check gaia tests` — sem novos avisos.
 3. Revisar o diff: `git diff --stat` não pode listar arquivos fora de
-   `gaia/agent/`, `gaia/controller/initiative.py`, `gaia/config/models.py`,
+   `gaia/agent/`, `gaia/controller/initiative.py`, `gaia/config.py`,
    `gaia/memory/store.py` e `tests/`.
 4. Entregar um resumo curto: o que mudou, os testes novos, e **o que ficou de
    fora** e por quê.

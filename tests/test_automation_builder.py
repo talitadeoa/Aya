@@ -28,7 +28,8 @@ from gaia.controller.automation_builder import (
     score,
     window_for,
 )
-from tests.agenda_de_teste import SKILL_AGENDA, SKILL_ESTUDOS, ajustar
+from tests.agenda_de_teste import SKILL_AGENDA, SKILL_ESTUDOS
+from tests.agenda_de_teste import ajustar
 
 
 # 23/11/2026 e uma segunda-feira. 27/11/2026 e sexta.
