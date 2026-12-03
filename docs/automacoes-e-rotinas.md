@@ -175,7 +175,8 @@ sobrevive a F5 e ao voltar do navegador). Ela desenha um `GET /automations`:
 3. **Rotinas contínuas** — mesmo cartão, com gatilho no lugar da janela;
    "rodar agora" só quando `runnable`.
 
-O card do aside mostra as próximas 3 execuções e avisa atrasadas/falhas.
+O card do header saiu de cena; quem abre a tela e o card **automações** do
+aside (clique no card, que tambem mostra as próximas 3 execuções).
 
 ### Rotas (token do chat `GAIA_SERVE_TOKEN`)
 

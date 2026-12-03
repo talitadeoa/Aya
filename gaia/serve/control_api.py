@@ -138,6 +138,40 @@ def post(handler: Any, rota: str, corpo: dict[str, Any]) -> None:
                 return
             handler._json(HTTPStatus.OK, centro.switch_model(slug))
             return
+        if rota == "/control/api/provider":
+            # Seletor de provedor do painel: {provider, model?}. Sem `model`
+            # vale o padrao/ultimo usado do preset; com ele, o slug exato.
+            nome = str(corpo.get("provider") or "").strip()
+            if not nome:
+                handler._erro(
+                    HTTPStatus.BAD_REQUEST, "empty_provider", "provedor vazio"
+                )
+                return
+            handler._json(
+                HTTPStatus.OK,
+                centro.switch_provider(nome, str(corpo.get("model") or "")),
+            )
+            return
+        if rota == "/control/api/thinking":
+            handler._json(
+                HTTPStatus.OK, centro.set_thinking(str(corpo.get("level") or ""))
+            )
+            return
+        if rota.startswith("/control/api/provider-key/"):
+            # Colar a chave de um provedor pela tela. Ela vai para o .env
+            # (chmod 600, backup) e nunca volta inteira: a resposta traz so a
+            # mascara, igual `/control/api/secrets`.
+            nome = rota[len("/control/api/provider-key/") :].strip("/")
+            if not nome:
+                handler._erro(
+                    HTTPStatus.BAD_REQUEST, "missing_provider", "provider vazio"
+                )
+                return
+            handler._json(
+                HTTPStatus.OK,
+                centro.set_provider_key(nome, str(corpo.get("value") or "")),
+            )
+            return
         if rota.startswith("/control/api/providers/") and rota.endswith("/test"):
             nome = rota[len("/control/api/providers/") : -len("/test")].strip("/")
             if not nome:

@@ -16,6 +16,32 @@ class ProviderError(RuntimeError):
         self.body = body
 
 
+# Nivel de raciocinio -> esforco do wire (OpenAI/xAI/gateways compativeis) e
+# orcamento de tokens do Anthropic. Os numeros nao sao "o maximo": thinking
+# pago so ajuda quando a tarefa pede; alto demais encarece todo turno.
+_EFFORT = {
+    "off": "none",
+    "leve": "low",
+    "medio": "medium",
+    "alto": "high",
+}
+_THINKING_BUDGET = {
+    "leve": 2048,
+    "medio": 8192,
+    "alto": 24576,
+}
+
+
+def reasoning_effort(level: str) -> str:
+    """Valor de ``reasoning_effort`` para o nivel (``""`` = nao mandar)."""
+    return _EFFORT.get((level or "").strip().lower(), "")
+
+
+def thinking_budget(level: str) -> int:
+    """Orcamento de tokens de thinking do Anthropic (0 = nao mandar)."""
+    return _THINKING_BUDGET.get((level or "").strip().lower(), 0)
+
+
 @dataclass
 class ChatRequest:
     model: str
@@ -29,6 +55,10 @@ class ChatRequest:
     # Marca tambem a ultima mensagem: o prefixo da conversa passa a ser
     # reaproveitado no turno seguinte (Anthropic).
     cache_messages: bool = False
+    # Nivel de raciocinio pedido (``off`` | ``leve`` | ``medio`` | ``alto``).
+    # ``""`` = o padrao do provedor. Cada adaptador traduz no formato dele e
+    # ignora quando o endpoint nao conhece o parametro.
+    thinking: str = ""
 
 
 @dataclass

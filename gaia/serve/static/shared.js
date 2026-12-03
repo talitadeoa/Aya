@@ -6,6 +6,7 @@
  *   - `api`       : fetch same-origin com cookie, `Bearer` opcional e erro tipado
  *   - `instances` : lista de `instances.json`, seletor no header e troca de máquina
  *   - `header`    : pinta instância/modelo/provedor/chave mascarada/modo
+ *   - `temas`     : paleta do web (`themes.css`), seletor do header e `localStorage`
  *
  * Regra de credencial (a mesma nos dois lados):
  *   1. O token (`GAIA_SERVE_TOKEN` no chat, `GAIA_CONTROL_TOKEN` no painel) só é
@@ -134,6 +135,94 @@
     },
   };
 
+  /* -------------------------------------------------------------------- temas */
+  /**
+   * Paleta do web. O CSS vive em `/static/themes.css` (um bloco `[data-theme]`
+   * por tema, as mesmas cores do app Agenda); aqui só ficam os rótulos, o
+   * `localStorage` e o seletor do header.
+   *
+   * "Claro do sistema" e "Escuro do sistema" não têm `data-theme`: sem o
+   * atributo valem os blocos `:root`/`prefers-color-scheme` do CSS — é o
+   * comportamento de quem nunca abriu o seletor.
+   */
+  const TEMAS = [
+    { id: "sistema", rotulo: "Como o sistema", tom: "auto" },
+    { id: "catppuccin-light", rotulo: "Catppuccin Latte", tom: "light" },
+    { id: "dracula-light", rotulo: "Dracula Claro", tom: "light" },
+    { id: "golden-hour", rotulo: "Golden Hour", tom: "light" },
+    { id: "catppuccin", rotulo: "Catppuccin Mocha", tom: "dark" },
+    { id: "obsidian-forge", rotulo: "Forja Obsidiana", tom: "dark" },
+    { id: "dracula-night", rotulo: "Dracula", tom: "dark" },
+    { id: "midnight", rotulo: "Meia-noite", tom: "dark" },
+  ];
+  const CHAVE_TEMA = "gaia.tema";
+
+  const temas = {
+    lista: TEMAS,
+
+    /** Tema gravado neste navegador (`""` quando nunca escolheu). */
+    atual() {
+      try {
+        const guardado = localStorage.getItem(CHAVE_TEMA) || "";
+        return temas.existe(guardado) ? guardado : "";
+      } catch (_) {
+        return "";
+      }
+    },
+
+    existe(id) {
+      return TEMAS.some((tema) => tema.id === id) && id !== "sistema";
+    },
+
+    /**
+     * Aplica o tema no documento. Sem `id` (ou `"sistema"`), remove o
+     * `data-theme` e o CSS volta a seguir o `prefers-color-scheme` (o
+     * `color-scheme` de cada bloco em `themes.css` acompanha).
+     */
+    aplicar(id) {
+      const raiz = document.documentElement;
+      const escolhido = temas.existe(id) ? id : "";
+      if (escolhido) raiz.dataset.theme = escolhido;
+      else delete raiz.dataset.theme;
+      return escolhido;
+    },
+
+    /** Aplica e grava (opt-in do navegador, não do servidor: é só cor). */
+    escolher(id) {
+      const escolhido = temas.aplicar(id);
+      try {
+        if (escolhido) localStorage.setItem(CHAVE_TEMA, escolhido);
+        else localStorage.removeItem(CHAVE_TEMA);
+      } catch (_) {
+        /* navegador sem storage: o tema vale só nesta página */
+      }
+      return escolhido;
+    },
+
+    /**
+     * Seletor do header (`<select class="pill temas">`). Devolve o elemento;
+     * quem chama não precisa de CSS próprio (a classe `.pill` já existe nas
+     * duas telas).
+     */
+    seletor() {
+      const atual = temas.atual() || "sistema";
+      const select = el(
+        "select",
+        {
+          class: "pill temas",
+          id: "seletor-tema",
+          title: "tema da interface (fica só neste navegador)",
+          "aria-label": "tema da interface",
+        },
+        TEMAS.map((tema) =>
+          el("option", { value: tema.id, selected: tema.id === atual }, tema.rotulo),
+        ),
+      );
+      select.addEventListener("change", () => temas.escolher(select.value));
+      return select;
+    },
+  };
+
   /* ----------------------------------------------------------------- chamadas */
   /** fetch same-origin com cookie; `Bearer` só se houver token (fallback). */
   async function api(caminho, opcoes = {}) {
@@ -231,6 +320,17 @@
   };
 
   /* ------------------------------------------------------------------- header */
+  // Rotulo do nivel de raciocinio (`agent.thinking`). "" = padrao do provedor:
+  // nao mandar `reasoning_effort`/`budget_tokens` nenhum e o que faz o gateway
+  // escolher sozinho. Os mesmos rotulos do painel (`THINKING_LABELS`).
+  const THINKING = [
+    { key: "", label: "padrão" },
+    { key: "off", label: "sem raciocínio" },
+    { key: "leve", label: "leve" },
+    { key: "medio", label: "médio" },
+    { key: "alto", label: "alto" },
+  ];
+
   const header = {
     /**
      * Pinta nome da instância, modelo, provedor, chave mascarada e modo.
@@ -255,23 +355,32 @@
       return { instancia, chave };
     },
 
-    /** Quadro lateral com o estado do motor (modelo, provedor, chave, modo). */
+    /** Quadro lateral com o estado do motor (modelo, provedor, chave, modo).
+     *
+     * O cartao e o botao: um clique abre o dialog `#motor-config` (provedor,
+     * modelo, chave e nivel de raciocinio). Quem decide o que fazer com o
+     * clique e a tela — aqui so o `<button>` e o conteudo.
+     */
     cartao(engine) {
       const dados = engine || {};
       const linha = (rotulo, valor) =>
         el("div", { class: "linha-info" }, el("span", { class: "dica" }, rotulo), el("span", {}, valor || "—"));
+      const nivel = THINKING.find((item) => item.key === (dados.thinking || "")) || THINKING[0];
       return el(
         "div",
         { class: "cartao-motor" },
-        el("div", { class: "dica" }, "motor"),
+        el("div", { class: "dica" }, "motor · trocar"),
         linha("modelo", dados.model),
-        linha("provedor", dados.provider),
+        linha("provedor", dados.provider_label || dados.provider),
         linha("chave", dados.masked || (dados.has_key ? "(oculta)" : "sem chave")),
-        linha("origem", dados.auth_source),
+        linha("raciocínio", nivel.key ? nivel.label : "padrão"),
         linha("modo", dados.mode),
       );
     },
+
+    /** Lista de niveis de raciocinio (`[{key,label}]`), do padrao ao alto. */
+    thinking: THINKING,
   };
 
-  window.Gaia = { api, auth, el, header, instances, texto };
+  window.Gaia = { api, auth, el, header, instances, temas, texto };
 })();

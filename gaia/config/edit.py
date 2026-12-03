@@ -95,11 +95,47 @@ def save_agent_model(
     return target
 
 
+def save_agent_thinking(level: str, path: Path | None = None) -> Path:
+    """Grava ``agent.thinking`` no TOML preservando comentarios.
+
+    Mesma edicao linha a linha de ``save_agent_model`` (e a mesma copia
+    ``.bak``): valor vazio vira ``""``, que e como o TOML diz "padrao do
+    provedor". A chave e criada dentro de ``[agent]`` quando ainda nao existe.
+    """
+    target = Path(path or Config.default_config_path()).expanduser()
+    valor = (level or "").strip().lower()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if target.is_file():
+        original = target.read_text(encoding="utf-8")
+        backup = target.with_suffix(target.suffix + ".bak")
+        backup.write_text(original, encoding="utf-8")
+        lines = original.splitlines()
+    else:
+        original = ""
+        lines = []
+    bounds = _agent_section_bounds(lines)
+    if bounds is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.extend(["[agent]", f'thinking = "{valor}"'])
+    else:
+        start, end = bounds
+        if not _replace_agent_key(lines, "thinking", valor, start, end):
+            insert_at = end
+            while insert_at > start and not lines[insert_at - 1].strip():
+                insert_at -= 1
+            lines.insert(insert_at, f'thinking = "{valor}"')
+    updated = "\n".join(lines).rstrip("\n") + "\n"
+    if updated != original:
+        target.write_text(updated, encoding="utf-8")
+    return target
+
+
 def model_env_override(env: dict[str, str] | None = None) -> list[str]:
     """Variaveis que sobrescrevem o modelo do TOML na proxima inicializacao."""
     source = os.environ if env is None else env
     return [
         name
-        for name in ("GAIA_AGENT_PROVIDER", "GAIA_AGENT_MODEL")
+        for name in ("GAIA_AGENT_PROVIDER", "GAIA_AGENT_MODEL", "GAIA_AGENT_THINKING")
         if str(source.get(name) or "").strip()
     ]

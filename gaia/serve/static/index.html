@@ -6,15 +6,24 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/png" href="/static/icon.png">
 <title>Gaia</title>
+<link rel="stylesheet" href="/static/themes.css">
+<script>
+/* Aplica o tema ANTES de pintar: sem isto a pagina aparece no tema padrao e
+ * troca na frente da pessoa (flash). A logica de verdade vive em
+ * `/static/shared.js` (`window.Gaia.temas`); aqui e so a leitura do storage. */
+(function () {
+  try {
+    var tema = localStorage.getItem("gaia.tema");
+    if (tema) document.documentElement.dataset.theme = tema;
+  } catch (_) { /* storage bloqueado: segue o sistema */ }
+})();
+</script>
 <style>
   :root {
-    --bg: #0f1216; --panel: #161b22; --panel2: #1c232c; --line: #2a3340;
-    --fg: #e6edf3; --dim: #8b98a5; --accent: #7cc7a0; --warn: #e3b341;
-    --err: #f2777a; --user: #2b3a4a; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  }
-  @media (prefers-color-scheme: light) {
-    :root { --bg:#f6f7f9; --panel:#fff; --panel2:#eef1f5; --line:#d8dee6; --fg:#1b2126;
-            --dim:#5a6a78; --accent:#1f7a55; --user:#dfe9f3; }
+    /* As cores saem de `/static/themes.css` (um bloco `[data-theme]` por tema,
+       com a paleta do app Agenda). Aqui so ficam as fontes — o tema nunca
+       redefine o que nao e cor. */
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -39,22 +48,21 @@
   select.pill { color: var(--fg); font: inherit; font-size: 12px; }
   .instancia { display: inline-flex; align-items: center; gap: 6px; }
   .instancia-status:empty { display: none; }
-  #modelos-lista, #sessoes-lista, #modos-lista, #idiomas-lista {
+  #sessoes-lista, #modos-lista, #idiomas-lista {
     list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto;
-  }  #modelos-lista li, #sessoes-lista li, #modos-lista li, #idiomas-lista li {
+  }  #sessoes-lista li, #modos-lista li, #idiomas-lista li {
     padding: 7px 9px; border-radius: 8px; font-size: 13px; cursor: pointer;
   }
-  #modelos-lista li { font-family: var(--mono); font-size: 12.5px; }
-  #modelos-lista li:hover, #sessoes-lista li:hover, #modos-lista li:hover,
+  #sessoes-lista li:hover, #modos-lista li:hover,
   #idiomas-lista li:hover { background: var(--panel2); }
-  #modelos-lista li.atual, #sessoes-lista li.atual, #modos-lista li.atual,
+  #sessoes-lista li.atual, #modos-lista li.atual,
   #idiomas-lista li.atual { color: var(--accent); font-weight: bold; }
-  #modelos-lista li.atual::before, #sessoes-lista li.atual::before,
+  #sessoes-lista li.atual::before,
   #modos-lista li.atual::before, #idiomas-lista li.atual::before { content: "● "; }
-  #modelos-lista li:not(.atual)::before, #sessoes-lista li:not(.atual)::before,
+  #sessoes-lista li:not(.atual)::before,
   #modos-lista li:not(.atual)::before,
   #idiomas-lista li:not(.atual)::before { content: "○ "; color: var(--dim); }
-  #modelos-lista p, #sessoes-lista p, #modos-lista p, #idiomas-lista p {
+  #sessoes-lista p, #modos-lista p, #idiomas-lista p {
     color: var(--dim); font-size: 13px; padding: 8px 4px;
   }
   .sessao-meta { font-size: 11px; color: var(--dim); font-family: var(--mono); }
@@ -105,6 +113,9 @@
           padding: 14px; display: flex; flex-direction: column; gap: 10px; }
   .cartao-motor { border: 1px solid var(--line); border-radius: 10px; padding: 10px;
                   background: var(--bg); display: flex; flex-direction: column; gap: 4px; }
+  /* O card de automacoes e um botao: o clique abre a tela `#automacoes`. */
+  #automacoes .cartao-motor { cursor: pointer; }
+  #automacoes .cartao-motor:hover { border-color: var(--accent); }
   .cartao-motor .linha-info { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
   .cartao-motor .linha-info span:last-child { font-family: var(--mono); text-align: right;
                                               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -150,9 +161,16 @@
     color: var(--fg); padding: 8px 14px; cursor: pointer;
   }
   button:hover { border-color: var(--accent); }
-  button.primario { background: var(--accent); color: #06110b; border-color: var(--accent); font-weight: 600; }
+  button.primario { background: var(--accent); color: var(--sobre-accent); border-color: var(--accent); font-weight: 600; }
   button.perigo { color: var(--err); }
   button:disabled { opacity: .5; cursor: default; }
+  /* Voz do lado do enviar: mesma altura do botao primario, estrelinha + rotulo. */
+  button.voz {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 8px 12px; border-radius: 9px; background: var(--panel2);
+  }
+  button.voz img { width: 16px; height: 16px; display: block; }
+  button.voz.off img { opacity: .75; }
   .dica { font-size: 12px; color: var(--dim); }
   #busca { display: flex; gap: 8px; }
   #busca input { flex: 1; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line);
@@ -167,7 +185,7 @@
   .hit.aberto p { display: block; }
   dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--fg);
            padding: 20px; max-width: 480px; width: calc(100% - 40px); }
-  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog::backdrop { background: var(--sombra); }
   dialog h2 { margin: 0 0 6px; font-size: 16px; }
   dialog p { color: var(--dim); font-size: 13px; margin: 0 0 12px; }
   dialog input:not([type=checkbox]) { width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line);
@@ -175,6 +193,21 @@
   dialog label.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px;
                        color: var(--dim); margin-bottom: 12px; cursor: pointer; }
   dialog label.check input { margin-top: 3px; }
+  /* O menu do motor tem <select> full-width, como o <input> dos outros
+     dialogs (mesmo raio, mesma altura, mesmo fundo). */
+  #motor-config label.check { flex-direction: column; gap: 4px; }
+  #motor-config label.check select {
+    width: 100%; padding: 9px 11px; border-radius: 9px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--fg); font: inherit;
+  }
+  #motor-config .linha { justify-content: flex-start; align-items: center; }
+  #motor-config .linha .dica { flex: 1; }
+  #motor-chave-estado.erro { color: var(--err); }
+  /* O cartao do motor e um botao: mesmo realce do card de automacoes. */
+  #motor .cartao-motor.botao { cursor: pointer; text-align: left; width: 100%; }
+  #motor .cartao-motor.botao:hover, #motor .cartao-motor.botao:focus-visible {
+    border-color: var(--accent); outline: none;
+  }
   .linha { display: flex; gap: 8px; justify-content: flex-end; }
   /* Paleta de comandos: aparece acima do composer quando a entrada comeca
      com "/", filtra enquanto se digita e completa com Tab/Enter. */
@@ -182,7 +215,7 @@
     position: absolute; left: 14px; right: 14px; bottom: 100%; margin-bottom: 6px;
     max-height: 40vh; overflow-y: auto; background: var(--panel);
     border: 1px solid var(--line); border-radius: 12px; padding: 6px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, .35); z-index: 20;
+    box-shadow: 0 12px 32px var(--sombra-forte); z-index: 20;
   }
   #comandos[hidden] { display: none; }
   #comandos ul { list-style: none; margin: 0; padding: 0; }
@@ -211,17 +244,20 @@
   .tag.ok { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); }
   .tag.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
   .tag.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, var(--line)); }
-  /* Modo voz: o botao e o sinal de estado (ouvindo/transcrito/falando/mudo). */
-  button.pill.voz.ok { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
-  button.pill.voz.ouvindo {
+  /* Modo voz: a estrelinha e o sinal de estado (ouvindo/transcrito/falando/mudo).
+     O botao mora no composer, ao lado do enviar. */
+  button.voz.ok { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+  button.voz.ouvindo {
     color: var(--accent); border-color: var(--accent);
     animation: pulso 1.6s ease-in-out infinite;
   }
-  button.pill.voz.falando { color: var(--warn); border-color: var(--warn); }
-  button.pill.voz.silenciado { color: var(--err); border-color: var(--err); }
+  button.voz.falando { color: var(--warn); border-color: var(--warn); }
+  button.voz.silenciado { color: var(--err); border-color: var(--err); }
+  button.voz.ouvindo img { animation: pulso 1.6s ease-in-out infinite; }
   @keyframes pulso { 50% { opacity: .55; } }
   @media (prefers-reduced-motion: reduce) {
-    button.pill.voz.ouvindo { animation: none; }
+    button.voz.ouvindo { animation: none; }
+    button.voz.ouvindo img { animation: none; }
   }
 </style>
 </head>
@@ -230,19 +266,15 @@
   <h1>gaia</h1>
   <span id="conexao" class="pill off">desconectada</span>
   <span id="slot-instancia"></span>
-  <button id="modelo" class="pill mono" type="button" hidden title="trocar o modelo"></button>
   <button id="modo" class="pill" type="button" hidden title="trocar o modo/persona"></button>
-  <span id="provedor" class="pill" title="provedor ativo" hidden></span>
-  <span id="chave" class="pill mono" title="chave mascarada; nunca aparece inteira" hidden></span>
   <span id="status"></span>
-  <button id="btn-automacoes" class="pill" type="button"
-          title="estado das automações: próxima execução, atrasos e última rodada" hidden>automações</button>
   <button id="btn-sessoes" class="pill" type="button" title="abrir uma conversa anterior">sessões</button>
   <button id="btn-nova" class="pill" type="button" title="comecar uma conversa nova">+ nova</button>
   <button id="btn-idiomas" class="pill" type="button"
           title="idiomas do eco: escolher o idioma da tradução de cada mensagem" hidden>idiomas</button>
-  <button id="btn-voz" class="pill voz" type="button"
-          title="modo voz: fala com a Gaia pelo microfone deste servidor" hidden>🎙 voz</button>
+  <!-- Tema: `<select class="pill">` montado por `Gaia.temas.seletor()` (o mesmo
+       componente no painel). Fica so neste navegador, nao no TOML. -->
+  <span id="slot-tema"></span>
   <button id="abortar" class="perigo" title="encerra o turno atual" disabled>parar</button>
   <button id="trocar-token" title="trocar o token / sair">token</button>
 </header>
@@ -264,7 +296,7 @@
   </aside>
 </main>
 
-<!-- Tela propria da agenda (botao "automacoes" do header). Nao e dialog:
+<!-- Tela propria da agenda (o card `#automacoes` do aside abre). Nao e dialog:
      tem URL (#automacoes), sobrevive ao F5 e o voltar do navegador funciona. -->
 <section id="view-automacoes" hidden aria-label="Automações e proatividade">
   <header class="tela">
@@ -291,6 +323,12 @@
   <div id="comandos" hidden role="listbox" aria-label="comandos"></div>
   <div class="composer">
     <textarea id="entrada" rows="1" placeholder="Escreva para a Gaia…  (Enter envia, Shift+Enter quebra linha, / mostra os comandos)"></textarea>
+    <!-- Modo voz do lado do enviar. A estrelinha e o estado do modo (a cor vem
+         de `vozEstado`); o botao so aparece quando `GET /voice` responde. -->
+    <button id="btn-voz" class="voz" type="button" hidden
+            title="modo voz: fala com a Gaia pelo microfone">
+      <img src="/static/star.png" alt="" width="16" height="16">voz
+    </button>
     <button id="enviar" class="primario">enviar</button>
   </div>
 </footer>
@@ -314,12 +352,38 @@
   </form>
 </dialog>
 
-<dialog id="modelos">
+<dialog id="motor-config">
   <form method="dialog">
-    <h2>Escolha o modelo</h2>
-    <p>Vale a partir do próximo turno e fica salvo no servidor.</p>
-    <ul id="modelos-lista"><li>consultando…</li></ul>
-    <div class="linha"><button value="cancelar" formnovalidate>fechar</button></div>
+    <h2>Provedor e raciocínio</h2>
+    <p>Modelo, provedor e nível de raciocínio da próxima mensagem. A troca vale no
+      turno seguinte e fica salva no servidor (a chave nunca aparece inteira).</p>
+    <label class="check">provedor
+      <select id="motor-provider"><option value="">consultando…</option></select>
+    </label>
+    <label class="check">modelo do provedor
+      <select id="motor-model"><option value="">—</option></select>
+    </label>
+    <div class="linha">
+      <button id="motor-trocar" value="trocar" formnovalidate class="primario">trocar</button>
+      <span class="dica" id="motor-dica"></span>
+    </div>
+    <label class="check" id="motor-chave-linha">chave do provedor
+      <input id="motor-chave" type="password" autocomplete="off" spellcheck="false"
+             placeholder="cole a API key (vai para o .env, nunca para o TOML)">
+    </label>
+    <div class="linha">
+      <button id="motor-salvar-chave" value="salvar" formnovalidate>gravar chave</button>
+      <span class="dica mono" id="motor-chave-estado"></span>
+    </div>
+    <label class="check">raciocínio
+      <select id="motor-thinking"><option value="">padrão do provedor</option></select>
+    </label>
+    <div class="linha">
+      <span class="dica" id="motor-thinking-dica"></span>
+    </div>
+    <div class="linha">
+      <button id="motor-fechar" type="button">fechar</button>
+    </div>
   </form>
 </dialog>
 
@@ -359,7 +423,7 @@
 <script src="/static/shared.js"></script>
 <script>
 "use strict";
-const { api, auth, header, instances, texto } = window.Gaia;
+const { api, auth, header, instances, temas, texto } = window.Gaia;
 const $ = (sel) => document.querySelector(sel);
 const chat = $("#chat");
 const entrada = $("#entrada");
@@ -616,21 +680,33 @@ async function garantirSessao() {
 function pintarMotor(engine) {
   estado.engine = engine || {};
   const dados = estado.engine;
+  // Modelo, provedor e chave NAO ficam no header (poluiam a linha): o estado
+  // do motor aparece no cartao do aside (`header.cartao`, abaixo) e a troca
+  // de modelo continua pelo `/modelo` e pelo F6 da TUI. No header, so o modo.
   header.pintar(dados, {
     instancia: null, // o seletor do header já mostra o nome
-    modelo: "#modelo",
-    provedor: "#provedor",
-    chave: "#chave",
     modo: "#modo",
   });
-  for (const [seletor, mostrar] of [["#modelo", dados.model], ["#provedor", dados.provider],
-                                    ["#chave", dados.has_key], ["#modo", dados.mode]]) {
-    $(seletor).hidden = !mostrar;
-  }
+  $("#modo").hidden = !dados.mode;
   pintarIdiomas(dados.languages, dados.chinese, dados.language);
 
   $("#modo").textContent = dados.mode ? "modo: " + dados.mode : "";
-  $("#motor").replaceChildren(header.cartao(dados));
+  const cartao = header.cartao(dados);
+  // O cartao E o botao do menu do motor (provedor, modelo, chave, raciocinio):
+  // o clique abre `#motor-config`. `<button>` e nao `<div onclick>` para o
+  // teclado (Tab + Enter) e o leitor de tela funcionarem sem JS extra.
+  cartao.classList.add("botao");
+  cartao.setAttribute("role", "button");
+  cartao.setAttribute("tabindex", "0");
+  cartao.title = "provedor, modelo, chave e raciocínio";
+  cartao.addEventListener("click", abrirMotor);
+  cartao.addEventListener("keydown", (evento) => {
+    if (evento.key === "Enter" || evento.key === " ") {
+      evento.preventDefault();
+      abrirMotor();
+    }
+  });
+  $("#motor").replaceChildren(cartao);
 }
 
 async function carregarEngine() {
@@ -916,17 +992,14 @@ function voltarAoChat() {
   entrada.focus();
 }
 
-/** Card lateral com as próximas execuções (o botão é que abre a lista). */
+/** Card lateral com as próximas execuções (o próprio card é que abre a tela). */
 async function carregarAutomacoes() {
   const alvo = $("#automacoes");
-  const botao = $("#btn-automacoes");
   const lista = await agendaAutomacoes();
   if (!lista) {
     alvo.replaceChildren();
-    botao.hidden = true;
     return;
   }
-  botao.hidden = false;
   const proximas = lista
     .filter((item) => item.enabled && item.next_run)
     .sort((a, b) => String(a.next_run).localeCompare(String(b.next_run)))
@@ -934,8 +1007,8 @@ async function carregarAutomacoes() {
   const atrasadas = lista.filter((item) => item.status === "missed");
   const falhas = lista.filter((item) => (item.last_run || {}).status === "failed");
   alvo.replaceChildren(window.Gaia.el("div", { class: "cartao-motor" },
-    window.Gaia.el("div", { class: "dica" },
-      "automações · " + lista.filter((item) => item.enabled).length + "/" + lista.length + " ligadas"),
+    window.Gaia.el("div", { class: "dica", title: "abrir a tela de automacoes" },
+      "automações · " + lista.filter((item) => item.enabled).length + "/" + lista.length + " ligadas · abrir"),
     ...proximas.map((item) =>
       window.Gaia.el("div", { class: "linha-info" },
         window.Gaia.el("span", { class: "dica" }, item.name),
@@ -1450,10 +1523,6 @@ function tratarEvento(evento) {
       break;
     case "session":
     case "banner":
-      if (evento.model) {
-        $("#modelo").hidden = false;
-        $("#modelo").textContent = texto(evento.model);
-      }
       if (evento.notes !== undefined) $("#notas").textContent = texto(evento.notes) + " notas no Second Brain";
       carregarEngine();
       break;
@@ -1773,7 +1842,7 @@ const VOZ_WAV_HZ = 16000;   // taxa que o servidor (e o Whisper) esperam
  *
  * Enter NUNCA silencia: ele envia a transcrição (a da caixa ou a que o
  * servidor devolver ao encerrar a janela). Quem abre e fecha o microfone é a
- * tecla `M` (ou o botão 🎙).
+ * tecla `M` (ou o botão da estrelinha, ao lado do enviar).
  */
 async function carregarVoz() {
   const botao = $("#btn-voz");
@@ -1795,8 +1864,20 @@ async function carregarVoz() {
     ? "modo voz: microfone do " + (estado.voz.fonte === "server" ? "servidor" : "navegador")
       + "; Enter envia a fala, M silencia"
     : estado.voz.motivo;
+  // O conteudo (estrelinha + rotulo) nasce aqui: o HTML traz so o `<img>`.
+  if (estado.voz.disponivel && !botao.hasChildNodes()) vozEstado(estado.voz.estado || "off");
   if (estado.voz.ativo && !estado.voz.disponivel) desligarVoz();
   else if (!estado.voz.ativo) botao.classList.remove("ok");
+}
+
+/** Conteudo do botao de voz: estrelinha + rotulo. */
+function rotuloVoz(texto) {
+  const img = document.createElement("img");
+  img.src = "/static/star.png";
+  img.alt = "";
+  img.width = 16;
+  img.height = 16;
+  return [img, document.createTextNode(texto)];
 }
 
 /** Único lugar que muda o desenho/estado do botão de voz. */
@@ -1804,12 +1885,12 @@ function vozEstado(novo) {
   estado.voz.estado = novo;
   const botao = $("#btn-voz");
   const rotulos = {
-    off: "🎙 voz",
-    ouvindo: "🎙 ouvindo…",
-    transcrevendo: "🎙 transcrevendo…",
-    enviando: "🎙 pensando…",
-    falando: "🎙 falando…",
-    silenciado: "🎙 microfone mudo",
+    off: "voz",
+    ouvindo: "ouvindo…",
+    transcrevendo: "transcrevendo…",
+    enviando: "pensando…",
+    falando: "falando…",
+    silenciado: "microfone mudo",
   };
   const dicas = {
     off: "modo voz: clique para falar com a Gaia",
@@ -1819,8 +1900,8 @@ function vozEstado(novo) {
     falando: "a Gaia está respondendo; Enter interrompe a fala e volta a ouvir",
     silenciado: "microfone mudo · aperte M para voltar a ouvir · clique para sair",
   };
-  botao.textContent = rotulos[novo] || rotulos.off;
-  botao.className = "pill voz" + (novo === "off" ? "" : " " + novo);
+  botao.replaceChildren(...rotuloVoz(rotulos[novo] || rotulos.off));
+  botao.className = "voz" + (novo === "off" ? "" : " " + novo);
   botao.title = dicas[novo] || dicas.off;
   botao.classList.toggle("ok", estado.voz.ativo);
 }
@@ -2323,37 +2404,197 @@ function itemLista(classe, ...filhos) {
   return li;
 }
 
-async function abrirModelos() {
-  const dialogo = $("#modelos");
-  const lista = $("#modelos-lista");
-  lista.innerHTML = "<li>consultando…</li>";
-  dialogo.showModal();
+/* --------------------------------------------------- motor (provider/thinking)
+ * Um unico menu para as tres decisoes da conversa: provedor (+ modelo), chave
+ * do provedor e nivel de raciocinio. O conteudo do card do aside
+ * (`header.cartao`) so mostra o estado; quem escreve e esta tela, pelas rotas
+ * do chat (`/switching`, `/provider`, `/provider/key/<nome>`, `/thinking`).
+ */
+
+/** Estado do seletor, carregado ao abrir (nada de pedir em todo F5). */
+const motorMenu = { dados: null, modelos: [], provedor: "" };
+
+async function abrirMotor() {
+  const dialogo = $("#motor-config");
+  if (!dialogo) return;
+  if (!dialogo.open) dialogo.showModal();
+  $("#motor-dica").textContent = "";
+  $("#motor-chave").value = "";
+  $("#motor-chave-estado").textContent = "";
+  $("#motor-provider").innerHTML = '<option value="">consultando…</option>';
+  $("#motor-model").innerHTML = '<option value="">—</option>';
   try {
-    const dados = await api("/models");
-    const modelos = Array.isArray(dados.models) ? dados.models : [];
-    preencherLista(lista, modelos.map((item) => {
-      const li = itemLista(item.current ? "atual" : "", texto(item.slug));
-      li.addEventListener("click", () => escolherModelo(item.slug));
-      return li;
-    }), "nenhum modelo disponível; confira as chaves no servidor.");
+    motorMenu.dados = await api("/switching");
   } catch (erro) {
-    lista.replaceChildren();
-    const p = document.createElement("p");
-    p.textContent = "não consegui listar: " + erro.message;
-    lista.append(p);
+    if (erro.status === 401) return tratar401(erro);
+    aviso("error", "não consegui ler o provedor: " + erro.message);
+    dialogo.close();
+    return;
+  }
+  const dados = motorMenu.dados || {};
+  const provedor = dados.provider || estado.engine.provider || "";
+  motorMenu.provedor = provedor;
+  const opcoes = Array.isArray(dados.providers) ? dados.providers : [];
+  const seletor = $("#motor-provider");
+  seletor.replaceChildren(...opcoes.map((item) => {
+    const no = document.createElement("option");
+    no.value = item.name;
+    no.textContent = (item.label || item.name)
+      + (item.has_key ? "" : " · sem chave")
+      + (item.current ? " (atual)" : "");
+    no.selected = item.current;
+    return no;
+  }));
+  if (!opcoes.length) {
+    const so = document.createElement("option");
+    so.value = provedor;
+    so.textContent = provedor || "(sem provedor)";
+    seletor.replaceChildren(so);
+  }
+  pintarThinking(dados.thinking);
+  await carregarModelosDoMotor(provedor);
+  pintarChaveDoMotor();
+  $("#motor-provider").focus();
+}
+
+/** Niveis de raciocinio: as opcoes vem do servidor, com o atual marcado. */
+function pintarThinking(thinking) {
+  const dados = thinking && Array.isArray(thinking.options) && thinking.options.length
+    ? thinking.options
+    : header.thinking.map((item) => ({ ...item, current: false }));
+  const seletor = $("#motor-thinking");
+  seletor.replaceChildren(...dados.map((item) => {
+    const no = document.createElement("option");
+    no.value = item.key;
+    no.textContent = item.label;
+    no.selected = Boolean(item.current);
+    return no;
+  }));
+  $("#motor-thinking-dica").textContent = "vale no próximo turno; provedor sem suporte ignora";
+}
+
+/** Modelos do provedor escolhido (reusa `GET /models`, que ja consulta a rede). */
+async function carregarModelosDoMotor(provedor) {
+  const seletor = $("#motor-model");
+  seletor.innerHTML = '<option value="">carregando…</option>';
+  try {
+    if (!motorMenu.modelos.length) {
+      const lista = await api("/models");
+      motorMenu.modelos = Array.isArray(lista.models) ? lista.models : [];
+    }
+  } catch (erro) {
+    if (erro.status === 401) return tratar401(erro);
+    motorMenu.modelos = [];
+  }
+  const doProvedor = motorMenu.modelos.filter((item) => item.provider === provedor);
+  if (!doProvedor.length) {
+    // Sem lista ao vivo (provedor sem chave ainda): o padrao do preset aparece
+    // como dica, nao como mentira — e o botao "trocar" usa esse padrao.
+    const item = (motorMenu.dados.providers || []).find((p) => p.name === provedor) || {};
+    const no = document.createElement("option");
+    no.value = "";
+    no.textContent = item.default_model
+      ? "padrão: " + item.default_model
+      : "(nenhum modelo listado)";
+    seletor.replaceChildren(no);
+    return;
+  }
+  seletor.replaceChildren(...doProvedor.map((item) => {
+    const no = document.createElement("option");
+    no.value = item.model;
+    no.textContent = item.model + (item.current ? " (atual)" : "");
+    no.selected = Boolean(item.current);
+    return no;
+  }));
+}
+
+/** Estado da chave do provedor escolhido (mascara + onde ela esta). */
+function pintarChaveDoMotor() {
+  const nome = $("#motor-provider").value;
+  const item = (motorMenu.dados.providers || []).find((p) => p.name === nome) || {};
+  const linha = $("#motor-chave-linha");
+  const estadoTexto = $("#motor-chave-estado");
+  if (item.local) {
+    linha.hidden = true;
+    estadoTexto.textContent = "local, sem chave";
+    return;
+  }
+  linha.hidden = false;
+  const chave = $("#motor-chave");
+  chave.placeholder = item.key_env
+    ? "cole a " + item.key_env + " (vai para o .env)"
+    : "cole a API key";
+  estadoTexto.textContent = item.has_key
+    ? "agora: " + (item.masked || "(oculta)")
+    : "sem chave neste provedor";
+  estadoTexto.className = "dica mono" + (item.has_key ? "" : " erro");
+}
+
+async function trocarProvedorDoMotor() {
+  const provedor = $("#motor-provider").value;
+  const modelo = $("#motor-model").value;
+  if (!provedor) return;
+  $("#motor-trocar").disabled = true;
+  $("#motor-dica").textContent = "trocando…";
+  try {
+    const dados = await api("/provider", {
+      method: "POST",
+      body: JSON.stringify({ provider: provedor, model: modelo }),
+    });
+    if (dados.engine) pintarMotor(dados.engine);
+    $("#motor-dica").textContent = (dados.messages || [])[0] || "provedor:" + provedor;
+    aviso("success", "motor agora: " + provedor + (modelo ? "/" + modelo : ""));
+    motorMenu.modelos = [];
+    await abrirMotor();
+  } catch (erro) {
+    if (erro.status === 401) return tratar401(erro);
+    if (erro.status === 409) { $("#motor-dica").textContent = "a Gaia está no meio de um turno; tente de novo quando terminar."; return; }
+    $("#motor-dica").textContent = erro.message;
+  } finally {
+    $("#motor-trocar").disabled = false;
   }
 }
 
-async function escolherModelo(slug) {
-  $("#modelos").close();
+async function gravarChaveDoMotor() {
+  const provedor = $("#motor-provider").value;
+  const valor = $("#motor-chave").value.trim();
+  if (!provedor || !valor) {
+    $("#motor-chave-estado").textContent = "cole a chave antes de gravar";
+    return;
+  }
+  $("#motor-salvar-chave").disabled = true;
   try {
-    const dados = await api("/model", { method: "POST", body: JSON.stringify({ model: slug }) });
-    aviso("success", (dados.messages || [])[0] || "modelo agora: " + slug);
-    carregarEngine();
+    const dados = await api("/provider/key/" + encodeURIComponent(provedor), {
+      method: "POST",
+      body: JSON.stringify({ value: valor }),
+    });
+    $("#motor-chave").value = "";
+    $("#motor-chave-estado").textContent = "gravada: " + (dados.masked || "(oculta)");
+    if (dados.engine) pintarMotor(dados.engine);
+    aviso("success", "chave de " + provedor + " gravada no .env.");
+    motorMenu.dados = null;
+    await abrirMotor();
   } catch (erro) {
     if (erro.status === 401) return tratar401(erro);
-    if (erro.status === 409) { aviso("warning", "a Gaia está no meio de um turno; tente de novo quando terminar."); return; }
-    aviso("error", "não consegui trocar o modelo: " + erro.message);
+    $("#motor-chave-estado").textContent = erro.message;
+  } finally {
+    $("#motor-salvar-chave").disabled = false;
+  }
+}
+
+async function escolherThinkingDoMotor() {
+  const nivel = $("#motor-thinking").value;
+  try {
+    const dados = await api("/thinking", {
+      method: "POST",
+      body: JSON.stringify({ level: nivel }),
+    });
+    if (dados.engine) pintarMotor(dados.engine);
+    const rotulo = $("#motor-thinking").selectedOptions[0];
+    aviso("success", "raciocínio: " + (rotulo ? rotulo.textContent : nivel || "padrão"));
+  } catch (erro) {
+    if (erro.status === 401) return tratar401(erro);
+    aviso("error", "não consegui trocar o raciocínio: " + erro.message);
   }
 }
 
@@ -2511,9 +2752,18 @@ async function sair() {
   abrirLogin("Sessão encerrada. Informe o token para voltar.");
 }
 
-$("#modelo").addEventListener("click", abrirModelos);
 $("#modo").addEventListener("click", abrirModos);
-$("#btn-automacoes").addEventListener("click", () => irParaTela("#automacoes"));
+// Menu do motor (card do aside): provedor, modelo, chave e raciocinio.
+$("#motor-provider").addEventListener("change", () => {
+  carregarModelosDoMotor($("#motor-provider").value);
+  pintarChaveDoMotor();
+});
+$("#motor-trocar").addEventListener("click", trocarProvedorDoMotor);
+$("#motor-salvar-chave").addEventListener("click", gravarChaveDoMotor);
+$("#motor-thinking").addEventListener("change", escolherThinkingDoMotor);
+// "fechar" e `type=button`: dentro de `<form method=dialog>` um botao de
+// submit fecharia o dialog antes do handler rodar (o mesmo cuidado dos outros).
+$("#motor-fechar").addEventListener("click", () => $("#motor-config").close());
 $("#btn-chat").addEventListener("click", voltarAoChat);
 $("#auto-atualizar").addEventListener("click", () => {
   carregarTelaAutomacoes();
@@ -2617,6 +2867,15 @@ $("#q").addEventListener("input", () => {
 window.addEventListener("hashchange", pintarTelaAtual);
 
 /* ------------------------------------------------------------------- boot */
+/* ------------------------------------------------------------------- boot */
+(function montarTema() {
+  // O `<select>` do seletor sai de `shared.js` (mesmo componente do painel) e
+  // o tema gravado ja foi aplicado pelo script do <head>, antes do primeiro
+  // paint. Aqui so encaixamos o controle no header.
+  const slot = $("#slot-tema");
+  if (slot) slot.append(temas.seletor());
+})();
+
 (async function iniciar() {
   if (!(await garantirSessao())) {
     marcarConexao("sem sessão", "off");

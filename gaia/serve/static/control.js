@@ -16,7 +16,7 @@
 (() => {
   "use strict";
 
-  const { api: apiCompartilhada, auth, header, instances } = window.Gaia;
+  const { api: apiCompartilhada, auth, header, instances, temas } = window.Gaia;
   const API = "/control/api";
   const estado = { aba: "overview", dados: {}, sessao: false, engine: null };
 
@@ -277,19 +277,63 @@
   function desenharModels(alvo, dados) {
     const agent = dados.providers.agent;
     const lista = dados.models.models || [];
+    const presets = dados.providers.providers || [];
+    const provedorAtual = presets.find((p) => p.current) || {};
+    const thinking = dados.providers.thinking || { level: "", options: [] };
 
-    const seletor = el("select", {},
+    const modelosDoProvedor = lista.filter((m) => m.provider === agent.provider);
+
+    // Troca de PROVEDOR: escolhe o preset e o modelo daquele provedor. O
+    // modelo lista vem do catalogo ao vivo (`GET /models`); quando o provedor
+    // ainda nao tem chave, o padrao do preset aparece como opcao.
+    const seletorProvedor = el("select", {},
+      presets.map((p) => el("option", { value: p.name, selected: p.current },
+        `${p.label || p.name}${p.has_key ? "" : " · sem chave"}`)));
+    const seletorModelo = el("select", {},
+      modelosDoProvedor.length
+        ? modelosDoProvedor.map((m) => el("option", { value: m.model, selected: m.current },
+          `${m.model}${m.current ? " (atual)" : ""}`))
+        : el("option", { value: "" },
+          provedorAtual.default_model
+            ? `padrão: ${provedorAtual.default_model}`
+            : "(provedor sem modelo listado)"));
+    const preencherModelos = () => {
+      const nome = seletorProvedor.value;
+      const doProvedor = lista.filter((m) => m.provider === nome);
+      const preset = presets.find((p) => p.name === nome) || {};
+      seletorModelo.replaceChildren(...(doProvedor.length
+        ? doProvedor.map((m) => el("option", { value: m.model, selected: m.current },
+          `${m.model}${m.current ? " (atual)" : ""}`))
+        : [el("option", { value: "" },
+          preset.default_model ? `padrão: ${preset.default_model}` : "(sem modelo listado)")]));
+    };
+    seletorProvedor.addEventListener("change", preencherModelos);
+
+    // Colar a API key do provedor escolhido: vai para o .env (nunca no TOML) e
+    // a resposta traz so a mascara — a tela nunca ve a chave inteira.
+    const entradaChave = el("input", {
+      type: "password", placeholder: "cole a API key do provedor", autocomplete: "off",
+    });
+    const dicaChave = el("span", { class: "dim" },
+      provedorAtual.has_key
+        ? `agora: ${provedorAtual.masked || "(oculta)"} · ${provedorAtual.key_env}`
+        : "sem chave neste provedor");
+
+    const seletorSlug = el("select", {},
       lista.length
         ? lista.map((m) => el("option", { value: m.slug, selected: m.current }, `${m.slug}${m.current ? " (atual)" : ""}`))
         : [el("option", { value: agent.slug }, `${agent.slug} (atual)`)]);
 
+    const seletorThinking = el("select", {},
+      (thinking.options || []).map((o) => el("option", { value: o.key, selected: o.current }, o.label)));
+
     alvo.append(
       el("div", { class: "panel" },
-        el("header", {}, el("h2", {}, "Modelo do agente")),
+        el("header", {}, el("h2", {}, "Provedor e raciocínio")),
         el("div", { class: "panel-body" },
           el("div", { class: "linha-campos" },
-            campoTexto("provider", agent.provider, "somente leitura"),
-            campoTexto("modelo", agent.model, "somente leitura"),
+            campoTexto("provider", agent.provider_label || agent.provider, "atual"),
+            campoTexto("modelo", agent.model, ""),
             campoTexto("rápido (fast)", agent.fast_model || "—", "pedidos curtos"),
             campoTexto("resumo", agent.history_summary_model || "—", "resumo do histórico"),
             campoTexto("fallback", (agent.fallback_models || []).join(", ") || "—", "só 401/402/403"),
@@ -297,14 +341,76 @@
             campoTexto("máx. tokens", agent.max_tokens, ""),
           ),
           el("div", { class: "filtros", style: "margin-top:6px" },
-            seletor,
+            seletorProvedor, seletorModelo,
             el("button", {
               class: "acao primary",
               onclick: async () => {
                 try {
+                  const resposta = await api("/provider", {
+                    method: "POST",
+                    body: JSON.stringify({ provider: seletorProvedor.value, model: seletorModelo.value }),
+                  });
+                  status((resposta.messages || []).join(" · ") || `provedor: ${resposta.provider}`);
+                  carregar();
+                } catch (erro) {
+                  falha(erro);
+                }
+              },
+            }, "trocar provedor"),
+            el("span", { class: "dim" }, "a troca vale no próximo turno"),
+          ),
+          el("div", { class: "filtros", style: "margin-top:8px" },
+            entradaChave,
+            el("button", {
+              class: "acao",
+              onclick: async () => {
+                if (!entradaChave.value) { status("informe a chave", "aviso"); return; }
+                try {
+                  const r = await api(`/provider-key/${encodeURIComponent(seletorProvedor.value)}`, {
+                    method: "POST",
+                    body: JSON.stringify({ value: entradaChave.value }),
+                  });
+                  entradaChave.value = "";
+                  status(`${r.key} gravada (${r.masked})`, "ok");
+                  carregar();
+                } catch (erro) {
+                  falha(erro);
+                }
+              },
+            }, "gravar chave"),
+            dicaChave,
+          ),
+          el("div", { class: "filtros", style: "margin-top:8px" },
+            el("span", { class: "dim" }, "raciocínio"),
+            seletorThinking,
+            el("button", {
+              class: "acao",
+              onclick: async () => {
+                try {
+                  const r = await api("/thinking", {
+                    method: "POST",
+                    body: JSON.stringify({ level: seletorThinking.value }),
+                  });
+                  status(`raciocínio: ${r.level || "padrão do provedor"}`, "ok");
+                  carregar();
+                } catch (erro) {
+                  falha(erro);
+                }
+              },
+            }, "aplicar"),
+            el("span", { class: "dim" }, "vale no próximo turno"),
+          ),
+          // Trocar só o MODELO dentro do provedor atual (`POST /model`).
+          el("div", { class: "filtros", style: "margin-top:8px" },
+            el("span", { class: "dim" }, "ou trocar só o modelo do provedor atual:"),
+            seletorSlug,
+            el("button", {
+              class: "acao",
+              onclick: async () => {
+                try {
                   const resposta = await api("/model", {
                     method: "POST",
-                    body: JSON.stringify({ model: seletor.value }),
+                    body: JSON.stringify({ model: seletorSlug.value }),
                   });
                   status((resposta.messages || []).join(" · ") || `modelo: ${resposta.model}`);
                   carregar();
@@ -313,7 +419,6 @@
                 }
               },
             }, "trocar modelo"),
-            el("span", { class: "dim" }, "a troca vale no próximo turno"),
           ),
         ),
       ),
@@ -327,9 +432,9 @@
             el("thead", {}, el("tr", {},
               el("th", {}, "provider"), el("th", {}, "credencial"), el("th", {}, "origem"),
               el("th", {}, "modelo"), el("th", {}, "conexão"))),
-            el("tbody", {}, dados.providers.providers.map((p) =>
+            el("tbody", {}, presets.map((p) =>
               el("tr", {},
-                el("td", {}, p.name, p.current ? tag("atual", "ok") : null),
+                el("td", {}, p.label || p.name, p.current ? tag("atual", "ok") : null),
                 el("td", { class: "mono" }, p.has_key ? (p.masked || "sem chave") : "ausente"),
                 el("td", { class: "dim" }, p.auth_source || (p.local ? "local, sem chave" : "—")),
                 el("td", { class: "mono dim" }, p.model || p.default_model || "—"),
@@ -789,6 +894,11 @@
   }
 
   /* ------------------------------------------------------------------- boot */
+  // Seletor de tema: mesmo componente do chat (`Gaia.temas`), no header daqui
+  // tambem. O tema gravado ja foi aplicado pelo script do <head>.
+  const slotTema = $("#slot-tema");
+  if (slotTema) slotTema.append(temas.seletor());
+
   document.querySelectorAll("nav button").forEach((botao) => {
     botao.addEventListener("click", () => trocarAba(botao.dataset.tab));
   });

@@ -279,6 +279,65 @@ class CommandsMixin(OrchestratorContract):
         for kind, text in await self.model_messages(argument):
             getattr(self.ui, kind)(text)
 
+    async def switch_provider(
+        self, provider: str, model: str = ""
+    ) -> list[tuple[str, str]]:
+        """Entra num provedor (e modelo) pelo MESMO caminho do `/modelo`.
+
+        Serve a tela do web (chat e painel), que precisa trocar provedor sem
+        digitar comando. Sem `model`, o modelo vem de: ultimo usado naquele
+        provedor -> padrao do preset -> o modelo atual.
+        """
+        from gaia.agent.providers import PRESETS
+
+        nome = normalize_provider(provider)
+        if nome not in PRESETS:
+            raise ValueError(f"provedor desconhecido: {provider!r}")
+        escolhido = (model or "").strip()
+        if not escolhido:
+            lembrado = str(self.store.get_meta(f"model:{nome}") or "").strip()
+            preset = PRESETS[nome]
+            escolhido = lembrado or preset.default_model.strip() or self.cfg.agent.model
+        if not escolhido:
+            raise ValueError("escolha um modelo para o provedor novo")
+        return await self.model_messages(f"{nome}/{escolhido}")
+
+    async def select_thinking(self, level: str) -> list[tuple[str, str]]:
+        """Troca o nivel de raciocinio do modelo (estrategia do proximo turno).
+
+        Grava em `agent.thinking` (TOML, com backup) e vale no proximo turno:
+        o `ChatRequest` le o valor a cada passo. O valor `""` limpa o ajuste e
+        devolve a decisao ao provedor.
+        """
+        from gaia.config import (
+            THINKING_LABELS,
+            THINKING_LEVELS,
+            model_env_override,
+            save_agent_thinking,
+        )
+
+        chave = str(level or "").strip().lower()
+        if chave and chave not in THINKING_LEVELS:
+            raise ValueError(f"nivel de raciocinio invalido: {level!r}")
+        self.cfg.agent.thinking = chave
+        config_file = Path(self.cfg.config_file).expanduser() if self.cfg.config_file else None
+        messages: list[tuple[str, str]] = []
+        try:
+            path = save_agent_thinking(chave, config_file)
+            messages.append(("info", f"salvo em {path}"))
+        except (OSError, ValueError) as exc:
+            messages.append(("warning", f"não consegui salvar em config.toml: {exc}"))
+        if model_env_override().count("GAIA_AGENT_THINKING"):
+            messages.append(
+                (
+                    "warning",
+                    "atenção: GAIA_AGENT_THINKING no ambiente/.env sobrescreve o "
+                    "config ao iniciar",
+                )
+            )
+        rotulo = THINKING_LABELS.get(chave, "padrão do provedor")
+        return [("success", f"raciocínio da próxima mensagem: {rotulo}"), *messages]
+
     async def model_messages(self, argument: str) -> list[tuple[str, str]]:
         """Resposta do /modelo em pares (nível, texto).
 

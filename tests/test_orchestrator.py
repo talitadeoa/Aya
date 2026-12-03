@@ -1509,3 +1509,62 @@ async def test_set_proactive_enabled_liga_e_desliga_o_laco(orch):
     assert orch.set_proactive_enabled(True) is True
     assert orch._proactive_task is not None and orch._proactive_task is not tarefa
     await orch.aclose()
+
+
+# --------------------------------------------- provedor e raciocinio (web)
+@pytest.mark.asyncio
+async def test_switch_provider_usa_o_caminho_do_modelo(orch, tmp_path):
+    orch.cfg.config_file = str(tmp_path / "config.toml")
+
+    respostas = await orch.switch_provider("deepseek")
+
+    # Sem modelo explicito: ultimo usado no provedor, senao padrao do preset.
+    assert orch.cfg.agent.provider == "deepseek"
+    assert orch.cfg.agent.model == "deepseek-flash"
+    # O rapido acompanha o provedor novo (id de outro provedor nao vai no wire).
+    assert orch.cfg.agent.fast_model == "deepseek-flash"
+    assert any(kind == "success" for kind, _text in respostas)
+    texto = (tmp_path / "config.toml").read_text(encoding="utf-8")
+    assert 'provider = "deepseek"' in texto
+
+
+@pytest.mark.asyncio
+async def test_switch_provider_lembra_o_ultimo_modelo(orch, tmp_path):
+    orch.cfg.config_file = str(tmp_path / "config.toml")
+    orch.store.set_meta("model:opendesign", "deepseek-v4.1-flash-eco")
+
+    await orch.switch_provider("opendesign")
+
+    assert orch.cfg.agent.provider == "opendesign"
+    assert orch.cfg.agent.model == "deepseek-v4.1-flash-eco"
+
+
+@pytest.mark.asyncio
+async def test_switch_provider_aceita_alias_e_recusa_desconhecido(orch, tmp_path):
+    orch.cfg.config_file = str(tmp_path / "config.toml")
+
+    await orch.switch_provider("od", "deepseek-v4.1-flash")
+    assert orch.cfg.agent.provider == "opendesign"
+    assert orch.cfg.agent.model == "deepseek-v4.1-flash"
+
+    with pytest.raises(ValueError):
+        await orch.switch_provider("provedor-que-nao-existe")
+
+
+@pytest.mark.asyncio
+async def test_select_thinking_grava_e_aplica(orch, tmp_path):
+    orch.cfg.config_file = str(tmp_path / "config.toml")
+
+    respostas = await orch.select_thinking("alto")
+
+    assert orch.cfg.agent.thinking == "alto"
+    assert any("alto" in text for _kind, text in respostas)
+    assert 'thinking = "alto"' in (tmp_path / "config.toml").read_text(encoding="utf-8")
+
+    # Vazio volta ao padrao do provedor.
+    await orch.select_thinking("")
+    assert orch.cfg.agent.thinking == ""
+    assert 'thinking = ""' in (tmp_path / "config.toml").read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        await orch.select_thinking("maximo")

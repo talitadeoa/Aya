@@ -36,6 +36,10 @@ allow_outside_project = true
 # Modelo pequeno para pedidos curtos (vazio = sempre o principal).
 # Vale so dentro do provedor atual: id de outro provedor e descartado.
 fast_model = "deepseek/deepseek-v4.1-flash-fast"
+# Quanto o modelo pensa antes de responder: "" (padrao do provedor) | off |
+# leve | medio | alto. Vale no proximo turno; provedor que nao conhece o
+# parametro ignora (o pedido continua valido, so sem raciocinio extra).
+thinking = ""
 # Cacheia o prefixo estavel do prompt (persona + preferencias).
 cache_prompt = true
 # Depois disso o historico antigo vira um resumo compacto.

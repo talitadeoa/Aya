@@ -81,20 +81,21 @@ def test_botoes_novos_do_header():
 
 
 def test_tela_de_automacoes_no_html():
-    """Botao do header NAVEGA para a tela propria (`#automacoes`), sem dialog.
+    """O card do aside ABRE a tela propria (`#automacoes`), sem dialog.
 
     O desenho mudou de "dialog somente leitura" para tela com checkbox: o
     contrato agora e o hash (F5/voltar do navegador), os alvos da tela e a
-    leitura/escrita das mesmas rotas do motor.
+    leitura/escrita das mesmas rotas do motor. O botao do header saiu (a linha
+    do topo estava cheia): quem navega e o card `#automacoes` do aside.
     """
     texto, coletor = _html()
-    assert 'id="btn-automacoes"' in texto
+    assert 'id="btn-automacoes"' not in texto
     assert 'id="view-automacoes"' in texto
     assert 'id="view-chat"' in texto
     assert 'dialog id="automacoes-dialog"' not in texto
     assert "automacoes" in coletor.ids
-    # O botao chama a navegacao (pelo hash), nao `showModal`.
-    assert '"#btn-automacoes").addEventListener("click", () => irParaTela("#automacoes"))' in texto
+    # O card do aside chama a navegacao (pelo hash), nao `showModal`.
+    assert '"#automacoes").addEventListener("click", () => irParaTela("#automacoes"))' in texto
     assert '"#automacoes": "automacoes"' in texto
     assert 'hashchange' in texto
     # Le o mesmo JSON do painel e nao inventa status.
@@ -161,9 +162,20 @@ def test_el_achata_listas_de_filhos():
 
 
 def test_botao_de_voz_no_html():
-    """O modo voz e um contrato entre HTML, JS e rotas `/voice/*`."""
+    """O modo voz e um contrato entre HTML, JS e rotas `/voice/*`.
+
+    O botao mora no composer, ao lado do enviar, e o icone e a estrelinha
+    (`/static/star.png`) — nao o emoji de microfone.
+    """
     texto, _ = _html()
     assert 'id="btn-voz"' in texto and 'hidden' in texto.split('id="btn-voz"')[1][:200]
+    # Do lado do enviar: o botao esta dentro do `.composer`.
+    composer = texto.split('class="composer"')[1].split("</div>")[0]
+    assert 'id="btn-voz"' in composer and 'id="enviar"' in composer
+    assert composer.index('id="enviar"') > composer.index('id="btn-voz"')
+    # Estrelinha em PNG, sem emoji de microfone.
+    assert '/static/star.png' in texto
+    assert "🎙" not in texto
     # O botao so aparece depois de `GET /voice`; o Enter passa por `vozEnter`.
     assert 'carregarVoz()' in texto
     assert 'vozEnter()' in texto
@@ -238,6 +250,123 @@ def test_icone_da_gaia_nas_duas_telas():
         texto = pagina.read_text(encoding="utf-8")
         assert 'rel="icon"' in texto
         assert "/static/icon.png" in texto
+
+
+# --------------------------------------------------------------- temas ---
+
+# Os temas do web vem do app Agenda (`app/styles/themes.css` la), traduzidos
+# para as 11 variaveis do chat. O contrato que quebra em silencio:
+#
+# * o `themes.css` e servido pelas DUAS telas e traz um bloco por tema;
+# * todas as variaveis que o chat/painel consomem existem em cada bloco (um
+#   `[data-theme]` incompleto fica com cor de outro tema no meio da tela);
+# * nenhum `.css`/`.html` define cor solta fora dos temas (senao o tema nao
+#   pega aquele pixel).
+VARS = (
+    "--bg",
+    "--panel",
+    "--panel2",
+    "--line",
+    "--fg",
+    "--dim",
+    "--accent",
+    "--warn",
+    "--err",
+    "--user",
+    "--sobre-accent",
+)
+TEMAS = (
+    "catppuccin-light",
+    "golden-hour",
+    "dracula-light",
+    "catppuccin",
+    "obsidian-forge",
+    "dracula-night",
+    "midnight",
+)
+
+
+def _temas_css() -> str:
+    return (RAIZ / "gaia" / "serve" / "static" / "themes.css").read_text(encoding="utf-8")
+
+
+def _bloco(css: str, seletor: str) -> str:
+    """Corpo do primeiro bloco `seletor { ... }` do CSS (sem as chaves)."""
+    achado = re.search(re.escape(seletor) + r"\s*\{([^}]*)\}", css)
+    assert achado is not None, f"bloco {seletor} ausente"
+    return achado.group(1)
+
+
+def test_themes_servido_nas_duas_telas():
+    """Chat e painel apontam para o MESMO `/static/themes.css`."""
+    from gaia.serve import web
+
+    assert "themes.css" in web.STATIC_ASSETS
+    assert "themes.css" in web.CONTROL_ASSETS
+    for pagina in (INDEX, RAIZ / "gaia" / "serve" / "static" / "control.html"):
+        texto = pagina.read_text(encoding="utf-8")
+        assert "themes.css" in texto
+        # O tema e aplicado antes do primeiro paint (senao a pagina pisca).
+        assert 'localStorage.getItem("gaia.tema")' in texto
+    # A pagina do painel nao mora em `static/`: o pedido vai para o prefixo do
+    # control (`/static/` continua atendendo os dois por causa do `_asset`).
+    assert 'href="/static/themes.css"' in INDEX.read_text(encoding="utf-8")
+
+
+def test_cada_tema_tem_todas_as_cores():
+    """Bloco incompleto nao acusa no navegador: mistura as cores de dois temas."""
+    css = _temas_css()
+    for tema in TEMAS:
+        corpo = _bloco(css, f'[data-theme="{tema}"]')
+        faltando = [var for var in VARS if f"{var}:" not in corpo]
+        assert faltando == [], f"tema {tema} sem {faltando}"
+        assert "color-scheme:" in corpo
+    # O padrao (sem `data-theme`) e o mesmo conjunto, para a primeira visita.
+    raiz = _bloco(css, ":root")
+    for var in VARS:
+        assert f"{var}:" in raiz, f"padrao sem {var}"
+
+
+def test_seletor_de_tema_em_shared_js():
+    """O seletor e um componente so (`Gaia.temas`), montado nas duas telas.
+
+    Ele grava `gaia.tema` no `localStorage` e o valor "sistema" remove o
+    atributo (o CSS volta ao `prefers-color-scheme`).
+    """
+    from gaia.serve import web
+
+    js, _ = web.static_asset("shared.js")
+    texto = js.decode("utf-8")
+    assert 'const CHAVE_TEMA = "gaia.tema"' in texto
+    assert "const temas = {" in texto
+    for trecho in ("aplicar(id)", "escolher(id)", "seletor()", "delete raiz.dataset.theme"):
+        assert trecho in texto, trecho
+    # So os temas que existem no CSS entram na lista (id e o rotulo).
+    css = _temas_css()
+    for tema in TEMAS:
+        assert f'id: "{tema}"' in texto
+        assert f'[data-theme="{tema}"]' in css
+    # As duas paginas tem o slot e o boot que encaixa o `<select>`.
+    assert 'id="slot-tema"' in INDEX.read_text(encoding="utf-8")
+    assert 'id="slot-tema"' in (
+        RAIZ / "gaia" / "serve" / "static" / "control.html"
+    ).read_text(encoding="utf-8")
+
+
+def test_nenhuma_cor_solta_fora_dos_temas():
+    """Cor literal em `index.html`/`control.css` escapa do seletor de tema."""
+    caminhos = [
+        INDEX,
+        RAIZ / "gaia" / "serve" / "static" / "control.css",
+    ]
+    for caminho in caminhos:
+        texto = caminho.read_text(encoding="utf-8")
+        soltas = [
+            achado
+            for achado in re.findall(r"#[0-9a-fA-F]{3,8}\b", texto)
+            if achado.lower() not in {"#fff", "#ffffff"}
+        ]
+        assert soltas == [], f"{caminho.name}: cor fixa {soltas}"
 
 
 # -------------------------------------------------------------- catalogo ---
@@ -649,3 +778,87 @@ def test_painel_control_lista_as_rotinas():
     assert "trigger_label" in js
 
 
+
+
+# ----------------------------------------------------------- motor menu ---
+
+
+def test_card_do_motor_abre_o_menu():
+    """O card do aside E o botao de provedor/modelo/chave/raciocinio.
+
+    O header ficou sem `modelo`, `provedor`, `chave` (poluiam a linha); quem
+    oferece o seletor e o card "motor" do aside, via dialog `#motor-config`.
+    """
+    texto, coletor = _html()
+    for removido in ("#modelo", "#provedor", "#chave"):
+        assert f'id="{removido[1:]}"' not in texto
+    assert "motor-config" in coletor.ids
+    # Os quatro controles do menu.
+    for alvo in ("motor-provider", "motor-model", "motor-chave", "motor-thinking"):
+        assert alvo in coletor.ids, alvo
+    # O clique no cartao chama `abrirMotor` (nao `showModal` solto).
+    assert "cartao.addEventListener(\"click\", abrirMotor)" in texto
+    # Teclado: o cartao e role=button e responde a Enter/Espaco.
+    assert 'setAttribute("role", "button")' in texto
+    assert 'evento.key === "Enter"' in texto
+    # As rotas do motor existem como chamadas na tela.
+    for rota in ('"/switching"', '"/provider"', '"/provider/key/"', '"/thinking"'):
+        assert rota in texto, rota
+
+
+def test_menu_do_motor_sem_saida_pela_api(servidor):
+    """`GET /switching` responde 503 num motor sem Control Center.
+
+    A tela trata o erro sem derrubar o chat: `abrirMotor` fecha o dialog e
+    mostra um aviso. O contrato testavel no HTML e o `catch` explicito.
+    """
+    texto, _ = _html()
+    trecho = texto.split("async function abrirMotor")[1].split("function pintarThinking")[0]
+    assert "catch (erro)" in trecho
+    assert "dialogo.close()" in trecho
+
+
+def test_raciocinio_tem_os_mesmos_niveis_do_servidor():
+    """O fallback do `shared.js` nao pode divergir de `THINKING_LEVELS`."""
+    from gaia.config import THINKING_LEVELS
+    from gaia.serve import web
+
+    js, _ = web.static_asset("shared.js")
+    texto = js.decode("utf-8")
+    trecho = texto.split("const THINKING = [")[1].split("];")[0]
+    for nivel in THINKING_LEVELS:
+        assert f'key: "{nivel}"' in trecho, nivel
+    assert 'key: ""' in trecho  # padrao do provedor
+
+
+def test_cartao_do_motor_mostra_rotulo_e_raciocinio():
+    from gaia.serve import web
+
+    js, _ = web.static_asset("shared.js")
+    texto = js.decode("utf-8")
+    trecho = texto.split("cartao(engine)")[1].split("thinking: THINKING")[0]
+    assert "dados.provider_label" in trecho
+    assert "raciocínio" in trecho
+    assert "motor · trocar" in trecho
+
+
+def test_painel_tem_seletor_de_provedor_chave_e_raciocinio():
+    """`control/static/control.js`: mesmas rotas do chat, na aba de modelos.
+
+    A tela do painel nao inventa caminho: provedor/chave/raciocinio passam por
+    `/control/api/provider`, `/control/api/provider-key/<nome>` e
+    `/control/api/thinking`, que delegam ao MESMO `Orchestrator` do `/modelo`.
+    """
+    from gaia.serve import web
+
+    js, _ = web.control_asset("control.js")
+    texto = js.decode("utf-8")
+    for rota in ('"/provider"', "/provider-key/", '"/thinking"', '"/model"'):
+        assert rota in texto, rota
+    # O seletor de provedor sai de `providers.providers` (label humano), nao de
+    # uma lista escrita na tela.
+    assert "presets.map((p) => el(\"option\"" in texto
+    assert "p.label || p.name" in texto
+    # O nivel vem do servidor (opcoes + atual), nao de constante local.
+    assert "thinking.options" in texto
+    assert "dados.providers.thinking" in texto

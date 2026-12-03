@@ -22,6 +22,26 @@ ECHO_LABELS: dict[str, str] = {"zh": "中文", "en": "English", "fr": "Français
 # Nome em portugues (avisos e status da TUI).
 ECHO_NAMES: dict[str, str] = {"zh": "chinês", "en": "inglês", "fr": "francês"}
 
+# Niveis de raciocinio do modelo (`agent.thinking`), do mais barato ao mais
+# caro. A chave e o que fica no TOML e a tela mostra o rotulo. "" (vazio) = o
+# padrao do provedor, sem mandar parametro nenhum.
+THINKING_LEVELS: tuple[str, ...] = ("off", "leve", "medio", "alto")
+THINKING_LABELS: dict[str, str] = {
+    "off": "sem raciocinio",
+    "leve": "leve",
+    "medio": "médio",
+    "alto": "alto",
+}
+
+def normalizar_thinking(valor: str | None) -> str:
+    """Nivel de raciocinio valido (``""`` = padrao do provedor).
+
+    Valor desconhecido vira ``""`` em vez de estourar: config antiga ou feita a
+    mao nao pode impedir o app de abrir. Quem escreve pelo painel valida antes.
+    """
+    chave = str(valor or "").strip().lower()
+    return chave if chave in THINKING_LEVELS else ""
+
 class AgentConfig(BaseModel):
     """Motor proprio da Gaia: provedor, modelo e ferramentas."""
 
@@ -52,6 +72,12 @@ class AgentConfig(BaseModel):
     # Modelo pequeno para pedidos curtos (vazio = sempre o modelo principal).
     # Vale so dentro do provedor atual: id de outro provedor e descartado.
     fast_model: str = "deepseek/deepseek-v4.1-flash-fast"
+    # Quanto o modelo deve "pensar" antes de responder: off | leve | medio |
+    # alto (vazio = o padrao do provedor). Traduzido em `reasoning_effort`
+    # (OpenAI/Command Code/gateways) ou `thinking.budget_tokens` (Anthropic).
+    # Provedor que nao conhece o parametro simplesmente nao recebe nada: o
+    # pedido continua valido, so nao ha raciocinio extra.
+    thinking: str = ""
     # Marca o prefixo estavel do prompt para cache (Anthropic).
     cache_prompt: bool = True
     # Depois desse numero de mensagens, o historico antigo vira um resumo.

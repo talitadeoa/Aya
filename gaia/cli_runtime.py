@@ -114,14 +114,21 @@ def _reexec() -> None:
     )
 
 
+# Extensoes que o `--watch` vigia: o codigo Python e os assets do web, que a
+# tela le do disco (`index.html`, `shared.js`, `themes.css`...). Sem os assets,
+# editar a pagina nao reiniciava nada e o `serve` parecia "nao atualizar".
+_EXTENSOES_VIGIADAS = ("*.py", "*.html", "*.css", "*.js")
+
+
 def _code_snapshot() -> dict[str, float]:
     root = Path(__file__).resolve().parent
     snapshot: dict[str, float] = {}
-    for path in root.rglob("*.py"):
-        try:
-            snapshot[str(path)] = path.stat().st_mtime
-        except OSError:
-            continue
+    for padrao in _EXTENSOES_VIGIADAS:
+        for path in root.rglob(padrao):
+            try:
+                snapshot[str(path)] = path.stat().st_mtime
+            except OSError:
+                continue
     return snapshot
 
 

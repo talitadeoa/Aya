@@ -141,3 +141,39 @@ async def test_test_provider_desconhecido(cfg):
     resultado = await check_provider(cfg, "nao-existe")
     assert resultado["ok"] is False
     assert resultado["error_kind"] == "config"
+
+
+def test_provider_traz_rotulo_e_chave_de_gravacao(cfg):
+    """A tela precisa do rotulo humano e do NOME da variavel que ela grava.
+
+    ``key_env`` e o primeiro ``env_keys`` do preset (o canonico); e o que o
+    campo "colar a API key" usa para escrever no `.env` sem chutar nomes.
+    """
+    itens = {item["name"]: item for item in describe_providers(cfg)}
+    assert itens["openai"]["label"] == "OpenAI"
+    assert itens["openai"]["key_env"] == "OPENAI_API_KEY"
+    assert itens["commandcode"]["label"] == "Command Code"
+    assert itens["commandcode"]["key_env"] == "COMMAND_CODE_API_KEY"
+    assert itens["opendesign"]["label"] == "OpenDesign"
+    assert itens["ollama"]["key_env"] == ""
+
+
+def test_agent_settings_traz_o_raciocinio(cfg):
+    from gaia.config import THINKING_LEVELS
+
+    cfg.agent.thinking = "alto"
+    dados = agent_settings(cfg)
+    assert dados["thinking"] == "alto"
+    assert dados["thinking_options"] == list(THINKING_LEVELS)
+    assert dados["thinking_labels"]["alto"] == "alto"
+    assert dados["provider_label"] == "OpenAI"
+
+
+def test_nivel_desconhecido_na_config_vira_padrao(cfg):
+    """Config editada a mao nao pode quebrar o seletor da tela."""
+    from gaia.control.providers import describe_thinking
+
+    cfg.agent.thinking = "maximo"
+    assert describe_thinking(cfg)["level"] == ""
+    cfg.agent.thinking = ""
+    assert describe_thinking(cfg)["level"] == ""

@@ -428,3 +428,151 @@ def test_search_limita_limit_entre_1_e_50():
         assert alvo.buscas[-1][1] == 1
     finally:
         srv.shutdown()
+
+
+# ------------------------------------------- provedor e raciocinio no chat
+def _alvo_com_switching() -> FakeTarget:
+    alvo = FakeTarget()
+
+    def switching() -> dict[str, Any]:
+        return {
+            "provider": "deepseek",
+            "label": "DeepSeek",
+            "providers": [
+                {"name": "deepseek", "label": "DeepSeek", "current": True,
+                 "has_key": True, "masked": "sk-…1234", "key_env": "DEEPSEEK_API_KEY"},
+                {"name": "opendesign", "label": "OpenDesign", "current": False,
+                 "has_key": False, "masked": "", "key_env": "OPENDESIGN_API_KEY"},
+            ],
+            "thinking": {"level": "", "options": [
+                {"key": "", "label": "padrão", "current": True},
+                {"key": "alto", "label": "alto", "current": False},
+            ]},
+        }
+
+    def switch_provider(provider: str, model: str = "") -> list[str]:
+        if alvo.busy:
+            raise RuntimeError("turno em andamento")
+        if provider == "quebrado":
+            raise ValueError("provedor desconhecido")
+        alvo.provider = (provider, model)  # type: ignore[attr-defined]
+        return [f"provedor: {provider}/{model or '(padrão)'}"]
+
+    def set_thinking(level: str) -> list[str]:
+        if level == "inventado":
+            raise ValueError("nivel de raciocinio invalido")
+        alvo.thinking = level  # type: ignore[attr-defined]
+        return [f"raciocínio: {level or 'padrão'}"]
+
+    def set_provider_key(provider: str, value: str) -> dict[str, Any]:
+        if provider == "ollama":
+            raise ValueError("ollama nao usa chave de API")
+        return {"ok": True, "provider": provider, "key": "X_API_KEY", "masked": "sk-…9999"}
+
+    alvo.switching = switching  # type: ignore[attr-defined]
+    alvo.switch_provider = switch_provider  # type: ignore[attr-defined]
+    alvo.set_thinking = set_thinking  # type: ignore[attr-defined]
+    alvo.set_provider_key = set_provider_key  # type: ignore[attr-defined]
+    return alvo
+
+
+def test_switching_lista_provedores_e_raciocinio():
+    alvo = _alvo_com_switching()
+    srv = ServeServer(alvo, RemoteUI(), host="127.0.0.1", port=0)
+    url = srv.start()
+    try:
+        status, corpo = _pedido(url, "GET", "/switching")
+    finally:
+        srv.shutdown()
+    assert status == 200
+    assert corpo["provider"] == "deepseek"
+    assert [p["label"] for p in corpo["providers"]] == ["DeepSeek", "OpenDesign"]
+    assert corpo["thinking"]["options"][0]["key"] == ""
+
+
+def test_switching_sem_alvo_cai_no_centro():
+    """Motor antigo (sem `switching`) responde 503, nao 500 nem 404.
+
+    O chat continua funcionando; a tela so nao mostra o seletor de provedor.
+    """
+    ui = RemoteUI()
+    srv = ServeServer(FakeTarget(), ui, host="127.0.0.1", port=0)
+    url = srv.start()
+    try:
+        status, corpo = _pedido(url, "GET", "/switching")
+    finally:
+        srv.shutdown()
+    assert status == 503
+    assert corpo["error"] == "no_center"
+
+
+def test_provider_troca_e_devolve_engine():
+    alvo = _alvo_com_switching()
+    srv = ServeServer(alvo, RemoteUI(), host="127.0.0.1", port=0)
+    url = srv.start()
+    try:
+        status, corpo = _pedido(
+            url, "POST", "/provider", {"provider": "opendesign", "model": "deepseek-v4.1-flash"}
+        )
+    finally:
+        srv.shutdown()
+    assert status == 200
+    assert corpo["messages"] == ["provedor: opendesign/deepseek-v4.1-flash"]
+    assert corpo["engine"]["model"] == "deepseek/flash"  # o health do fake nao muda
+
+
+def test_provider_vazio_e_400():
+    alvo = _alvo_com_switching()
+    srv = ServeServer(alvo, RemoteUI(), host="127.0.0.1", port=0)
+    url = srv.start()
+    try:
+        status, corpo = _pedido(url, "POST", "/provider", {"provider": "  "})
+    finally:
+        srv.shutdown()
+    assert status == 400
+    assert corpo["error"] == "empty_provider"
+
+
+def test_provider_invalido_e_422_e_ocupado_409():
+    alvo = _alvo_com_switching()
+    srv = ServeServer(alvo, RemoteUI(), host="127.0.0.1", port=0)
+    url = srv.start()
+    try:
+        status, corpo = _pedido(url, "POST", "/provider", {"provider": "quebrado"})
+        assert (status, corpo["error"]) == (422, "bad_provider")
+        alvo.busy = True
+        status, corpo = _pedido(url, "POST", "/provider", {"provider": "deepseek"})
+        assert (status, corpo["error"]) == (409, "busy")
+    finally:
+        srv.shutdown()
+
+
+def test_thinking_grava_e_recusa_nivel_invalido():
+    alvo = _alvo_com_switching()
+    srv = ServeServer(alvo, RemoteUI(), host="127.0.0.1", port=0)
+    url = srv.start()
+    try:
+        status, corpo = _pedido(url, "POST", "/thinking", {"level": "alto"})
+        assert status == 200
+        assert alvo.thinking == "alto"  # type: ignore[attr-defined]
+        status, corpo = _pedido(url, "POST", "/thinking", {"level": "inventado"})
+        assert (status, corpo["error"]) == (422, "bad_thinking")
+    finally:
+        srv.shutdown()
+
+
+def test_provider_key_grava_e_nao_devolve_a_chave():
+    alvo = _alvo_com_switching()
+    srv = ServeServer(alvo, RemoteUI(), host="127.0.0.1", port=0)
+    url = srv.start()
+    try:
+        status, corpo = _pedido(
+            url, "POST", "/provider/key/opendesign", {"value": "sk-segredo-9999"}
+        )
+        assert status == 200
+        assert corpo["masked"] == "sk-…9999"
+        assert "sk-segredo-9999" not in json.dumps(corpo)
+        status, corpo = _pedido(url, "POST", "/provider/key/ollama", {"value": "x"})
+        assert (status, corpo["error"]) == (422, "bad_key")
+    finally:
+        srv.shutdown()

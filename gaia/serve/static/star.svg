@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="96" height="96" role="img" aria-label="estrela">
+  <g fill="#f9bacf">
+    <path d="M25 5.5 Q27.6 29.4 51.5 32 Q27.6 34.6 25 58.5 Q22.4 34.6 -1.5 32 Q22.4 29.4 25 5.5 Z" transform="translate(6,0)"/>
+    <path d="M52 2 Q53 9 60 10 Q53 11 52 18 Q51 11 44 10 Q51 9 52 2 Z"/>
+  </g>
+</svg>

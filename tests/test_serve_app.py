@@ -414,3 +414,92 @@ def test_search_com_query_vazia_nao_toca_o_indice():
     alvo = OrchestratorTarget(orch, RemoteUI())
     assert alvo.search("   ") == []
     assert orch.index.chamado is False
+
+
+# ------------------------------------------------ provedor e raciocinio ---
+
+
+def test_switching_traz_presets_e_nivel(loop):
+    """`GET /switching`: provedor, rotulos, chave mascarada e nivel — sem rede."""
+    alvo = OrchestratorTarget(FakeOrch(), RemoteUI())
+    dados = alvo.switching()
+    assert dados["provider"] == "deepseek"
+    assert dados["label"] == "DeepSeek"
+    nomes = {item["name"]: item for item in dados["providers"]}
+    assert nomes["deepseek"]["current"] is True
+    assert "key_env" in nomes["deepseek"]
+    # Sem chave configurada a tela pede a chave (mascarada nunca aparece).
+    assert not dados["providers"][0]["masked"]
+    assert dados["thinking"]["options"][0]["key"] == ""
+
+
+def test_switch_provider_no_motor(loop):
+    orch = FakeOrch()
+
+    async def trocar(provider: str, model: str = "") -> list[tuple[str, str]]:
+        orch.trocas = [f"{provider}/{model}"]
+        return [("success", f"provedor: {provider}/{model}")]
+
+    orch.switch_provider = trocar  # type: ignore[attr-defined]
+    alvo = OrchestratorTarget(orch, RemoteUI())
+    alvo.attach_loop(loop)
+
+    mensagens = alvo.switch_provider("opendesign", "deepseek-v4.1-flash")
+
+    assert mensagens == ["provedor: opendesign/deepseek-v4.1-flash"]
+
+
+def test_switch_provider_ocupado_nao_chega_no_motor(loop):
+    from gaia.serve.app import MotorOcupado
+
+    orch = FakeOrch(demorar=0.5)
+    alvo = OrchestratorTarget(orch, RemoteUI())
+    alvo.attach_loop(loop)
+    alvo.turn("oi")
+
+    with pytest.raises(MotorOcupado):
+        alvo.switch_provider("deepseek")
+
+
+def test_set_thinking_no_motor(loop):
+    orch = FakeOrch()
+
+    async def trocar(level: str) -> list[tuple[str, str]]:
+        orch.thinking = level  # type: ignore[attr-defined]
+        return [("success", f"raciocínio: {level or 'padrão'}")]
+
+    orch.select_thinking = trocar  # type: ignore[attr-defined]
+    alvo = OrchestratorTarget(orch, RemoteUI())
+    alvo.attach_loop(loop)
+
+    assert alvo.set_thinking("alto") == ["raciocínio: alto"]
+    assert orch.thinking == "alto"  # type: ignore[attr-defined]
+
+
+def test_set_provider_key_grava_no_env_e_nao_devolve_o_valor(loop, tmp_path, monkeypatch):
+    monkeypatch.setenv("GAIA_DOTENV", str(tmp_path / ".env"))
+    # A chave entra no ambiente do processo (precedencia) e o monkeypatch e o
+    # dono da variavel: sem isso ela vazaria para os testes seguintes.
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "")
+    (tmp_path / ".env").write_text("", encoding="utf-8")
+    orch = FakeOrch()
+    orch.cfg.agent.provider = "deepseek"
+    alvo = OrchestratorTarget(orch, RemoteUI())
+    alvo.attach_loop(loop)
+
+    resultado = alvo.set_provider_key("deepseek", "sk-segredo-987654")
+
+    assert resultado["key"] == "DEEPSEEK_API_KEY"
+    assert resultado["masked"] == "sk-…7654"
+    assert "sk-segredo-987654" not in json.dumps(resultado)
+    assert "sk-segredo-987654" in (tmp_path / ".env").read_text(encoding="utf-8")
+    # O motor usa a chave nova na hora (ambiente vence o TOML).
+    assert orch.cfg.agent.api_key == "sk-segredo-987654"
+
+
+def test_set_provider_key_de_provedor_local_falha(loop):
+    alvo = OrchestratorTarget(FakeOrch(), RemoteUI())
+    alvo.attach_loop(loop)
+
+    with pytest.raises(ValueError):
+        alvo.set_provider_key("ollama", "x")

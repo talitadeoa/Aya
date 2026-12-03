@@ -9,6 +9,8 @@ from gaia.agent.providers.base import (
     ToolCallDelta,
     Usage,
     UsageDelta,
+    reasoning_effort,
+    thinking_budget,
 )
 from gaia.agent.providers.factory import (
     PRESETS,
@@ -42,6 +44,8 @@ __all__ = [
     "fast_model_ref",
     "normalize_provider",
     "preset_api_key",
+    "reasoning_effort",
     "resolve_api_key",
     "resolve_shortcut",
+    "thinking_budget",
 ]

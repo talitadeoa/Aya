@@ -1,12 +1,8 @@
-/* Control Center — mesmas variaveis de cor do chat (identidade unica). */
+/* Control Center — mesmas variaveis de cor do chat (`/static/themes.css`). */
 :root {
-  --bg: #0f1216; --panel: #161b22; --panel2: #1c232c; --line: #2a3340;
-  --fg: #e6edf3; --dim: #8b98a5; --accent: #7cc7a0; --warn: #e3b341;
-  --err: #f2777a; --user: #2b3a4a; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-@media (prefers-color-scheme: light) {
-  :root { --bg:#f6f7f9; --panel:#fff; --panel2:#eef1f5; --line:#d8dee6; --fg:#1b2126;
-          --dim:#5a6a78; --accent:#1f7a55; --warn:#8a6100; --err:#b3261e; --user:#dfe9f3; }
+  /* As cores vem de `/static/themes.css`; o seletor do header e o mesmo do
+     chat (`Gaia.temas`), entao trocar de tema vale para as duas telas. */
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
@@ -112,7 +108,7 @@ details pre {
   padding: 8px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap;
 }
 
-.modal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; padding: 18px; z-index: 20; }
+.modal { position: fixed; inset: 0; background: var(--sombra); display: grid; place-items: center; padding: 18px; z-index: 20; }
 .modal[hidden] { display: none; }
 .modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; max-width: 520px; width: 100%; }
 .modal-box h2 { margin: 0 0 8px; font-size: 16px; }

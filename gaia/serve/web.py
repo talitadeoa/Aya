@@ -17,7 +17,6 @@ e historico.
 
 from __future__ import annotations
 
-from functools import lru_cache
 from pathlib import Path
 
 STATIC_DIR = Path(__file__).with_name("static")
@@ -30,15 +29,17 @@ ICON_SVG_PATH = STATIC_DIR / "icon.svg"
 # O icone tem duas versoes do MESMO desenho: ``icon.svg`` (fonte, nitida em
 # qualquer tamanho) e ``icon.png`` (fallback para navegador sem SVG e para o
 # ``/favicon.ico``).
-STATIC_ASSETS = ("shared.js", "icon.png", "icon.svg")
+STATIC_ASSETS = ("shared.js", "themes.css", "icon.png", "icon.svg", "star.png")
 # Arquivos do painel que podem ser servidos.
 CONTROL_ASSETS = (
     "control.html",
     "control.css",
     "control.js",
     "shared.js",
+    "themes.css",
     "icon.png",
     "icon.svg",
+    "star.png",
 )
 _CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8",
@@ -50,9 +51,15 @@ _CONTENT_TYPES = {
 }
 
 
-@lru_cache(maxsize=1)
 def page() -> bytes:
-    """HTML da pagina do chat. Lido uma vez por processo (arquivo versionado)."""
+    """HTML da pagina do chat.
+
+    Lido do disco a cada requisicao de proposito: a tela muda enquanto o motor
+    roda, e um `lru_cache` aqui fazia o `/` continuar servindo o HTML antigo
+    (e uma pagina nova nao entra ate reiniciar o `serve`) — o arquivo tem ~100
+    KB e so e lido quando alguem carrega a pagina, nao no caminho do turno.
+    O mesmo vale para os assets (`_asset` ja le sempre).
+    """
     return PAGE_PATH.read_bytes()
 
 

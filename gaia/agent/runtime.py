@@ -59,7 +59,7 @@ from gaia.agent.types import (
     SessionInfo,
     ToolCall,
 )
-from gaia.config import Config
+from gaia.config import Config, normalizar_thinking
 from gaia.identity import user_name
 
 
@@ -685,6 +685,7 @@ class AgentClient:
                     tools=specs,
                     temperature=self.cfg.agent.temperature,
                     max_tokens=self.cfg.agent.max_tokens,
+                    thinking=normalizar_thinking(self.cfg.agent.thinking),
                     cache_prefix=(
                         cache_prefix if self.cfg.agent.cache_prompt else ""
                     ),

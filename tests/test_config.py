@@ -587,3 +587,51 @@ def test_doctor_avisa_das_secoes_do_perfil_quando_elas_existem(isolated_env):
     assert "agenda.env_file" in texto
     assert "estudos.env_file" in texto
     assert "backlog.repos" in texto
+
+
+def test_thinking_do_env_e_do_toml(isolated_env):
+    """`agent.thinking` aceita TOML, .env e valor invalido (cai no padrao)."""
+    from gaia.config import normalizar_thinking
+
+    config_path = isolated_env / "config.toml"
+    config_path.write_text('[agent]\nthinking = "alto"\n', encoding="utf-8")
+    cfg = Config.load(
+        config_path=config_path,
+        env={"GAIA_DATA_DIR": str(isolated_env / "data")},
+    )
+    assert cfg.agent.thinking == "alto"
+
+    do_env = Config.load(
+        config_path=config_path,
+        env={
+            "GAIA_DATA_DIR": str(isolated_env / "data"),
+            "GAIA_AGENT_THINKING": "leve",
+        },
+    )
+    # O ambiente vence o TOML (regra geral da config).
+    assert do_env.agent.thinking == "leve"
+
+    # Valor desconhecido nao vira erro de boot: o helper cai no padrao.
+    assert normalizar_thinking("maximo") == ""
+    assert normalizar_thinking(None) == ""
+    assert normalizar_thinking("ALTO") == "alto"
+
+
+def test_save_agent_thinking_preserva_comentarios(tmp_path):
+    from gaia.config import save_agent_thinking
+
+    alvo = tmp_path / "config.toml"
+    alvo.write_text(
+        '[agent]\n# comentario do provedor\nprovider = "deepseek"\n\n[serve]\nport = 8787\n',
+        encoding="utf-8",
+    )
+    save_agent_thinking("medio", alvo)
+    texto = alvo.read_text(encoding="utf-8")
+    assert '# comentario do provedor' in texto
+    assert 'provider = "deepseek"' in texto
+    assert 'thinking = "medio"' in texto
+    assert "[serve]" in texto
+    # Segunda gravacao e idempotente (nao duplica a chave).
+    save_agent_thinking("", alvo)
+    assert alvo.read_text(encoding="utf-8").count("thinking =") == 1
+    assert 'thinking = ""' in alvo.read_text(encoding="utf-8")

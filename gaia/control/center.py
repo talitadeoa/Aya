@@ -16,7 +16,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar
 
-from gaia.config import Config
+from gaia.agent.providers import PRESETS, normalize_provider
+from gaia.config import THINKING_LEVELS, Config
 from gaia.control import automations as automations_mod
 from gaia.control import health as health_mod
 from gaia.control import providers as providers_mod
@@ -198,6 +199,7 @@ class ControlCenter:
         return {
             "providers": providers_mod.describe_providers(self.cfg),
             "agent": providers_mod.agent_settings(self.cfg),
+            "thinking": providers_mod.describe_thinking(self.cfg),
         }
 
     def settings(self) -> dict[str, Any]:
@@ -233,6 +235,154 @@ class ControlCenter:
         if self._models is None:
             return {"models": []}
         return {"models": self._models()}
+
+    def switch_provider(
+        self, provider: str, model: str = "", *, create: bool = True
+    ) -> dict[str, Any]:
+        """Troca o provedor (e opcionalmente o modelo) pelo mesmo caminho do `/modelo`.
+
+        Nao e uma segunda implementacao: delega ao ``switcher`` do motor
+        (``Orchestrator.model_messages`` -> ``_model_switch_messages``), que
+        descarta o provider em cache e grava provider/model/fast_model no TOML
+        preservando comentarios.
+
+        ``create`` aplica o modelo padrao do preset quando a pessoa escolhe so
+        o provedor:
+
+        * modelo dele que ja existe no catalogo (a lista ao vivo do `/models`),
+          senao
+        * o ultimo usado naquele provedor (``model:<provider>`` no meta),
+          senao
+        * ``default_model`` do preset, senao
+        * o slug ``provider/provider/model`` do catalogo, senao
+        * o modelo atual do config.
+
+        Levanta ``ValueError`` para provedor desconhecido ou modelo invalido
+        (422) e ``RuntimeError`` quando o motor esta no meio de um turno (409).
+        """
+        alvo = self._provider_or_raise(provider)
+        if not model.strip():
+            model = self._modelo_para(alvo) if create else self.cfg.agent.model
+            if not model.strip():
+                raise ValueError(
+                    f"escolha um modelo para {providers_mod.provider_label(alvo)}"
+                )
+        mensagens = self._switch(f"{alvo}/{model.strip()}")
+        return {
+            "ok": True,
+            "provider": alvo,
+            "label": providers_mod.provider_label(alvo),
+            "model": model.strip(),
+            "messages": mensagens,
+        }
+
+    def set_thinking(self, level: str) -> dict[str, Any]:
+        """Grava ``agent.thinking`` e aplica no processo (vale no proximo turno).
+
+        Valor aceito: ``""`` (padrao do provedor) ou um de ``THINKING_LEVELS``.
+        Fora disso vira ``ValueError`` (422) em vez de virar ``""`` silencioso:
+        a tela e que pediu, entao o erro tem de aparecer.
+        """
+        chave = str(level or "").strip().lower()
+        if chave and chave not in THINKING_LEVELS:
+            raise ValueError(
+                f"nivel de raciocinio invalido: {level!r} "
+                f"(use {' | '.join(THINKING_LEVELS)} ou vazio)"
+            )
+        resultado = settings_mod.update(
+            self.config_path, "agent", "thinking", chave, cfg=self.cfg
+        )
+        self.cfg.agent.thinking = chave
+        if self.orch is not None:
+            self.orch.cfg.agent.thinking = chave
+        return {
+            **resultado,
+            **providers_mod.describe_thinking(self.cfg),
+        }
+
+    def set_provider_key(self, provider: str, value: str) -> dict[str, Any]:
+        """Grava a chave do preset no ``.env`` e aplica no processo.
+
+        A chave nunca vai para o TOML nem volta na resposta inteira (so a
+        mascara). O ambiente tem precedencia, entao alem de gravar o arquivo
+        atualizamos ``os.environ``: sem isso a tela mostraria "sem chave" ate
+        reiniciar o `gaia serve`.
+        """
+        import os
+
+        nome = self._provider_or_raise(provider)
+        preset = PRESETS.get(nome)
+        env_key = preset.env_keys[0] if preset and preset.env_keys else ""
+        if not env_key:
+            raise ValueError(
+                f"{providers_mod.provider_label(nome)} nao usa chave de API"
+            )
+        resultado = self.set_secret(env_key, value)
+        limpo = str(value or "").strip()
+        if limpo:
+            os.environ[env_key] = limpo
+        self._aplicar_chave_no_motor(nome, limpo)
+        return {
+            "ok": True,
+            "provider": nome,
+            "key": env_key,
+            "masked": resultado.get("masked", ""),
+            "note": (
+                "chave gravada no .env e aplicada agora"
+                if limpo
+                else "chave removida"
+            ),
+        }
+
+    def _aplicar_chave_no_motor(self, provider: str, chave: str) -> None:
+        """Deixa o motor em uso com a chave nova (mesmo objeto de config)."""
+        alvo = normalize_provider(self.cfg.agent.provider)
+        if alvo != provider:
+            return
+        self.cfg.agent.api_key = chave
+        if self.orch is not None:
+            self.orch.cfg.agent.api_key = chave
+
+    def _provider_or_raise(self, provider: str) -> str:
+        nome = normalize_provider(provider)
+        if nome not in PRESETS:
+            raise ValueError(f"provedor desconhecido: {provider!r}")
+        return nome
+
+    def _modelo_para(self, provider: str) -> str:
+        """Melhor modelo para entrar num provedor (sem chutar id de outro)."""
+        preset = PRESETS.get(provider)
+        # 1. o ultimo usado ali (memoria por canal, sem rede)
+        if self.store is not None:
+            lembrado = str(self.store.get_meta(f"model:{provider}") or "").strip()
+            if lembrado:
+                return lembrado
+        # 2. o que a lista ao vivo deste provedor oferece
+        if self._models is not None:
+            try:
+                modelos = self._models() or []
+            except Exception as exc:  # lista indisponivel nao impede a troca
+                logger.warning("modelos ao trocar de provedor: %s", exc)
+                modelos = []
+            do_provider = [
+                str(item.get("model") or "")
+                for item in modelos
+                if normalize_provider(str(item.get("provider") or "")) == provider
+            ]
+            if preset is not None and preset.default_model in do_provider:
+                return preset.default_model
+            if do_provider:
+                return do_provider[0]
+        # 3. o padrao declarado no preset
+        if preset is not None and preset.default_model.strip():
+            return preset.default_model.strip()
+        return self.cfg.agent.model
+
+    def _switch(self, slug: str) -> list[str]:
+        if self._switcher is None:
+            raise RuntimeError("troca de modelo indisponivel neste motor")
+        return list(self._switcher(slug))
+
 
     def update_setting(
         self, section: str, key: str, value: Any

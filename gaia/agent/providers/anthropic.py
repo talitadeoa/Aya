@@ -18,6 +18,7 @@ from gaia.agent.providers.base import (
     ToolCallDelta,
     Usage,
     UsageDelta,
+    thinking_budget,
 )
 
 ANTHROPIC_VERSION = "2023-06-01"
@@ -143,6 +144,13 @@ class AnthropicProvider:
                 }
                 for tool in request.tools
             ]
+        # Thinking estendido: "off" e o padrao da API (nao manda nada); os
+        # outros niveis viram `budget_tokens`. `max_tokens` tem de ser maior
+        # que o orcamento, senao a API recusa o pedido inteiro.
+        orcamento = thinking_budget(request.thinking)
+        if orcamento:
+            body["thinking"] = {"type": "enabled", "budget_tokens": orcamento}
+            body["max_tokens"] = max(int(body["max_tokens"]), orcamento + 1024)
         return body
 
     # ------------------------------------------------------------------ stream

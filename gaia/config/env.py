@@ -132,6 +132,7 @@ _ENV_MAP: dict[str, tuple[str, str]] = {
     "GAIA_AGENT_STALL_TIMEOUT": ("agent", "stall_timeout"),
     "GAIA_AGENT_SUMMARY_CHARS": ("agent", "summary_chars"),
     "GAIA_AGENT_TEMPERATURE": ("agent", "temperature"),
+    "GAIA_AGENT_THINKING": ("agent", "thinking"),
     "GAIA_AGENT_TOOLS": ("agent", "tools"),
     "GAIA_AGENT_TOOL_RESULT_CHARS": ("agent", "tool_result_chars"),
     "GAIA_AGENT_USAGE": ("agent", "usage"),

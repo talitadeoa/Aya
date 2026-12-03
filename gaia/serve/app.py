@@ -15,10 +15,12 @@ import base64
 import concurrent.futures
 import inspect
 import logging
+import os
 import secrets
 import threading
 from typing import Any
 
+from gaia.agent.providers import normalize_provider
 from gaia.config import ECHO_LABELS, ECHO_LANGUAGES
 from gaia.interface.remote import RemoteUI, _plain
 from gaia.serve.voice import (
@@ -131,6 +133,105 @@ class OrchestratorTarget:
         if not callable(switch):
             raise RuntimeError("troca de modelo indisponivel neste motor")
         return [text for _level, text in await switch(slug)]
+
+    # ----------------------------------------------------- provedor/raciocinio
+    def switching(self) -> dict[str, Any]:
+        """O que a tela precisa para o seletor: provedor atual, opcoes, nivel.
+
+        Sem rede e sem segredo: so preset, rotulo, se tem chave (mascarada) e
+        o nivel de raciocinio. A lista de modelos continua em `GET /models`,
+        porque consulta cada endpoint e pode demorar segundos.
+        """
+        from gaia.control.providers import describe_providers, describe_thinking
+
+        cfg = self.orch.cfg
+        atual = normalize_provider(cfg.agent.provider)
+        provs = describe_providers(cfg)
+        aqui = next((item for item in provs if item["name"] == atual), {})
+        return {
+            "provider": atual,
+            "label": aqui.get("label", atual),
+            # Origem da chave no mesmo payload: o card do aside mostra isso e
+            # um serve sem `GAIA_CONTROL_TOKEN` nao tem `/providers` para pedir.
+            "masked": aqui.get("masked", ""),
+            "has_key": bool(aqui.get("has_key")),
+            "auth_source": aqui.get("auth_source", ""),
+            "providers": [
+                {
+                    "name": item["name"],
+                    "label": item["label"],
+                    "current": item["current"],
+                    "has_key": item["has_key"],
+                    "masked": item["masked"],
+                    "local": item["local"],
+                    "key_env": item["key_env"],
+                    "default_model": item["default_model"],
+                }
+                for item in provs
+            ],
+            "thinking": describe_thinking(cfg),
+        }
+
+    def switch_provider(self, provider: str, model: str = "") -> list[str]:
+        """Troca provedor (e modelo) pelo mesmo caminho do `/modelo`."""
+        if self.ocupado:
+            raise MotorOcupado("turno em andamento")
+        if self._loop is None:
+            raise RuntimeError("serve sem loop asyncio ligado")
+        trocar = getattr(self.orch, "switch_provider", None)
+        if not callable(trocar):
+            raise RuntimeError("troca de provedor indisponivel neste motor")
+        futuro = asyncio.run_coroutine_threadsafe(trocar(provider, model), self._loop)
+        pares = futuro.result(timeout=60.0)
+        return [text for _level, text in pares]
+
+    def set_thinking(self, level: str) -> list[str]:
+        """Troca o nivel de raciocinio (grava `agent.thinking` no TOML)."""
+        if self._loop is None:
+            raise RuntimeError("serve sem loop asyncio ligado")
+        trocar = getattr(self.orch, "select_thinking", None)
+        if not callable(trocar):
+            raise RuntimeError("raciocinio configuravel indisponivel neste motor")
+        futuro = asyncio.run_coroutine_threadsafe(trocar(level), self._loop)
+        pares = futuro.result(timeout=60.0)
+        return [text for _level, text in pares]
+
+    def set_provider_key(self, provider: str, value: str) -> dict[str, Any]:
+        """Grava a chave do provedor no `.env` (nunca no TOML) e aplica agora.
+
+        A chave nunca volta: a resposta traz so a mascara. O ambiente vence o
+        TOML, entao o objeto de config do motor recebe o valor novo — senao o
+        proximo turno continuaria usando a chave antiga em cache.
+        """
+        from gaia.agent.providers import PRESETS
+        from gaia.config import Config
+        from gaia.control.secrets import mask, set_secret
+
+        nome = normalize_provider(provider)
+        preset = PRESETS.get(nome)
+        if preset is None:
+            raise ValueError(f"provedor desconhecido: {provider!r}")
+        env_key = preset.env_keys[0] if preset.env_keys else ""
+        if not env_key:
+            raise ValueError(f"{nome} nao usa chave de API")
+        limpo = str(value or "").strip()
+        resultado = set_secret(Config.default_dotenv_path(), env_key, limpo)
+        if limpo:
+            os.environ[env_key] = limpo
+        if nome == normalize_provider(self.orch.cfg.agent.provider):
+            self.orch.cfg.agent.api_key = limpo
+            # O AgentClient guarda o provedor pronto: sem descartar, a chave
+            # antiga continuaria no header ate reiniciar o serve.
+            if self._loop is not None:
+                reset = getattr(self.orch.client, "reset_provider", None)
+                if callable(reset):
+                    asyncio.run_coroutine_threadsafe(reset(), self._loop)
+        return {
+            "ok": True,
+            "provider": nome,
+            "key": env_key,
+            "masked": resultado.get("masked") or mask(limpo),
+        }
 
     def search(self, query: str, limit: int = 8) -> list[dict[str, Any]]:
         """Busca no Second Brain do motor (lexical + semantica, como na TUI)."""

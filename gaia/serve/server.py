@@ -386,6 +386,11 @@ class _Handler(BaseHTTPRequestHandler):
             # Mesmo JSON de `/control/api/providers` (chaves sempre mascaradas).
             self._provedores()
             return
+        if rota == "/switching":
+            # Seletor de provedor + nivel de raciocinio do card do aside. Sem
+            # rede (a lista de modelos continua em `/models`).
+            self._switching()
+            return
         if rota == "/modes":
             self._json(HTTPStatus.OK, {"modes": self._modes()})
             return
@@ -575,6 +580,95 @@ class _Handler(BaseHTTPRequestHandler):
                 },
             )
             return
+        if rota == "/provider":
+            # Troca o provedor (e opcionalmente o modelo) pelo mesmo caminho do
+            # `/modelo`: descarta o provider em cache e grava o TOML. Opcional
+            # no `Target` (motor antigo/fake) -> 503 em vez de AttributeError.
+            trocar = _opcional(self.app.target, "switch_provider")
+            if trocar is None:
+                self._erro(
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    "unsupported",
+                    "troca de provedor indisponivel neste motor",
+                )
+                return
+            nome = str(corpo.get("provider") or "").strip()
+            if not nome:
+                self._erro(HTTPStatus.BAD_REQUEST, "empty_provider", "provedor vazio")
+                return
+            try:
+                mensagens = trocar(nome, str(corpo.get("model") or ""))
+            except RuntimeError as exc:  # turno em andamento
+                self._erro(HTTPStatus.CONFLICT, "busy", str(exc))
+                return
+            except ValueError as exc:
+                self._erro(HTTPStatus.UNPROCESSABLE_ENTITY, "bad_provider", str(exc))
+                return
+            except Exception as exc:
+                logger.warning("troca de provedor falhou: %s", exc)
+                self._erro(HTTPStatus.BAD_REQUEST, "provider_failed", str(exc))
+                return
+            self._json(
+                HTTPStatus.OK,
+                {"ok": True, "engine": self._engine(), "messages": mensagens},
+            )
+            return
+        if rota == "/thinking":
+            # Nivel de raciocinio: grava `agent.thinking` no TOML e vale no
+            # proximo turno (o ChatRequest le a cada passo).
+            trocar = _opcional(self.app.target, "set_thinking")
+            if trocar is None:
+                self._erro(
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    "unsupported",
+                    "raciocinio configuravel indisponivel neste motor",
+                )
+                return
+            try:
+                mensagens = trocar(str(corpo.get("level") or ""))
+            except ValueError as exc:
+                self._erro(HTTPStatus.UNPROCESSABLE_ENTITY, "bad_thinking", str(exc))
+                return
+            except RuntimeError as exc:
+                self._erro(HTTPStatus.CONFLICT, "busy", str(exc))
+                return
+            except Exception as exc:
+                logger.warning("troca de raciocinio falhou: %s", exc)
+                self._erro(HTTPStatus.BAD_REQUEST, "thinking_failed", str(exc))
+                return
+            self._json(
+                HTTPStatus.OK,
+                {"ok": True, "engine": self._engine(), "messages": mensagens},
+            )
+            return
+        if rota.startswith("/provider/key/"):
+            # Colar a chave de um provedor pelas duas telas. Ela vai para o
+            # `.env` (chmod 600, backup) e nunca volta inteira.
+            gravar = _opcional(self.app.target, "set_provider_key")
+            if gravar is None:
+                self._erro(
+                    HTTPStatus.SERVICE_UNAVAILABLE,
+                    "unsupported",
+                    "gravacao de chave indisponivel neste motor",
+                )
+                return
+            nome = rota[len("/provider/key/") :].strip("/")
+            if not nome:
+                self._erro(HTTPStatus.BAD_REQUEST, "missing_provider", "provider vazio")
+                return
+            try:
+                resultado = gravar(nome, str(corpo.get("value") or ""))
+            except ValueError as exc:
+                self._erro(HTTPStatus.UNPROCESSABLE_ENTITY, "bad_key", str(exc))
+                return
+            except Exception as exc:
+                logger.warning("gravar chave do provedor falhou: %s", exc)
+                self._erro(HTTPStatus.BAD_REQUEST, "key_failed", str(exc))
+                return
+            self._json(
+                HTTPStatus.OK, {**resultado, "engine": self._engine()}
+            )
+            return
         if rota == "/model":
             slug = str(corpo.get("model") or "").strip()
             if not slug:
@@ -694,13 +788,35 @@ class _Handler(BaseHTTPRequestHandler):
                 )
                 provedor = {
                     "provider": atual.get("name") or info.get("agent", {}).get("provider", ""),
+                    "label": atual.get("label", "")
+                    or info.get("agent", {}).get("provider_label", ""),
                     "masked": atual.get("masked", ""),
                     "has_key": bool(atual.get("has_key")),
                     "auth_source": atual.get("auth_source", ""),
                     "local": bool(atual.get("local")),
+                    "thinking": info.get("thinking", {}).get("level", ""),
                 }
             except Exception as exc:
                 logger.warning("engine: providers falhou: %s", exc)
+        if not provedor:
+            # Sem Control Center (serve sem GAIA_CONTROL_TOKEN) o `/providers`
+            # nao existe, mas o alvo sabe dizer provedor/chave/nivel: e isso
+            # que o card do motor mostra e o menu usa.
+            ler = _opcional(self.app.target, "switching")
+            if ler is not None:
+                try:
+                    dados_alvo = dict(ler() or {})
+                    provedor = {
+                        "provider": dados_alvo.get("provider", ""),
+                        "label": dados_alvo.get("label", ""),
+                        "masked": dados_alvo.get("masked", ""),
+                        "has_key": bool(dados_alvo.get("has_key")),
+                        "auth_source": dados_alvo.get("auth_source", ""),
+                        "local": False,
+                        "thinking": (dados_alvo.get("thinking") or {}).get("level", ""),
+                    }
+                except Exception as exc:
+                    logger.warning("engine: switching falhou: %s", exc)
         instancias = self.app.instances_current(host_header=self._host())
         ativa = next((i for i in instancias if i.get("current")), None)
         return {
@@ -708,9 +824,11 @@ class _Handler(BaseHTTPRequestHandler):
             "instances": instancias,
             "model": dados.get("model", ""),
             "provider": provedor.get("provider", ""),
+            "provider_label": provedor.get("label", ""),
             "masked": provedor.get("masked", ""),
             "has_key": provedor.get("has_key", False),
             "auth_source": provedor.get("auth_source", ""),
+            "thinking": provedor.get("thinking", ""),
             "mode": dados.get("mode", ""),
             "busy": bool(dados.get("busy")),
             "chinese": bool(dados.get("chinese")),
@@ -1077,6 +1195,24 @@ class _Handler(BaseHTTPRequestHandler):
             self._erro(HTTPStatus.INTERNAL_SERVER_ERROR, "proactive_failed", str(exc))
             return
         self._json(HTTPStatus.OK, {"ok": True, "proactive": resultado})
+
+    def _switching(self) -> None:
+        """GET /switching: presets + nivel de raciocinio para o card do aside.
+
+        Usa o alvo quando ele sabe responder (`OrchestratorTarget.switching`,
+        sem rede e sem segredo). Sem o metodo, cai no ControlCenter e, sem
+        centro, responde 503 como `/providers` — a tela simplesmente nao
+        mostra o seletor.
+        """
+        funcao = _opcional(self.app.target, "switching")
+        if funcao is not None:
+            try:
+                self._json(HTTPStatus.OK, dict(funcao()))
+            except Exception as exc:
+                logger.warning("switching falhou: %s", exc)
+                self._erro(HTTPStatus.INTERNAL_SERVER_ERROR, "switching_failed", str(exc))
+            return
+        self._provedores()
 
     def _provedores(self) -> None:
         centro = self.app.center

@@ -20,6 +20,7 @@ from gaia.config.edit import (
     _replace_agent_key,
     model_env_override,
     save_agent_model,
+    save_agent_thinking,
 )
 from gaia.config.env import (
     _ENV_MAP,
@@ -47,6 +48,8 @@ from gaia.config.models import (
     ECHO_LABELS,
     ECHO_LANGUAGES,
     ECHO_NAMES,
+    THINKING_LABELS,
+    THINKING_LEVELS,
     AgentConfig,
     AudioConfig,
     BrowserConfig,
@@ -60,6 +63,7 @@ from gaia.config.models import (
     TelegramConfig,
     TTSConfig,
     WhatsAppConfig,
+    normalizar_thinking,
 )
 from gaia.config.template import _DEFAULT_CONFIG_TEMPLATE, write_default_config
 
@@ -71,6 +75,8 @@ __all__ = [
     "ECHO_LABELS",
     "ECHO_LANGUAGES",
     "ECHO_NAMES",
+    "THINKING_LABELS",
+    "THINKING_LEVELS",
     "_DEFAULT_CONFIG_TEMPLATE",
     "_ENV_MAP",
     "_ENV_PREFIX",
@@ -106,6 +112,8 @@ __all__ = [
     "_provider_env_keys",
     "_replace_agent_key",
     "model_env_override",
+    "normalizar_thinking",
     "save_agent_model",
+    "save_agent_thinking",
     "write_default_config",
 ]

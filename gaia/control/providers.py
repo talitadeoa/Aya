@@ -1,12 +1,14 @@
-"""Provedores para o painel: presets, estado da credencial e teste real.
+"""Provedores para a tela: presets, estado da credencial, teste real e nivel.
 
 Nenhuma funcao devolve chave: so ``has_key``, origem e a mascara do painel de
 secrets. O teste de conexao bate na API de verdade (``GET /models``) — um
 "testar" que sempre responde ok nao serve para diagnosticar 401/402.
 
-Nada aqui muda o config: a troca de modelo continua passando pelo caminho
-existente do ``/modelo`` (``Orchestrator.model_messages`` +
-``save_agent_model``), que preserva o TOML.
+A troca de provider/modelo continua passando pelo caminho existente do
+``/modelo`` (``Orchestrator.model_messages`` + ``save_agent_model``), que
+preserva o TOML. Aqui mora o que a TELA precisa para oferecer o seletor:
+rotulo, preset atual, chave de ambiente que a pessoa pode gravar (sempre no
+``.env``, nunca no TOML) e o nivel de raciocinio.
 """
 
 from __future__ import annotations
@@ -26,8 +28,32 @@ from gaia.agent.providers import (
     preset_api_key,
     resolve_api_key,
 )
-from gaia.config import Config
+from gaia.config import THINKING_LABELS, THINKING_LEVELS, Config, normalizar_thinking
 from gaia.control.secrets import mask
+
+# Rotulo humano de cada preset (a tela mostra "Command Code", nao
+# "commandcode"). Fica aqui e nao no `Preset` para o nucleo (agent) nao
+# carregar texto de UI; preset sem rotulo usa o proprio nome.
+PROVIDER_LABELS: dict[str, str] = {
+    "commandcode": "Command Code",
+    "commandcode-anthropic": "Command Code (Claude)",
+    "deepseek": "DeepSeek",
+    "openai": "OpenAI",
+    "openrouter": "OpenRouter",
+    "anthropic": "Anthropic",
+    "opencode": "OpenCode Zen",
+    "opendesign": "OpenDesign",
+    "ollama": "Ollama (local)",
+    "groq": "Groq",
+    "mistral": "Mistral",
+    "xai": "xAI",
+}
+
+
+def provider_label(nome: str) -> str:
+    """Rotulo de exibicao do preset (nunca vazio)."""
+    chave = normalize_provider(nome)
+    return PROVIDER_LABELS.get(chave, chave or nome)
 
 
 # Aliases historicos nao contam como provedor do catalogo (sao o mesmo preset).
@@ -58,6 +84,15 @@ def _auth_source(provider: str, cfg: Config) -> str:
     return ""
 
 
+def _campo(cfg: Config, nome: str) -> str:
+    """Campo do agent como str, sem exigir que o motor falso o tenha.
+
+    Os testes do serve usam um `cfg.agent` minimo; a tela do seletor nao pode
+    estourar por causa de um campo ausente (o valor aparece vazio).
+    """
+    return str(getattr(cfg.agent, nome, "") or "")
+
+
 def _chave_do_provider(nome: str, cfg: Config) -> str:
     """Chave que o provider **deste** preset usaria, nunca a generica alheia.
 
@@ -84,14 +119,19 @@ def describe_providers(cfg: Config) -> list[dict[str, Any]]:
         itens.append(
             {
                 "name": nome,
+                "label": provider_label(nome),
                 "api": preset.api,
                 "base_url": preset.base_url,
                 "current": nome == atual,
-                "model": cfg.agent.model if nome == atual else "",
-                "fast_model": cfg.agent.fast_model if nome == atual else "",
+                "model": _campo(cfg, "model") if nome == atual else "",
+                "fast_model": _campo(cfg, "fast_model") if nome == atual else "",
                 "has_key": bool(chave) or sem_chave_necessaria,
                 "masked": mask(chave) if chave else "",
                 "env_keys": list(preset.env_keys),
+                # Chave que a tela grava no `.env` quando a pessoa cola uma. O
+                # primeiro nome do preset e o canonico (o resto e aceito na
+                # leitura); preset local nao tem chave para gravar.
+                "key_env": preset.env_keys[0] if preset.env_keys else "",
                 "auth_file": list(preset.auth_file),
                 "auth_source": origem,
                 "default_model": preset.default_model,
@@ -105,6 +145,7 @@ def agent_settings(cfg: Config) -> dict[str, Any]:
     """Bloco de modelos do agente (principal, rapido, resumo, fallback)."""
     return {
         "provider": normalize_provider(cfg.agent.provider),
+        "provider_label": provider_label(cfg.agent.provider),
         "model": cfg.agent.model,
         "slug": cfg.agent.model_slug(),
         "fast_model": cfg.agent.fast_model,
@@ -118,6 +159,36 @@ def agent_settings(cfg: Config) -> dict[str, Any]:
         "base_url": cfg.agent.base_url,
         "auto_approve": cfg.agent.auto_approve,
         "tools": cfg.agent.tools,
+        "thinking": normalizar_thinking(_campo(cfg, "thinking")),
+        "thinking_options": list(THINKING_LEVELS),
+        "thinking_labels": dict(THINKING_LABELS),
+    }
+
+
+def describe_thinking(cfg: Config) -> dict[str, Any]:
+    """Nivel de raciocinio atual + opcoes (a tela monta o seletor daqui).
+
+    A primeira opcao e sempre ``""`` ("padrao do provedor"): sem ela o seletor
+    nao teria como voltar atras depois de escolher um nivel.
+    """
+    atual = normalizar_thinking(_campo(cfg, "thinking"))
+    return {
+        "level": atual,
+        "options": [
+            {
+                "key": "",
+                "label": "padrão do provedor",
+                "current": atual == "",
+            },
+            *[
+                {
+                    "key": chave,
+                    "label": THINKING_LABELS.get(chave, chave),
+                    "current": chave == atual,
+                }
+                for chave in THINKING_LEVELS
+            ],
+        ],
     }
 
 
@@ -249,8 +320,11 @@ def credentials_summary(cfg: Config) -> dict[str, Any]:
 
 
 __all__ = [
+    "PROVIDER_LABELS",
     "agent_settings",
     "credentials_summary",
     "describe_providers",
+    "describe_thinking",
+    "provider_label",
     "test_provider",
 ]

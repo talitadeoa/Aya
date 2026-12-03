@@ -490,3 +490,104 @@ def test_agent_tool_set_completo():
 def test_reasoning_delta_tipo_existe():
     delta = ReasoningDelta("pensando")
     assert delta.text == "pensando"
+
+
+# --------------------------------------------------------------- raciocinio
+async def test_openai_manda_reasoning_effort_do_nivel():
+    """O nivel vira `reasoning_effort` no wire (off = "none")."""
+    provider = OpenAICompatibleProvider(
+        name="deepseek", base_url="http://fake", api_key="k"
+    )
+    corpos: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        corpos.append(json.loads(request.content))
+        return httpx.Response(200, content=_sse("[DONE]"))
+
+    provider._client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url="http://fake",
+        headers=provider._headers,
+    )
+    try:
+        for nivel, esperado in (
+            ("", None),
+            ("off", "none"),
+            ("leve", "low"),
+            ("medio", "medium"),
+            ("alto", "high"),
+            ("inventado", None),
+        ):
+            request = ChatRequest(
+                model="m", messages=[ChatMessage("user", "oi")], thinking=nivel
+            )
+            async for _delta in provider.stream(request):
+                pass
+            assert corpos[-1].get("reasoning_effort") == esperado, nivel
+    finally:
+        await provider.aclose()
+
+
+async def test_openai_repete_sem_reasoning_quando_endpoint_recusa():
+    """Gateway que nao conhece o parametro nao pode derrubar o turno."""
+    provider = OpenAICompatibleProvider(name="legado", base_url="http://fake")
+    pedidos: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        corpo = json.loads(request.content)
+        pedidos.append(corpo)
+        if "reasoning_effort" in corpo:
+            return httpx.Response(400, json={"error": {"message": "unknown reasoning_effort"}})
+        return httpx.Response(200, content=_sse("[DONE]"))
+
+    provider._client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url="http://fake",
+        headers=provider._headers,
+    )
+    try:
+        request = ChatRequest(
+            model="m", messages=[ChatMessage("user", "oi")], thinking="alto"
+        )
+        async for _delta in provider.stream(request):
+            pass
+    finally:
+        await provider.aclose()
+    assert len(pedidos) == 2
+    assert pedidos[0]["reasoning_effort"] == "high"
+    assert "reasoning_effort" not in pedidos[1]
+
+
+async def test_anthropic_thinking_vira_budget_tokens():
+    """Nivel vira `thinking.budget_tokens` e `max_tokens` acompanha o orcamento."""
+    provider = AnthropicProvider(base_url="http://fake", api_key="k")
+    corpos: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        corpos.append(json.loads(request.content))
+        return httpx.Response(200, content="")
+
+    provider._client = httpx.AsyncClient(
+        transport=httpx.MockTransport(handler),
+        base_url="http://fake",
+        headers=provider._headers,
+    )
+    try:
+        for nivel, orcamento in (("", 0), ("off", 0), ("leve", 2048), ("medio", 8192), ("alto", 24576)):
+            request = ChatRequest(
+                model="m",
+                messages=[ChatMessage("user", "oi")],
+                max_tokens=4096,
+                thinking=nivel,
+            )
+            async for _delta in provider.stream(request):
+                pass
+            corpo = corpos[-1]
+            if not orcamento:
+                assert "thinking" not in corpo, nivel
+                continue
+            assert corpo["thinking"] == {"type": "enabled", "budget_tokens": orcamento}
+            # A API recusa max_tokens <= budget: o adaptador ajusta sozinho.
+            assert corpo["max_tokens"] > orcamento
+    finally:
+        await provider.aclose()

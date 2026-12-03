@@ -18,6 +18,7 @@ from gaia.agent.providers.base import (
     ToolCallDelta,
     Usage,
     UsageDelta,
+    reasoning_effort,
 )
 
 
@@ -111,6 +112,9 @@ class OpenAICompatibleProvider:
             body["tool_choice"] = "auto"
         if self.include_usage:
             body["stream_options"] = {"include_usage": True}
+        esforco = reasoning_effort(request.thinking)
+        if esforco:
+            body["reasoning_effort"] = esforco
         return body
 
     @staticmethod
@@ -140,14 +144,19 @@ class OpenAICompatibleProvider:
             async for delta in self._stream_body(url, body):
                 yield delta
         except ProviderError as exc:
-            # Alguns endpoints compativeis recusam stream_options. Nesse caso,
-            # repete sem usage em vez de derrubar o turno.
+            # Alguns endpoints compativeis recusam stream_options ou
+            # reasoning_effort. Nesse caso, repete sem o parametro extra em vez
+            # de derrubar o turno (o raciocinio e opcional; a resposta nao).
             if (
                 self.include_usage
                 and exc.status_code == 400
                 and "stream_options" in (exc.body or "").lower()
             ):
                 body.pop("stream_options", None)
+                async for delta in self._stream_body(url, body):
+                    yield delta
+            elif exc.status_code == 400 and "reasoning_effort" in body:
+                body.pop("reasoning_effort", None)
                 async for delta in self._stream_body(url, body):
                     yield delta
             else:

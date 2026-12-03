@@ -88,11 +88,19 @@ def setup(tmp_path, isolated_env):
     store = MemoryStore(tmp_path / "gaia.db")
     env = tmp_path / ".env"
     env.write_text("OPENAI_API_KEY=sk-teste-12345678\n")
+    trocas: list[str] = []
+
+    def _switcher(slug: str) -> list[str]:
+        trocas.append(slug)
+        return [f"modelo: {slug}"]
+
     centro = ControlCenter(
         cfg,
         store,
         env_path=env,
         config_path=tmp_path / "config.toml",
+        switcher=_switcher,
+        models=lambda: [],
     )
     alvo = FakeTarget()
     servidor = ServeServer(
@@ -853,3 +861,102 @@ def test_rodar_agora_sem_id_400(setup_runner):
 def test_rodar_agora_exige_token(setup_runner):
     base, *_ = setup_runner
     assert pedir(base, "POST", "/automations/run", corpo={"id": "career:weekly"})[0] == 401
+
+
+# ------------------------------------------------- provedor e raciocinio ---
+
+
+def test_providers_traz_rotulo_e_raciocinio(setup):
+    base, *_ = setup
+    _, corpo = pedir(base, "GET", "/control/api/providers", token="ctl-secreto")
+    nomes = {p["name"]: p for p in corpo["providers"]}
+    assert nomes["openai"]["label"] == "OpenAI"
+    assert "key_env" in nomes["openai"]
+    assert corpo["thinking"]["level"] == ""
+    # O primeiro item e o "padrao do provedor" (chave vazia): sem ele o
+    # seletor nao teria como voltar atras.
+    assert corpo["thinking"]["options"][0]["key"] == ""
+
+
+def test_post_provider_usa_o_switcher(setup):
+    """O painel nao reimplementa a troca: delega ao mesmo caminho do /modelo."""
+    base, centro, *_ = setup
+    _, corpo = pedir(
+        base,
+        "POST",
+        "/control/api/provider",
+        token="ctl-secreto",
+        corpo={"provider": "deepseek"},
+    )
+    assert corpo["provider"] == "deepseek"
+    assert corpo["label"] == "DeepSeek"
+    # Sem lista de modelos nem memoria do provedor, vale o padrao do preset.
+    assert corpo["model"] == "deepseek-flash"
+    assert corpo["messages"] == ["modelo: deepseek/deepseek-flash"]
+    assert centro._switcher is not None
+
+
+def test_post_provider_desconhecido_e_422(setup):
+    base, *_ = setup
+    status, corpo = pedir(
+        base,
+        "POST",
+        "/control/api/provider",
+        token="ctl-secreto",
+        corpo={"provider": "nao-existe"},
+    )
+    assert status == 422
+    assert corpo["error"] == "invalid_setting"
+
+
+def test_post_thinking_grava_e_422_no_invalido(setup):
+    base, centro, *_ = setup
+    status, corpo = pedir(
+        base,
+        "POST",
+        "/control/api/thinking",
+        token="ctl-secreto",
+        corpo={"level": "medio"},
+    )
+    assert status == 200
+    assert corpo["level"] == "medio"
+    assert centro.cfg.agent.thinking == "medio"
+    status, corpo = pedir(
+        base,
+        "POST",
+        "/control/api/thinking",
+        token="ctl-secreto",
+        corpo={"level": "maximo"},
+    )
+    assert status == 422
+
+
+def test_post_provider_key_grava_no_env_e_mascara(setup, monkeypatch):
+    base, _centro, _store, env = setup
+    # O centro escreve no ambiente do processo (precedencia sobre o TOML); o
+    # monkeypatch garante que a variavel volte ao estado original no fim.
+    monkeypatch.setenv("OPENAI_API_KEY", "")
+    status, corpo = pedir(
+        base,
+        "POST",
+        "/control/api/provider-key/openai",
+        token="ctl-secreto",
+        corpo={"value": "sk-segredo-123456"},
+    )
+    assert status == 200
+    assert corpo["key"] == "OPENAI_API_KEY"
+    assert corpo["masked"] == "sk-…3456"
+    assert "sk-segredo-123456" not in json.dumps(corpo)
+    assert "OPENAI_API_KEY" in env.read_text(encoding="utf-8")
+
+
+def test_post_provider_key_de_provedor_local_e_422(setup):
+    base, *_ = setup
+    status, _corpo = pedir(
+        base,
+        "POST",
+        "/control/api/provider-key/ollama",
+        token="ctl-secreto",
+        corpo={"value": "x"},
+    )
+    assert status == 422

@@ -6,7 +6,18 @@
 <meta name="color-scheme" content="dark light">
 <link rel="icon" type="image/png" href="/static/icon.png">
 <title>Gaia — Control Center</title>
+<link rel="stylesheet" href="/static/themes.css">
 <link rel="stylesheet" href="/control/static/control.css">
+<script>
+/* Aplica o tema antes do primeiro paint (o mesmo storage do chat). A logica
+ * de verdade vive em `Gaia.temas`, em `/control/static/shared.js`. */
+(function () {
+  try {
+    var tema = localStorage.getItem("gaia.tema");
+    if (tema) document.documentElement.dataset.theme = tema;
+  } catch (_) { /* storage bloqueado: segue o sistema */ }
+})();
+</script>
 </head>
 <body>
 <header>
@@ -18,6 +29,7 @@
   <span id="pill-key" class="pill mono" title="chave mascarada; nunca aparece inteira"></span>
   <span id="status">informe o token para carregar</span>
   <a class="pill" href="/" title="voltar para o chat">chat</a>
+  <span id="slot-tema"></span>
   <button id="btn-token" class="pill" type="button">token</button>
   <button id="btn-refresh" class="pill" type="button">atualizar</button>
 </header>
