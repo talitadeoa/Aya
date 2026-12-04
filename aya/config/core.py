@@ -115,13 +115,32 @@ class Config(BaseModel):
         return base.resolve()
 
     def db_path(self) -> Path:
+        """Banco da Aya, migrando ``zaya.db``/``gaia.db`` na primeira execucao.
+
+        A migracao tambem cobre o caso do ``aya.db`` **vazio** que uma execucao
+        anterior pode ter deixado: antes deste ajuste, `db_path()` so olhava
+        `zaya` e um arquivo de 0 byte no destino travava a migracao para
+        sempre (o banco real ficava no nome antigo e o app subia vazio).
+        """
         path = self.resolved_data_dir() / f"{APP_NAME}.db"
-        legacy = path.with_name("zaya.db")
-        if not path.exists() and legacy.exists():
-            for suffix in ("", "-wal", "-shm"):
-                source = Path(str(legacy) + suffix)
-                if source.exists():
-                    source.replace(Path(str(path) + suffix))
+        for antigo in ("zaya.db", "gaia.db"):
+            legado = path.with_name(antigo)
+            if not legado.exists():
+                continue
+            if path.exists() and path.stat().st_size > 0:
+                break
+            # Destino ausente ou vazio: o legado e que tem os dados.
+            for sufixo in ("", "-wal", "-shm"):
+                origem = Path(str(legado) + sufixo)
+                if origem.exists():
+                    destino = Path(str(path) + sufixo)
+                    try:
+                        if destino.exists():
+                            destino.unlink()
+                        origem.replace(destino)
+                    except OSError:
+                        break
+            break
         return path
 
     def index_path(self) -> Path:

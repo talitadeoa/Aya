@@ -13,21 +13,32 @@ from pathlib import Path
 from typing import Any
 
 APP_NAME = "aya"
-_LEGACY_PREFIX = "ZAYA_"
+# Nomes que o app ja teve. `zaya` (o primeiro) e `gaia` (o anterior a este
+# rename): as variaveis e os diretorios deles continuam valendo, espelhados e
+# migrados na primeira execucao, para ninguem perder config nem conversas.
+_LEGACY_NAMES = ("zaya", "gaia")
+_LEGACY_PREFIXES = tuple(f"{nome.upper()}_" for nome in _LEGACY_NAMES)
+# Compatibilidade: o prefixo mais antigo continua sendo o nome do modulo.
+_LEGACY_PREFIX = _LEGACY_PREFIXES[0]
 _ENV_PREFIX = f"{APP_NAME.upper()}_"
 
 def _migrate_legacy_locations() -> None:
-    """Copia config e dados do nome antigo (``zaya``) na primeira execucao."""
+    """Copia config e dados dos nomes antigos na primeira execucao.
+
+    Cada par so copia quando o destino **nao existe**: config do usuario nunca
+    e sobrescrita. ``zaya`` vem antes de ``gaia`` porque e o mais antigo (se os
+    dois existirem, o primeiro a aparecer ganha).
+    """
     home = Path.home()
-    for old, new in (
-        (home / ".config" / "zaya", home / ".config" / APP_NAME),
-        (home / ".local" / "share" / "zaya", home / ".local" / "share" / APP_NAME),
-    ):
-        if old.is_dir() and not new.exists():
-            try:
-                shutil.copytree(old, new)
-            except OSError:
-                continue
+    for nome in _LEGACY_NAMES:
+        for pasta in (".config", ".local/share"):
+            old = home / pasta / nome
+            new = home / pasta / APP_NAME
+            if old.is_dir() and not new.exists():
+                try:
+                    shutil.copytree(old, new)
+                except OSError:
+                    continue
     config_dir = home / ".config" / APP_NAME
     for name in ("config.toml", ".env"):
         target = config_dir / name
@@ -37,16 +48,19 @@ def _migrate_legacy_locations() -> None:
             text = target.read_text(encoding="utf-8")
         except OSError:
             continue
-        renamed = text.replace(_LEGACY_PREFIX, _ENV_PREFIX)
+        renamed = text
+        for prefixo in _LEGACY_PREFIXES:
+            renamed = renamed.replace(prefixo, _ENV_PREFIX)
         if renamed != text:
             target.write_text(renamed, encoding="utf-8")
 
 
 def _alias_legacy_env(env: dict[str, str]) -> None:
-    """Espelha ``ZAYA_*`` para ``AYA_*`` quando o nome novo nao existe."""
-    for key, value in list(env.items()):
-        if key.startswith(_LEGACY_PREFIX):
-            env.setdefault(_ENV_PREFIX + key[len(_LEGACY_PREFIX) :], value)
+    """Espelha ``ZAYA_*``/``GAIA_*`` para ``AYA_*`` quando o nome novo nao existe."""
+    for prefixo in _LEGACY_PREFIXES:
+        for key, value in list(env.items()):
+            if key.startswith(prefixo):
+                env.setdefault(_ENV_PREFIX + key[len(prefixo) :], value)
 
 
 def _export_env(env: dict[str, str]) -> None:

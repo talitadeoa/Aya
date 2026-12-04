@@ -635,3 +635,68 @@ def test_save_agent_thinking_preserva_comentarios(tmp_path):
     save_agent_thinking("", alvo)
     assert alvo.read_text(encoding="utf-8").count("thinking =") == 1
     assert 'thinking = ""' in alvo.read_text(encoding="utf-8")
+
+
+# --------------------------------------------- migracao dos nomes antigos --
+
+
+def test_db_path_migra_gaia_db_quando_o_destino_esta_vazio(tmp_path):
+    """`aya.db` de 0 byte nao pode travar a migracao de `gaia.db`.
+
+    Foi o que aconteceu no rename: uma execucao anterior criou o destino vazio
+    e o banco real ficou no nome antigo (`~/.local/share/gaia/gaia.db`).
+    """
+    (tmp_path / "aya.db").write_bytes(b"")
+    (tmp_path / "gaia.db").write_bytes(b"conversas-de-verdade")
+    cfg = Config.load(env={"AYA_DATA_DIR": str(tmp_path)})
+    caminho = cfg.db_path()
+    assert caminho.name == "aya.db"
+    assert caminho.read_bytes() == b"conversas-de-verdade"
+
+
+def test_db_path_nao_sobrescreve_banco_com_dados(tmp_path):
+    """Destino com conteudo vence o legado: nunca sobrescreve dados."""
+    (tmp_path / "aya.db").write_bytes(b"banco-novo")
+    (tmp_path / "gaia.db").write_bytes(b"banco-velho")
+    cfg = Config.load(env={"AYA_DATA_DIR": str(tmp_path)})
+    assert cfg.db_path().read_bytes() == b"banco-novo"
+
+
+def test_db_path_migra_zaya_db(tmp_path):
+    """O nome mais antigo (`zaya`) continua migrando."""
+    (tmp_path / "zaya.db").write_bytes(b"zaya")
+    cfg = Config.load(env={"AYA_DATA_DIR": str(tmp_path)})
+    assert cfg.db_path().read_bytes() == b"zaya"
+
+
+def test_config_e_dados_do_gaia_migram_para_o_aya(tmp_path, monkeypatch):
+    """`~/.config/gaia` e `~/.local/share/gaia` viram `aya` quando nao existe."""
+    from aya.config import env as env_mod
+
+    home = tmp_path / "home"
+    (home / ".config" / "gaia").mkdir(parents=True)
+    (home / ".config" / "gaia" / "config.toml").write_text(
+        'GAIA_SERVE_PORT = "9999"\n', encoding="utf-8"
+    )
+    (home / ".local" / "share" / "gaia").mkdir(parents=True)
+    (home / ".local" / "share" / "gaia" / "gaia.db").write_bytes(b"dados")
+    monkeypatch.setattr(env_mod.Path, "home", staticmethod(lambda: home))
+
+    env_mod._migrate_legacy_locations()
+
+    assert (home / ".config" / "aya" / "config.toml").is_file()
+    assert (home / ".local" / "share" / "aya" / "gaia.db").read_bytes() == b"dados"
+    # A variavel antiga vira a nova dentro do config copiado.
+    assert "AYA_SERVE_PORT" in (home / ".config" / "aya" / "config.toml").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_alias_de_ambiente_espelha_zaya_e_gaia():
+    from aya.config.env import _alias_legacy_env
+
+    env = {"ZAYA_TELEGRAM_TOKEN": "a", "GAIA_SERVE_PORT": "8787", "AYA_OUTRO": "x"}
+    _alias_legacy_env(env)
+    assert env["AYA_TELEGRAM_TOKEN"] == "a"
+    assert env["AYA_SERVE_PORT"] == "8787"
+    assert env["AYA_OUTRO"] == "x"
