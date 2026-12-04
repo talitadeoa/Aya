@@ -7,18 +7,18 @@ from types import SimpleNamespace
 
 import pytest
 
-from gaia.agent.types import AssistantMessage
-from gaia.config import Config, SecondBrainConfig
-from gaia.memory.consolidation import (
+from aya.agent.types import AssistantMessage
+from aya.config import Config, SecondBrainConfig
+from aya.memory.consolidation import (
     DailyMemory,
     compose_note,
     day_bounds,
     format_turns,
     parse_day,
 )
-from gaia.memory.store import MemoryStore
-from gaia.secondbrain.index import SecondBrainIndex
-from gaia.secondbrain.notes import SecondBrain
+from aya.memory.store import MemoryStore
+from aya.secondbrain.index import SecondBrainIndex
+from aya.secondbrain.notes import SecondBrain
 
 
 class _FakeClient:
@@ -45,10 +45,10 @@ class _FakeClient:
 def memoria(tmp_path, isolated_env):
     cfg = Config.load(
         config_path=tmp_path / "missing.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
     cfg.memory.use_llm = False
-    store = MemoryStore(tmp_path / "gaia.db")
+    store = MemoryStore(tmp_path / "aya.db")
     sb_cfg = SecondBrainConfig(path=str(tmp_path / "brain"), default_folder="Inbox")
     index = SecondBrainIndex(sb_cfg, tmp_path / "sb.db")
     brain = SecondBrain(sb_cfg, index)
@@ -87,7 +87,7 @@ def test_format_turns_ignora_contexto_e_limita():
     ]
     texto = format_turns(turns, max_turns=10, max_chars=500, user_name="Ana")
     assert "Ana: olá" in texto
-    assert "Gaia: oi" in texto
+    assert "Aya: oi" in texto
     assert "Notas usadas" not in texto
 
 

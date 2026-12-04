@@ -4,18 +4,18 @@ from pathlib import Path
 
 import pytest
 
-from gaia import capabilities
-from gaia.config import Config, SecondBrainConfig
-from gaia.memory.store import MemoryStore
-from gaia.secondbrain.index import SecondBrainIndex
-from gaia.secondbrain.notes import SecondBrain
+from aya import capabilities
+from aya.config import Config, SecondBrainConfig
+from aya.memory.store import MemoryStore
+from aya.secondbrain.index import SecondBrainIndex
+from aya.secondbrain.notes import SecondBrain
 
 
 @pytest.fixture(autouse=True)
 def sem_perfil_instalado(monkeypatch):
     """O repo publico nao tem o pacote do perfil: nada de capacidade extra.
 
-    Sem isto o boot carregaria um `gaia_personal` que estivesse instalado no
+    Sem isto o boot carregaria um `aya_personal` que estivesse instalado no
     venv do desenvolvedor, e a suite deixaria de provar o nucleo generico.
     """
     monkeypatch.setenv(capabilities.PROFILE_ENV, "")
@@ -30,12 +30,12 @@ def sem_perfil_instalado(monkeypatch):
 def isolated_env(tmp_path, monkeypatch):
     """Isola config/dados do ambiente real do usuario.
 
-    ``GAIA_CONFIG`` importa: sem ele, qualquer teste que chame
+    ``AYA_CONFIG`` importa: sem ele, qualquer teste que chame
     ``save_agent_model`` sem caminho explicito escreveria no config real.
     """
-    monkeypatch.setenv("GAIA_DOTENV", str(tmp_path / "nao-existe.env"))
-    monkeypatch.setenv("GAIA_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.setenv("GAIA_CONFIG", str(tmp_path / "config.toml"))
+    monkeypatch.setenv("AYA_DOTENV", str(tmp_path / "nao-existe.env"))
+    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("AYA_CONFIG", str(tmp_path / "config.toml"))
     return tmp_path
 
 
@@ -63,7 +63,7 @@ def handlers_de_automacao():
     `briefing:*` sao do perfil, que os instala por
     `scheduler.register_automation_methods` no boot.
     """
-    from gaia.controller import scheduler as scheduler_mod
+    from aya.controller import scheduler as scheduler_mod
     from tests.agenda_de_teste import automation_targets
 
     # Skills do chat (`user:agenda_summary`/`user:estudos_summary`): a lista
@@ -98,8 +98,8 @@ def rotinas_de_perfil(cfg):
     como o perfil de verdade faz no boot: sem isso `agenda.enabled` nao
     existiria e o gate da rotina acharia que esta desligada.
     """
-    from gaia.control import routines as routines_mod
-    from gaia.controller import routines as handlers_mod
+    from aya.control import routines as routines_mod
+    from aya.controller import routines as handlers_mod
     from tests.agenda_de_teste import config_extras
     from tests.rotinas_de_teste import instalar
 
@@ -117,7 +117,7 @@ def rotinas_de_perfil(cfg):
 
 @pytest.fixture
 def cfg(isolated_env):
-    """Config isolada; o caminho vem do ``GAIA_CONFIG`` do ``isolated_env``.
+    """Config isolada; o caminho vem do ``AYA_CONFIG`` do ``isolated_env``.
 
     Nao recarregue a config a mao com outro ``config_path``: quem escreve no
     TOML (painel, ``save_agent_model``) tem de cair em ``tmp_path``, nunca no
@@ -126,13 +126,13 @@ def cfg(isolated_env):
     """
     return Config.load(
         config_path=isolated_env / "config.toml",
-        env={"GAIA_DATA_DIR": str(isolated_env / "data")},
+        env={"AYA_DATA_DIR": str(isolated_env / "data")},
     )
 
 
 @pytest.fixture
 def store(tmp_path):
-    instance = MemoryStore(tmp_path / "gaia.db")
+    instance = MemoryStore(tmp_path / "aya.db")
     yield instance
     instance.close()
 

@@ -18,9 +18,9 @@ from typing import Any
 
 import pytest
 
-from gaia.interface.remote import RemoteUI
-from gaia.serve import instances as instances_mod
-from gaia.serve.server import ServeServer
+from aya.interface.remote import RemoteUI
+from aya.serve import instances as instances_mod
+from aya.serve.server import ServeServer
 
 
 class FakeTarget:
@@ -72,7 +72,7 @@ class FakeTarget:
         ]
 
     def select_mode(self, key: str) -> list[str]:
-        from gaia.controller.modes import get_persona
+        from aya.controller.modes import get_persona
 
         if get_persona(key) is None:
             raise ValueError(f"modo desconhecido: {key}")
@@ -126,7 +126,7 @@ def _pedir(
 
 
 def _cookie_de(set_cookie: str) -> str:
-    """`gaia_chat=nonce; Path=...` -> `gaia_chat=nonce` (o que o navegador manda)."""
+    """`aya_chat=nonce; Path=...` -> `aya_chat=nonce` (o que o navegador manda)."""
     return set_cookie.split(";", 1)[0]
 
 
@@ -262,7 +262,7 @@ def test_session_troca_bearer_por_cookie(servidor):
     assert status == 200
     assert corpo["session"] is True
     assert "HttpOnly" in set_cookie
-    assert "gaia_chat=" in set_cookie
+    assert "aya_chat=" in set_cookie
     cookie = _cookie_de(set_cookie)
 
     # Cookie autentica sozinho...
@@ -300,8 +300,8 @@ def test_cookie_do_painel_nao_vale_no_chat_nem_o_contrario(servidor):
     )
     cookie_chat = _cookie_de(do_chat)
     cookie_painel = _cookie_de(do_painel)
-    assert cookie_chat.startswith("gaia_chat=")
-    assert cookie_painel.startswith("gaia_control=")
+    assert cookie_chat.startswith("aya_chat=")
+    assert cookie_painel.startswith("aya_control=")
     assert _pedir(base, "GET", "/sessions", cookie=cookie_painel)[0] == 401
     assert _pedir(base, "GET", "/control/api/overview", cookie=cookie_chat)[0] == 401
 
@@ -413,7 +413,7 @@ def test_assets_compartilhados(servidor):
     _, _, base, _ = servidor
     status, corpo, _ = _pedir(base, "GET", "/static/shared.js")
     assert status == 200
-    assert b"window.Gaia" in corpo
+    assert b"window.Aya" in corpo
     assert _pedir(base, "GET", "/control/static/shared.js")[0] == 200
     # Allowlist: nada de servir o proprio instances.json.
     assert _pedir(base, "GET", "/static/instances.json")[0] == 404
@@ -469,7 +469,7 @@ def test_automations_e_engine_com_centro(tmp_path: Path):
         assert corpo["masked"] == "sk-…1234"
         assert corpo["has_key"] is True
         # O proprio center router do painel tambem serve o cabecalho, dentro do
-        # path do cookie `gaia_control`.
+        # path do cookie `aya_control`.
         status, mesmo, _ = _pedir(
             base, "GET", "/control/api/engine", token="ctl-secreto"
         )

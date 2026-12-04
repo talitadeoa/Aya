@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from gaia import capabilities
-from gaia.controller.contract import OrchestratorContract
-from gaia.controller.goals import GoalTracker
-from gaia.controller.modes import Persona
-from gaia.controller.orchestrator import Orchestrator
-from gaia.memory.store import MemoryStore
+from aya import capabilities
+from aya.controller.contract import OrchestratorContract
+from aya.controller.goals import GoalTracker
+from aya.controller.modes import Persona
+from aya.controller.orchestrator import Orchestrator
+from aya.memory.store import MemoryStore
 from tests.agenda_de_teste import ajustar
 
 
@@ -139,8 +139,8 @@ def dois_modos(monkeypatch):
     O nucleo traz so `assistente`; as trocas de modo abaixo precisam de duas
     chaves diferentes, entao o teste registra a segunda na hora.
     """
-    from gaia import capabilities
-    from gaia.capabilities import Capability
+    from aya import capabilities
+    from aya.capabilities import Capability
 
     monkeypatch.setenv(capabilities.PROFILE_ENV, "")
     capabilities.clear()
@@ -165,10 +165,10 @@ def dois_modos(monkeypatch):
 
 @pytest.fixture
 def orch(tmp_path, cfg, monkeypatch):
-    monkeypatch.setenv("GAIA_WATCHLIST_PATH", str(tmp_path / "watchlist.json"))
-    monkeypatch.setenv("GAIA_GOALS_FILE", str(tmp_path / "goals.json"))
+    monkeypatch.setenv("AYA_WATCHLIST_PATH", str(tmp_path / "watchlist.json"))
+    monkeypatch.setenv("AYA_GOALS_FILE", str(tmp_path / "goals.json"))
     ajustar(cfg, "focus", path=str(tmp_path / "focus.json"))
-    store = MemoryStore(tmp_path / "gaia.db")
+    store = MemoryStore(tmp_path / "aya.db")
     brain = FakeBrain(tmp_path / "brain")
     ui = FakeUI()
     tts = FakeTTS()
@@ -177,7 +177,7 @@ def orch(tmp_path, cfg, monkeypatch):
     motor = capabilities.orchestrator_base(Orchestrator)
     instance = motor(
         cfg=cfg,
-        logger=logging.getLogger("test.gaia"),
+        logger=logging.getLogger("test.aya"),
         ui=ui,
         store=store,
         index=FakeIndex(),
@@ -262,7 +262,7 @@ async def test_prompt_dinamico_vai_na_mensagem_nao_no_system(orch, monkeypatch):
     assert "[Agora:" not in captured["system"]
     assert "[Agora:" in captured["text"]
     assert captured["history_text"] == "qual a capital da França?"
-    assert "Diretriz da Gaia" in captured["system"]
+    assert "Diretriz da Aya" in captured["system"]
 
 
 @pytest.mark.asyncio
@@ -327,7 +327,7 @@ async def test_rodar_rotina_a_mao_no_motor_de_verdade(orch, monkeypatch):
     ultima = orch.store.last_run("memory", "memory:previous_day")
     assert ultima is not None and ultima["trigger"] == "manual"
     # A rotina aparece no painel com o run manual como ultima execucao.
-    from gaia.control import routines as routines_mod
+    from aya.control import routines as routines_mod
 
     item = routines_mod.render(
         routines_mod.find("memory:previous_day"), orch.cfg, orch.store
@@ -724,7 +724,7 @@ async def test_sessao_ausente_reinjeta_o_historico_local(orch):
     assert conversa["agent_session_id"] != "ses_sumiu"
     contexto = orch._take_resume_context()
     assert "você: quero vaga de suporte" in contexto
-    assert "Gaia: vamos revisar seu curriculo" in contexto
+    assert "Aya: vamos revisar seu curriculo" in contexto
     assert orch._take_resume_context() == ""
 
 
@@ -805,7 +805,7 @@ class InsightClient(FakeClient):
 
 # ------------------------------------------------------------------- modelos
 def _catalogo(*slugs: str, current: str = "deepseek/deepseek-flash"):
-    from gaia.agent.catalog import ModelCatalog, ModelOption
+    from aya.agent.catalog import ModelCatalog, ModelOption
 
     options = []
     for index, slug in enumerate(slugs):
@@ -818,7 +818,7 @@ def _catalogo(*slugs: str, current: str = "deepseek/deepseek-flash"):
 
 @pytest.mark.asyncio
 async def test_modelo_sem_argumento_lista_numerada(orch, monkeypatch):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     async def fake(cfg, *, client=None, timeout=6.0):
         return _catalogo("deepseek/deepseek-flash", "deepseek/deepseek-chat")
@@ -835,7 +835,7 @@ async def test_modelo_sem_argumento_lista_numerada(orch, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_comando_modelo_imprime_a_lista_no_terminal(orch, monkeypatch):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     async def fake(cfg, *, client=None, timeout=6.0):
         return _catalogo("deepseek/deepseek-flash")
@@ -850,7 +850,7 @@ async def test_comando_modelo_imprime_a_lista_no_terminal(orch, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_modelo_por_numero_troca_e_persiste(orch, monkeypatch, tmp_path):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     async def fake(cfg, *, client=None, timeout=6.0):
         return _catalogo("deepseek/deepseek-flash", "openai/gpt-5")
@@ -870,7 +870,7 @@ async def test_modelo_por_numero_troca_e_persiste(orch, monkeypatch, tmp_path):
 
 @pytest.mark.asyncio
 async def test_modelo_por_numero_fora_da_lista_avisa(orch, monkeypatch):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     async def fake(cfg, *, client=None, timeout=6.0):
         return _catalogo("deepseek/deepseek-flash")
@@ -886,7 +886,7 @@ async def test_modelo_por_numero_fora_da_lista_avisa(orch, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_modelo_por_slug_troca_sem_consultar_catalogo(orch, monkeypatch, tmp_path):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     def explode(*args, **kwargs):  # pragma: no cover - so falha se for chamado
         raise AssertionError("slug explícito não deve listar provedores")
@@ -904,7 +904,7 @@ async def test_modelo_por_slug_troca_sem_consultar_catalogo(orch, monkeypatch, t
 
 @pytest.mark.asyncio
 async def test_modelo_sem_barra_resolve_provedor_pela_lista(orch, monkeypatch):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     async def fake(cfg, *, client=None, timeout=6.0):
         return _catalogo("deepseek/deepseek-flash", "openai/gpt-5")
@@ -919,7 +919,7 @@ async def test_modelo_sem_barra_resolve_provedor_pela_lista(orch, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_modelo_id_desconhecido_cai_no_provedor_atual(orch, monkeypatch):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     async def fake(cfg, *, client=None, timeout=6.0):
         return _catalogo("deepseek/deepseek-flash")
@@ -1126,7 +1126,7 @@ async def test_catch_up_sonha_so_de_manha(orch, monkeypatch):
     A hora e fixada (o teste antigo usava ``datetime.now()``, entao as 03:00 --
     dentro da janela de sonho -- ele falhava sozinho).
     """
-    from gaia.controller import memory as memory_mod
+    from aya.controller import memory as memory_mod
 
     orch.cfg.memory.dream_enabled = True
     chamadas: list = []
@@ -1254,7 +1254,7 @@ async def test_aviso_do_sonho_sai_com_maquina_recem_ligada(orch, monkeypatch):
     monkeypatch.setattr(orch, "_say_proactive", fake_say)
     # Processo com segundos de vida: monotonic() pequeno, bem abaixo do retry.
     orch._dream_report_last_attempt = 0.0
-    monkeypatch.setattr("gaia.controller.memory.time.monotonic", lambda: 3.0)
+    monkeypatch.setattr("aya.controller.memory.time.monotonic", lambda: 3.0)
 
     await orch._maybe_dream_report(datetime.now().astimezone().replace(hour=9, minute=0))
 
@@ -1412,7 +1412,7 @@ class FakeClientNota(FakeClient):
 
 @pytest.mark.asyncio
 async def test_atalho_troca_sem_consultar_a_rede(orch, monkeypatch):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     def explode(*args, **kwargs):  # pragma: no cover - so falha se for chamado
         raise AssertionError("atalho não pode listar provedores")
@@ -1429,7 +1429,7 @@ async def test_atalho_troca_sem_consultar_a_rede(orch, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_atalho_volta_para_o_ultimo_modelo_de_cada_provedor(orch, monkeypatch):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     def explode(*args, **kwargs):  # pragma: no cover
         raise AssertionError("atalho não pode listar provedores")
@@ -1448,7 +1448,7 @@ async def test_atalho_volta_para_o_ultimo_modelo_de_cada_provedor(orch, monkeypa
 
 @pytest.mark.asyncio
 async def test_troca_de_provedor_ajusta_o_modelo_rapido(orch, monkeypatch, tmp_path):
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     def explode(*args, **kwargs):  # pragma: no cover
         raise AssertionError("slug explícito não deve listar provedores")
@@ -1473,7 +1473,7 @@ async def test_troca_de_provedor_ajusta_o_modelo_rapido(orch, monkeypatch, tmp_p
 @pytest.mark.asyncio
 async def test_atalho_sem_destino_avisa_em_vez_de_virar_modelo(orch, monkeypatch):
     """`zen` sem chave/uso anterior nao pode virar o modelo literal 'zen'."""
-    import gaia.agent.catalog as catalog_module
+    import aya.agent.catalog as catalog_module
 
     def explode(*args, **kwargs):  # pragma: no cover
         raise AssertionError("atalho conhecido nao deve listar provedores")

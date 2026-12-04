@@ -12,9 +12,9 @@ from typing import Any
 
 import pytest
 
-from gaia.client.remote_client import RemoteClient, RemoteError
-from gaia.interface.remote import RemoteUI
-from gaia.serve.server import ServeServer
+from aya.client.remote_client import RemoteClient, RemoteError
+from aya.interface.remote import RemoteUI
+from aya.serve.server import ServeServer
 
 
 class FakeTarget:

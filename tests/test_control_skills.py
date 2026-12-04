@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from gaia import capabilities
-from gaia.capabilities import Capability
-from gaia.control.skills import (
+from aya import capabilities
+from aya.capabilities import Capability
+from aya.control.skills import (
     SKILLS,
     Skill,
     all_skills,

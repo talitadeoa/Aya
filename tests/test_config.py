@@ -5,7 +5,7 @@ import tomllib
 
 import pytest
 
-from gaia.config import (
+from aya.config import (
     Config,
     ServeConfig,
     model_env_override,
@@ -18,12 +18,12 @@ from gaia.config import (
 def sem_perfil(monkeypatch):
     """Roda estes casos como o **repo publico**: sem o pacote do perfil.
 
-    Com `gaia_personal` instalado, `Config.load` publica os defaults das secoes
+    Com `aya_personal` instalado, `Config.load` publica os defaults das secoes
     de dominio em `extras` (o nucleo nao carrega schema nenhum, entao sem eles
     a rotina pareceria desligada). O nucleo generico e provado com a variavel
     vazia: `extras` fica vazio e o app nao inventa secao de ninguem.
     """
-    from gaia import capabilities
+    from aya import capabilities
 
     monkeypatch.setenv(capabilities.PROFILE_ENV, "")
     capabilities.clear()
@@ -35,7 +35,7 @@ def sem_perfil(monkeypatch):
 
 def test_defaults(isolated_env):
     cfg = Config.load(
-        config_path=isolated_env / "missing.toml", env={"GAIA_DATA_DIR": str(isolated_env / "data")}
+        config_path=isolated_env / "missing.toml", env={"AYA_DATA_DIR": str(isolated_env / "data")}
     )
     assert cfg.agent.provider == "commandcode"
     assert cfg.agent.model == "deepseek/deepseek-v4.1-flash"
@@ -63,21 +63,21 @@ def test_idioma_do_eco_vem_do_ambiente_e_do_toml(isolated_env):
     """`echo_language` aceita zh/en/fr; qualquer outra coisa e erro de config."""
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
-        env={"GAIA_ECHO_LANGUAGE": "EN", "GAIA_DATA_DIR": str(isolated_env / "data")},
+        env={"AYA_ECHO_LANGUAGE": "EN", "AYA_DATA_DIR": str(isolated_env / "data")},
     )
     assert cfg.interface.echo_language == "en"
 
     config_path = isolated_env / "config.toml"
     config_path.write_text('[interface]\necho_language = "fr"\n', encoding="utf-8")
     cfg = Config.load(
-        config_path=config_path, env={"GAIA_DATA_DIR": str(isolated_env / "data")}
+        config_path=config_path, env={"AYA_DATA_DIR": str(isolated_env / "data")}
     )
     assert cfg.interface.echo_language == "fr"
 
     with pytest.raises(ValueError):
         Config.load(
             config_path=isolated_env / "missing.toml",
-            env={"GAIA_ECHO_LANGUAGE": "de", "GAIA_DATA_DIR": str(isolated_env / "data")},
+            env={"AYA_ECHO_LANGUAGE": "de", "AYA_DATA_DIR": str(isolated_env / "data")},
         )
 
 
@@ -96,11 +96,11 @@ provider = "say"
         encoding="utf-8",
     )
     env = {
-        "GAIA_AGENT_MODEL": "gpt-y",
-        "GAIA_TTS_PROVIDER": "edge",
-        "GAIA_SECOND_BRAIN_PATH": str(isolated_env / "sb"),
-        "GAIA_SB_AUTO_CONTEXT": "false",
-        "GAIA_DATA_DIR": str(isolated_env / "data2"),
+        "AYA_AGENT_MODEL": "gpt-y",
+        "AYA_TTS_PROVIDER": "edge",
+        "AYA_SECOND_BRAIN_PATH": str(isolated_env / "sb"),
+        "AYA_SB_AUTO_CONTEXT": "false",
+        "AYA_DATA_DIR": str(isolated_env / "data2"),
     }
     cfg = Config.load(config_path=config_path, env=env)
     assert cfg.agent.provider == "openai"
@@ -122,7 +122,7 @@ directory = "/tmp/proj"
 """,
         encoding="utf-8",
     )
-    cfg = Config.load(config_path=config_path, env={"GAIA_DATA_DIR": str(isolated_env / "data")})
+    cfg = Config.load(config_path=config_path, env={"AYA_DATA_DIR": str(isolated_env / "data")})
     assert cfg.agent.provider == "commandcode"
     assert cfg.agent.model == "deepseek/deepseek-v4.1-flash"
     assert cfg.agent.auto_approve is True
@@ -133,8 +133,8 @@ def test_chave_do_ambiente_chega_ao_agente(isolated_env):
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
         env={
-            "GAIA_DATA_DIR": str(isolated_env / "data"),
-            "GAIA_AGENT_PROVIDER": "deepseek",
+            "AYA_DATA_DIR": str(isolated_env / "data"),
+            "AYA_AGENT_PROVIDER": "deepseek",
             "DEEPSEEK_API_KEY": "sk-teste",
         },
     )
@@ -144,15 +144,15 @@ def test_chave_do_ambiente_chega_ao_agente(isolated_env):
 
 def test_env_types_are_inferred_from_model(isolated_env):
     env = {
-        "GAIA_UI": "terminal",  # string, antes era tratado como bool
-        "GAIA_UI_DASHBOARD_COLLAPSED": "false",
-        "GAIA_TELEGRAM_AUTO_APPROVE": "true",
-        "GAIA_AUDIO_SILENCE_MS": "1500",
-        "GAIA_AUDIO_VAD_THRESHOLD": "0.7",
-        "GAIA_SB_AUTO_CONTEXT": "yes",
-        "GAIA_FAST": "off",
-        "GAIA_UI_MARKDOWN": "false",
-        "GAIA_DATA_DIR": str(isolated_env / "data"),
+        "AYA_UI": "terminal",  # string, antes era tratado como bool
+        "AYA_UI_DASHBOARD_COLLAPSED": "false",
+        "AYA_TELEGRAM_AUTO_APPROVE": "true",
+        "AYA_AUDIO_SILENCE_MS": "1500",
+        "AYA_AUDIO_VAD_THRESHOLD": "0.7",
+        "AYA_SB_AUTO_CONTEXT": "yes",
+        "AYA_FAST": "off",
+        "AYA_UI_MARKDOWN": "false",
+        "AYA_DATA_DIR": str(isolated_env / "data"),
     }
     cfg = Config.load(config_path=isolated_env / "missing.toml", env=env)
     assert cfg.interface.ui == "terminal"
@@ -168,21 +168,21 @@ def test_env_types_are_inferred_from_model(isolated_env):
 def test_dotenv_fica_visivel_para_subprocessos(tmp_path, monkeypatch):
     dotenv = tmp_path / ".env"
     dotenv.write_text(
-        "GAIA_TELEGRAM_BOT_TOKEN=abc123\nGAIA_TELEGRAM_ENABLED=true\n",
+        "AYA_TELEGRAM_BOT_TOKEN=abc123\nAYA_TELEGRAM_ENABLED=true\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("GAIA_DOTENV", str(dotenv))
-    monkeypatch.setenv("GAIA_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.delenv("GAIA_TELEGRAM_BOT_TOKEN", raising=False)
-    monkeypatch.delenv("GAIA_TELEGRAM_ENABLED", raising=False)
+    monkeypatch.setenv("AYA_DOTENV", str(dotenv))
+    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("AYA_TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("AYA_TELEGRAM_ENABLED", raising=False)
     try:
         cfg = Config.load(config_path=tmp_path / "missing.toml")
         assert cfg.telegram.bot_token == "abc123"
-        assert os.environ["GAIA_TELEGRAM_BOT_TOKEN"] == "abc123"
-        assert os.environ["GAIA_TELEGRAM_ENABLED"] == "true"
+        assert os.environ["AYA_TELEGRAM_BOT_TOKEN"] == "abc123"
+        assert os.environ["AYA_TELEGRAM_ENABLED"] == "true"
     finally:
-        os.environ.pop("GAIA_TELEGRAM_BOT_TOKEN", None)
-        os.environ.pop("GAIA_TELEGRAM_ENABLED", None)
+        os.environ.pop("AYA_TELEGRAM_BOT_TOKEN", None)
+        os.environ.pop("AYA_TELEGRAM_ENABLED", None)
 
 
 def test_write_default_config(tmp_path):
@@ -228,7 +228,7 @@ def test_save_agent_model_preserva_comentarios_e_faz_backup(tmp_path):
     backup = target.with_name("config.toml.bak")
     assert backup.read_text(encoding="utf-8") == original
 
-    cfg = Config.load(config_path=target, env={"GAIA_DATA_DIR": str(tmp_path / "data")})
+    cfg = Config.load(config_path=target, env={"AYA_DATA_DIR": str(tmp_path / "data")})
     assert cfg.agent.provider == "openai"
     assert cfg.agent.model_slug() == "openai/gpt-x"
 
@@ -246,7 +246,7 @@ def test_save_agent_model_adiciona_secao_quando_falta(tmp_path):
     assert data["agent"] == {"provider": "deepseek", "model": "deepseek-flash"}
     assert data["tts"]["provider"] == "say"
 
-    cfg = Config.load(config_path=target, env={"GAIA_DATA_DIR": str(tmp_path / "data")})
+    cfg = Config.load(config_path=target, env={"AYA_DATA_DIR": str(tmp_path / "data")})
     # Ao carregar, o par antigo (API direta) migra para a Command Code.
     assert cfg.agent.model_slug() == "commandcode/deepseek/deepseek-v4.1-flash"
 
@@ -260,11 +260,11 @@ def test_save_agent_model_exige_provider_e_model(tmp_path):
 
 def test_model_env_override_lista_apenas_variaveis_preenchidas():
     assert model_env_override({}) == []
-    assert model_env_override({"GAIA_AGENT_MODEL": "  "}) == []
-    assert model_env_override({"GAIA_AGENT_MODEL": "gpt-x"}) == ["GAIA_AGENT_MODEL"]
+    assert model_env_override({"AYA_AGENT_MODEL": "  "}) == []
+    assert model_env_override({"AYA_AGENT_MODEL": "gpt-x"}) == ["AYA_AGENT_MODEL"]
     assert model_env_override(
-        {"GAIA_AGENT_PROVIDER": "openai", "GAIA_AGENT_MODEL": "gpt-x"}
-    ) == ["GAIA_AGENT_PROVIDER", "GAIA_AGENT_MODEL"]
+        {"AYA_AGENT_PROVIDER": "openai", "AYA_AGENT_MODEL": "gpt-x"}
+    ) == ["AYA_AGENT_PROVIDER", "AYA_AGENT_MODEL"]
 
 
 def test_public_dict_redige_o_token_do_serve():
@@ -294,7 +294,7 @@ def test_fonte_do_audio_do_modo_voz():
     with pytest.raises(ValueError):
         ServeConfig(voice_source="microfone-do-vizinho")
 
-    cfg = Config.load(env={"GAIA_SERVE_VOICE_SOURCE": "server"})
+    cfg = Config.load(env={"AYA_SERVE_VOICE_SOURCE": "server"})
     assert cfg.serve.voice_source == "server"
 
 
@@ -320,11 +320,11 @@ def test_serve_recusa_escuta_na_rede_sem_token():
 def test_serve_vem_do_ambiente():
     cfg = Config.load(
         env={
-            "GAIA_SERVE_HOST": "203.0.113.10",
-            "GAIA_SERVE_PORT": "9000",
-            "GAIA_SERVE_TOKEN": "abc",
-            "GAIA_SERVE_ALLOW_REMOTE": "true",
-            "GAIA_SERVE_INSTANCE_ID": "mini",
+            "AYA_SERVE_HOST": "203.0.113.10",
+            "AYA_SERVE_PORT": "9000",
+            "AYA_SERVE_TOKEN": "abc",
+            "AYA_SERVE_ALLOW_REMOTE": "true",
+            "AYA_SERVE_INSTANCE_ID": "mini",
         }
     )
     assert cfg.serve.host == "203.0.113.10"
@@ -337,7 +337,7 @@ def test_serve_vem_do_ambiente():
 def test_template_padrao_traz_a_secao_serve(tmp_path):
     target = tmp_path / "config.toml"
     write_default_config(target)
-    cfg = Config.load(config_path=target, env={"GAIA_DATA_DIR": str(tmp_path)})
+    cfg = Config.load(config_path=target, env={"AYA_DATA_DIR": str(tmp_path)})
     assert cfg.serve.host == "127.0.0.1"
     assert cfg.serve.port == 8787
     assert cfg.serve.voice_source == "browser"
@@ -346,7 +346,7 @@ def test_template_padrao_traz_a_secao_serve(tmp_path):
 
 def test_padrao_e_a_commandcode(isolated_env):
     cfg = Config.load(
-        config_path=isolated_env / "missing.toml", env={"GAIA_DATA_DIR": str(isolated_env / "data")}
+        config_path=isolated_env / "missing.toml", env={"AYA_DATA_DIR": str(isolated_env / "data")}
     )
     assert cfg.agent.provider == "commandcode"
     assert cfg.agent.model == "deepseek/deepseek-v4.1-flash"
@@ -358,8 +358,8 @@ def test_chave_de_outro_provedor_nao_vai_para_o_agente(isolated_env):
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
         env={
-            "GAIA_DATA_DIR": str(isolated_env / "data"),
-            "GAIA_AGENT_PROVIDER": "commandcode",
+            "AYA_DATA_DIR": str(isolated_env / "data"),
+            "AYA_AGENT_PROVIDER": "commandcode",
             "DEEPSEEK_API_KEY": "sk-da-deepseek",
         },
     )
@@ -371,8 +371,8 @@ def test_chave_do_provedor_configurado_chega_ao_agente(isolated_env):
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
         env={
-            "GAIA_DATA_DIR": str(isolated_env / "data"),
-            "GAIA_AGENT_PROVIDER": "commandcode",
+            "AYA_DATA_DIR": str(isolated_env / "data"),
+            "AYA_AGENT_PROVIDER": "commandcode",
             "COMMAND_CODE_API_KEY": "sk-da-commandcode",
             "DEEPSEEK_API_KEY": "sk-da-deepseek",
         },
@@ -386,7 +386,7 @@ def test_escolha_da_deepseek_direta_sobrevive_ao_reload(isolated_env):
     save_agent_model("deepseek", "deepseek-flash", config_path, fast_model="deepseek-flash")
 
     cfg = Config.load(
-        config_path=config_path, env={"GAIA_DATA_DIR": str(isolated_env / "data")}
+        config_path=config_path, env={"AYA_DATA_DIR": str(isolated_env / "data")}
     )
 
     assert cfg.agent.provider == "deepseek"
@@ -398,14 +398,14 @@ def test_migracao_de_config_antiga_acontece_uma_vez(isolated_env):
     config_path.write_text('[agent]\nprovider = "deepseek"\nmodel = "deepseek-flash"\n')
 
     primeira = Config.load(
-        config_path=config_path, env={"GAIA_DATA_DIR": str(isolated_env / "data")}
+        config_path=config_path, env={"AYA_DATA_DIR": str(isolated_env / "data")}
     )
     assert primeira.agent.provider == "commandcode"
 
     # Depois de escolher a direta, a config volta a valer como escrita.
     save_agent_model("deepseek", "deepseek-flash", config_path, fast_model="deepseek-flash")
     segunda = Config.load(
-        config_path=config_path, env={"GAIA_DATA_DIR": str(isolated_env / "data")}
+        config_path=config_path, env={"AYA_DATA_DIR": str(isolated_env / "data")}
     )
     assert segunda.agent.provider == "deepseek"
 
@@ -417,7 +417,7 @@ def test_config_legada_aponta_para_a_commandcode(isolated_env):
         encoding="utf-8",
     )
     cfg = Config.load(
-        config_path=config_path, env={"GAIA_DATA_DIR": str(isolated_env / "data")}
+        config_path=config_path, env={"AYA_DATA_DIR": str(isolated_env / "data")}
     )
     assert cfg.agent.provider == "commandcode"
     assert cfg.agent.model == "deepseek/deepseek-v4.1-flash"
@@ -449,7 +449,7 @@ def test_perfil_de_vagas_nasce_vazio_e_vem_do_toml(isolated_env):
 
     vazia = Config.load(
         config_path=isolated_env / "missing.toml",
-        env={"GAIA_DATA_DIR": str(isolated_env / "data")},
+        env={"AYA_DATA_DIR": str(isolated_env / "data")},
     )
     # O default vem do modelo do perfil (o nucleo nao carrega schema).
     perfil = career_config(vazia).profile or {}
@@ -472,7 +472,7 @@ def test_perfil_de_vagas_nasce_vazio_e_vem_do_toml(isolated_env):
         ),
         encoding="utf-8",
     )
-    cfg = Config.load(config_path=toml, env={"GAIA_DATA_DIR": str(isolated_env / "data")})
+    cfg = Config.load(config_path=toml, env={"AYA_DATA_DIR": str(isolated_env / "data")})
     perfil = career_config(cfg).profile or {}
     assert perfil.get("titles_primary") == ["analista de suporte"]
     assert perfil.get("cities") == ["Recife"]
@@ -484,8 +484,8 @@ def test_nome_de_quem_usa_vem_do_ambiente(isolated_env):
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
         env={
-            "GAIA_DATA_DIR": str(isolated_env / "data"),
-            "GAIA_UI_USER_NAME": "Ana",
+            "AYA_DATA_DIR": str(isolated_env / "data"),
+            "AYA_UI_USER_NAME": "Ana",
         },
     )
     assert cfg.interface.user_name == "Ana"
@@ -496,7 +496,7 @@ def test_defaults_genericos_de_estudos_backlog_e_agenda(isolated_env, sem_perfil
 
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
-        env={"GAIA_DATA_DIR": str(isolated_env / "data")},
+        env={"AYA_DATA_DIR": str(isolated_env / "data")},
     )
     # Sem perfil o nucleo nao carrega schema de dominio nenhum: `extras` vazio
     # e o leitor cai no default do modelo do perfil (que nao esta instalado).
@@ -507,7 +507,7 @@ def test_defaults_genericos_de_estudos_backlog_e_agenda(isolated_env, sem_perfil
     assert estudos_config(cfg).study_days == []  # vazio = todos os dias
     assert backlog_config(cfg).repos == {}
     assert backlog_config(cfg).fontes == []
-    assert backlog_config(cfg).repo_for("gaia") == ""
+    assert backlog_config(cfg).repo_for("aya") == ""
 
 
 def test_template_publico_nao_traz_dado_pessoal(tmp_path):
@@ -530,13 +530,13 @@ def test_template_publico_nao_traz_dado_pessoal(tmp_path):
 
 
 def test_doctor_avisa_quando_falta_perfil_sem_inventar(isolated_env, sem_perfil):
-    """`gaia doctor` aponta o que esta vazio; nunca preenche no lugar da pessoa."""
-    from gaia.cli_commands import _doctor_privacidade
-    from gaia.interface.terminal import TerminalUI
+    """`aya doctor` aponta o que esta vazio; nunca preenche no lugar da pessoa."""
+    from aya.cli_commands import _doctor_privacidade
+    from aya.interface.terminal import TerminalUI
 
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
-        env={"GAIA_DATA_DIR": str(isolated_env / "data")},
+        env={"AYA_DATA_DIR": str(isolated_env / "data")},
     )
     dicas: list[str] = []
     ui = TerminalUI(quiet=True)
@@ -556,8 +556,8 @@ def test_doctor_avisa_quando_falta_perfil_sem_inventar(isolated_env, sem_perfil)
 
 def test_doctor_avisa_das_secoes_do_perfil_quando_elas_existem(isolated_env):
     """Com o perfil instalado, a secao vazia continua gerando o aviso."""
-    from gaia.cli_commands import _doctor_privacidade
-    from gaia.interface.terminal import TerminalUI
+    from aya.cli_commands import _doctor_privacidade
+    from aya.interface.terminal import TerminalUI
 
     toml = isolated_env / "config.toml"
     toml.write_text(
@@ -575,7 +575,7 @@ def test_doctor_avisa_das_secoes_do_perfil_quando_elas_existem(isolated_env):
         ),
         encoding="utf-8",
     )
-    cfg = Config.load(config_path=toml, env={"GAIA_DATA_DIR": str(isolated_env / "data")})
+    cfg = Config.load(config_path=toml, env={"AYA_DATA_DIR": str(isolated_env / "data")})
     dicas: list[str] = []
     ui = TerminalUI(quiet=True)
     ui.hint = dicas.append  # type: ignore[method-assign]
@@ -591,21 +591,21 @@ def test_doctor_avisa_das_secoes_do_perfil_quando_elas_existem(isolated_env):
 
 def test_thinking_do_env_e_do_toml(isolated_env):
     """`agent.thinking` aceita TOML, .env e valor invalido (cai no padrao)."""
-    from gaia.config import normalizar_thinking
+    from aya.config import normalizar_thinking
 
     config_path = isolated_env / "config.toml"
     config_path.write_text('[agent]\nthinking = "alto"\n', encoding="utf-8")
     cfg = Config.load(
         config_path=config_path,
-        env={"GAIA_DATA_DIR": str(isolated_env / "data")},
+        env={"AYA_DATA_DIR": str(isolated_env / "data")},
     )
     assert cfg.agent.thinking == "alto"
 
     do_env = Config.load(
         config_path=config_path,
         env={
-            "GAIA_DATA_DIR": str(isolated_env / "data"),
-            "GAIA_AGENT_THINKING": "leve",
+            "AYA_DATA_DIR": str(isolated_env / "data"),
+            "AYA_AGENT_THINKING": "leve",
         },
     )
     # O ambiente vence o TOML (regra geral da config).
@@ -618,7 +618,7 @@ def test_thinking_do_env_e_do_toml(isolated_env):
 
 
 def test_save_agent_thinking_preserva_comentarios(tmp_path):
-    from gaia.config import save_agent_thinking
+    from aya.config import save_agent_thinking
 
     alvo = tmp_path / "config.toml"
     alvo.write_text(

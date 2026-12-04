@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import pytest
 
-from gaia import capabilities
-from gaia.capabilities import Capability
-from gaia.controller.modes import (
+from aya import capabilities
+from aya.capabilities import Capability
+from aya.controller.modes import (
     DEFAULT_MODE,
     Persona,
     all_personas,

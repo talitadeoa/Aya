@@ -8,10 +8,10 @@ from __future__ import annotations
 import asyncio
 import types
 
-from gaia.audio.recorder import Recorder
-from gaia.config import AudioConfig, STTConfig
-from gaia.interface.textual_app import GaiaTextualApp
-from gaia.stt.faster_whisper import WhisperTranscriber
+from aya.audio.recorder import Recorder
+from aya.config import AudioConfig, STTConfig
+from aya.interface.textual_app import AyaTextualApp
+from aya.stt.faster_whisper import WhisperTranscriber
 
 STATUS: list[str] = []
 SUBMITTED: list[str] = []
@@ -59,7 +59,7 @@ async def answer(text: str, sink) -> str:
 
 
 async def main() -> None:
-    app = GaiaTextualApp(answer, voice=FakeVoice())
+    app = AyaTextualApp(answer, voice=FakeVoice())
     original = app._set_status
 
     def spy(text: str) -> None:

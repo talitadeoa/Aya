@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from gaia.agent import catalog
-from gaia.agent.providers import (
+from aya.agent import catalog
+from aya.agent.providers import (
     PRESETS,
     describe_provider,
     normalize_provider,
@@ -19,7 +19,7 @@ def _no_ambient_keys(monkeypatch):
     for preset in PRESETS.values():
         for key in preset.env_keys:
             monkeypatch.delenv(key, raising=False)
-    monkeypatch.delenv("GAIA_AGENT_API_KEY", raising=False)
+    monkeypatch.delenv("AYA_AGENT_API_KEY", raising=False)
 
 
 def test_aliases_apontam_para_presets():
@@ -44,7 +44,7 @@ def test_chave_do_opendesign_vem_do_pi(monkeypatch, tmp_path):
     auth = tmp_path / "auth.json"
     auth.write_text(json.dumps({"opendesign": {"key": "sk-amr-abc"}}), encoding="utf-8")
     monkeypatch.setattr(
-        "gaia.agent.providers.factory.PRESETS",
+        "aya.agent.providers.factory.PRESETS",
         {**PRESETS, "opendesign": _with_auth(PRESETS["opendesign"], auth)},
     )
 
@@ -76,7 +76,7 @@ def test_chave_lida_do_auth_file(monkeypatch, tmp_path):
     auth = tmp_path / "auth.json"
     auth.write_text(json.dumps({"apiKey": "user_abc"}), encoding="utf-8")
     monkeypatch.setattr(
-        "gaia.agent.providers.factory.PRESETS",
+        "aya.agent.providers.factory.PRESETS",
         {**PRESETS, "commandcode": _with_auth(PRESETS["commandcode"], auth)},
     )
 
@@ -88,7 +88,7 @@ def test_env_vence_o_auth_file(monkeypatch, tmp_path):
     auth = tmp_path / "auth.json"
     auth.write_text(json.dumps({"apiKey": "user_arquivo"}), encoding="utf-8")
     monkeypatch.setattr(
-        "gaia.agent.providers.factory.PRESETS",
+        "aya.agent.providers.factory.PRESETS",
         {**PRESETS, "commandcode": _with_auth(PRESETS["commandcode"], auth)},
     )
     monkeypatch.setenv("COMMAND_CODE_API_KEY", "user_env")
@@ -98,7 +98,7 @@ def test_env_vence_o_auth_file(monkeypatch, tmp_path):
 
 def test_auth_file_ausente_nao_quebra(monkeypatch, tmp_path):
     monkeypatch.setattr(
-        "gaia.agent.providers.factory.PRESETS",
+        "aya.agent.providers.factory.PRESETS",
         {
             **PRESETS,
             "commandcode": _with_auth(PRESETS["commandcode"], tmp_path / "sumiu.json"),
@@ -109,7 +109,7 @@ def test_auth_file_ausente_nao_quebra(monkeypatch, tmp_path):
 
 def test_commandcode_entra_no_catalogo_mesmo_sem_env(monkeypatch):
     monkeypatch.setattr(
-        "gaia.agent.catalog._own_key", lambda name: ""
+        "aya.agent.catalog._own_key", lambda name: ""
     )
     assert catalog._has_own_key("commandcode") is True
     assert catalog._has_own_key("openrouter") is False
@@ -123,14 +123,14 @@ def _with_auth(preset, path):
 
 # ------------------------------------------------------------------ atalhos
 def test_atalhos_nao_repetem_destino():
-    from gaia.agent.providers import SHORTCUTS
+    from aya.agent.providers import SHORTCUTS
 
     destinos = list(SHORTCUTS.values())
     assert len(set(destinos)) == len(destinos)
 
 
 def test_atalho_cc_usa_o_ultimo_modelo_da_commandcode():
-    from gaia.agent.providers import resolve_shortcut
+    from aya.agent.providers import resolve_shortcut
 
     assert resolve_shortcut("cc", {"commandcode": "z-ai/glm-5.3-flash"}) == (
         "commandcode",
@@ -139,19 +139,19 @@ def test_atalho_cc_usa_o_ultimo_modelo_da_commandcode():
 
 
 def test_atalho_cc_sem_historico_cai_no_padrao_do_provedor():
-    from gaia.agent.providers import resolve_shortcut
+    from aya.agent.providers import resolve_shortcut
 
     assert resolve_shortcut("cc", {}) == ("commandcode", PRESETS["commandcode"].default_model)
 
 
 def test_atalho_ds_aponta_para_a_deepseek_direta():
-    from gaia.agent.providers import resolve_shortcut
+    from aya.agent.providers import resolve_shortcut
 
     assert resolve_shortcut("ds", {"commandcode": "qualquer"}) == ("deepseek", "deepseek-flash")
 
 
 def test_atalho_de_modelo_vence_o_provedor():
-    from gaia.agent.providers import resolve_shortcut
+    from aya.agent.providers import resolve_shortcut
 
     assert resolve_shortcut("glm", {"commandcode": "deepseek/deepseek-v4.1-flash"}) == (
         "commandcode",
@@ -164,7 +164,7 @@ def test_atalho_de_modelo_vence_o_provedor():
 
 
 def test_atalho_desconhecido_nao_resolve():
-    from gaia.agent.providers import resolve_shortcut
+    from aya.agent.providers import resolve_shortcut
 
     assert resolve_shortcut("nada", {}) is None
     assert resolve_shortcut("  ", {}) is None
@@ -179,7 +179,7 @@ def test_cada_preset_declara_seu_modelo_rapido():
 
 
 def test_modelo_rapido_de_outro_provedor_e_ignorado():
-    from gaia.agent.providers import fast_model_ref
+    from aya.agent.providers import fast_model_ref
 
     # Estale do provedor anterior: volta o rapido do proprio preset, nunca o id
     # de outro provedor (a API direta da DeepSeek nao conhece esse nome).
@@ -194,7 +194,7 @@ def test_modelo_rapido_de_outro_provedor_e_ignorado():
 
 
 def test_modelo_rapido_do_provedor_atual_vale():
-    from gaia.agent.providers import fast_model_ref
+    from aya.agent.providers import fast_model_ref
 
     assert fast_model_ref("deepseek", "deepseek-flash").model_id == "deepseek-flash"
     assert (

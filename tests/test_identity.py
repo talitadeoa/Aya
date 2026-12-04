@@ -1,15 +1,15 @@
-"""Nome de quem usa a Gaia: `interface.user_name` decide, o repo nao chuta."""
+"""Nome de quem usa a Aya: `interface.user_name` decide, o repo nao chuta."""
 
 from __future__ import annotations
 
-from gaia.config import Config, InterfaceConfig
-from gaia.identity import AGENT_NAME, DEFAULT_USER_NAME, speaker_label, user_name
+from aya.config import Config, InterfaceConfig
+from aya.identity import AGENT_NAME, DEFAULT_USER_NAME, speaker_label, user_name
 
 
 def test_sem_nome_configurado_o_rotulo_e_neutro():
     assert user_name(InterfaceConfig()) == DEFAULT_USER_NAME == "você"
     assert speaker_label("user", InterfaceConfig()) == "você"
-    assert speaker_label("assistant", InterfaceConfig()) == AGENT_NAME == "Gaia"
+    assert speaker_label("assistant", InterfaceConfig()) == AGENT_NAME == "Aya"
 
 
 def test_nome_do_toml_chega_ao_rotulo():

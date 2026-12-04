@@ -1,4 +1,4 @@
-# Gaia
+# Aya
 
 Assistente pessoal de voz, local, com agente próprio e Second Brain em Markdown.
 Roda no macOS e no Linux (inclusive headless, comandado pelo Telegram), fala e
@@ -43,18 +43,18 @@ A reprodução de áudio escolhe sozinha o player disponível: `afplay` no macOS
 ## Instalação
 
 ```bash
-git clone https://github.com/<seu-usuario>/gaia.git
-cd gaia
+git clone https://github.com/<seu-usuario>/aya.git
+cd aya
 
 uv venv --python 3.12 .venv
 uv pip install --python .venv/bin/python -e ".[dev]"
 
-# opcional: comando `gaia` no PATH
+# opcional: comando `aya` no PATH
 uv tool install --python 3.12 --editable .
 ```
 
 No Ubuntu/Debian tem um script que faz tudo: dependências de sistema, `uv`,
-Python 3.12, venv, o comando `gaia` em `~/.local/bin` e um atalho de tela cheia
+Python 3.12, venv, o comando `aya` em `~/.local/bin` e um atalho de tela cheia
 para tablet.
 
 ```bash
@@ -74,15 +74,15 @@ uv pip install --python .venv/bin/python -e ".[browser]"
 ## Primeiro uso
 
 ```bash
-gaia config --init   # cria ~/.config/gaia/config.toml
-gaia doctor          # confere ambiente, provedor, voz e Second Brain
-gaia                 # abre a interface
+aya config --init   # cria ~/.config/aya/config.toml
+aya doctor          # confere ambiente, provedor, voz e Second Brain
+aya                 # abre a interface
 ```
 
-Chaves de API vão em `~/.config/gaia/.env` (ou no ambiente), nunca no TOML:
+Chaves de API vão em `~/.config/aya/.env` (ou no ambiente), nunca no TOML:
 
 ```bash
-GAIA_AGENT_API_KEY=...          # vale para o provedor configurado
+AYA_AGENT_API_KEY=...          # vale para o provedor configurado
 # ou a nativa do provedor: COMMAND_CODE_API_KEY, DEEPSEEK_API_KEY,
 # OPENAI_API_KEY, OPENROUTER_API_KEY, ANTHROPIC_API_KEY
 ```
@@ -127,7 +127,7 @@ provedor lembra o último modelo usado nele, então `cc → ds → cc` volta par
 onde você estava. `/modelo` sem argumento mostra os atalhos e a lista ao vivo;
 `/modelo 3` e `/modelo openai/gpt-4o` também funcionam, e `F6` abre o seletor.
 A escolha é salva no `config.toml` (com `.bak`) e vale no turno seguinte.
-`GAIA_AGENT_PROVIDER` e `GAIA_AGENT_MODEL` no ambiente têm prioridade.
+`AYA_AGENT_PROVIDER` e `AYA_AGENT_MODEL` no ambiente têm prioridade.
 
 O `fast_model` (pedidos curtos) acompanha a troca: cada preset declara o seu.
 Um `fast_model` de outro provedor é descartado em vez de ir no request (era 400
@@ -136,35 +136,35 @@ na DeepSeek direta).
 ## Interface
 
 ```bash
-gaia                 # TUI (padrão; config interface.ui)
-gaia -old            # terminal clássico (Rich)
-gaia --ui terminal   # força o terminal
-gaia --watch         # reinicia quando os .py mudam
+aya                 # TUI (padrão; config interface.ui)
+aya -old            # terminal clássico (Rich)
+aya --ui terminal   # força o terminal
+aya --watch         # reinicia quando os .py mudam
 ```
 
 Numa máquina headless (servidor) a TUI só serve para manutenção por
 SSH. Há dois canais possíveis, e **só um processo pode ser dono do banco e do
 Telegram**:
 
-- `gaia telegram serve` — o Telegram responde texto e áudio e entrega a
+- `aya telegram serve` — o Telegram responde texto e áudio e entrega a
   iniciativa proativa no chat, sem depender de tela.
-- `gaia serve` — o motor num processo e as telas em outros (ver abaixo).
+- `aya serve` — o motor num processo e as telas em outros (ver abaixo).
 
 ## Servidor e cliente remoto
 
-`gaia serve` é a arquitetura de referência em produção: **um** processo é dono
-do `gaia.db`, do Second Brain, dos workers proativos e do poller do Telegram, e
+`aya serve` é a arquitetura de referência em produção: **um** processo é dono
+do `aya.db`, do Second Brain, dos workers proativos e do poller do Telegram, e
 publica HTTP+SSE para clientes finos.
 
 O web do serve também vira app de janela no macOS (ver “App para macOS” mais
 abaixo).
 
 ```bash
-gaia serve                     # escuta no host/porta de [serve]
-gaia serve --host 127.0.0.1 --port 8787
-gaia serve --no-telegram       # não sobe o poller junto
-gaia --remote http://gaia:8787 # cliente interativo (TUI remota)
-gaia --remote http://gaia:8787 ask "resuma o dia"
+aya serve                     # escuta no host/porta de [serve]
+aya serve --host 127.0.0.1 --port 8787
+aya serve --no-telegram       # não sobe o poller junto
+aya --remote http://aya:8787 # cliente interativo (TUI remota)
+aya --remote http://aya:8787 ask "resuma o dia"
 ```
 
 - Rotas do chat: `GET /`, `/health`, `/session`, `/instances`, `/engine`,
@@ -175,7 +175,7 @@ gaia --remote http://gaia:8787 ask "resuma o dia"
   `/proactive`, `/views`,
   `/voice/listen`, `/voice/speak`, `/voice/stop`,
   `/session/open`, `/session/new`; `DELETE /session`.
-- Escutar fora do loopback **exige** `GAIA_SERVE_TOKEN`; a guarda recusa subir
+- Escutar fora do loopback **exige** `AYA_SERVE_TOKEN`; a guarda recusa subir
   caso contrário.
 - A página web em `GET /` é um cliente completo: streaming, ferramentas,
   aprovação por botão, busca, troca de modelo e de modo, sessões anteriores e
@@ -188,7 +188,7 @@ gaia --remote http://gaia:8787 ask "resuma o dia"
   estado do processo, não do TOML). `GET /languages` devolve a lista
   (`key`/`label`/`code`/`current`/`enabled`) e `POST /language` com
   `{"key": "en"}` escolhe/liga (ou `"enabled": false` desliga). O idioma do
-  eco também fica em `[interface] echo_language` (`GAIA_ECHO_LANGUAGE`,
+  eco também fica em `[interface] echo_language` (`AYA_ECHO_LANGUAGE`,
   `zh`/`en`/`fr`); o tradutor é o mesmo do `/chines` (`translate_echo`).
 - **Tela de automações no web.** O botão `automações` do header leva a uma tela
   própria (a URL vira `#automacoes`; F5 e o voltar do navegador continuam nela)
@@ -203,10 +203,10 @@ gaia --remote http://gaia:8787 ask "resuma o dia"
   enabled}`) pausa/retoma a rotina na tabela `automations`, que é o que o
   agendador obedece a cada ciclo; `POST /proactive` (`{enabled}`) grava
   `[proactive] enabled` no TOML e liga/desliga o laço na hora (se o valor vier
-  de `GAIA_PROACTIVE_ENABLED` no `.env`, a rota responde 422 explicando, em vez
+  de `AYA_PROACTIVE_ENABLED` no `.env`, a rota responde 422 explicando, em vez
   de divergir do arquivo). As duas usam o **token do chat**: pausar uma rotina é
   operação, não administração de credencial — o `/control` continua separado.
-  Sem `GAIA_CONTROL_TOKEN` o motor não tem agenda e a tela avisa; o card do
+  Sem `AYA_CONTROL_TOKEN` o motor não tem agenda e a tela avisa; o card do
   aside mostra as próximas execuções. As rotinas do perfil aparecem aí como
   qualquer outra.
 
@@ -250,25 +250,25 @@ gaia --remote http://gaia:8787 ask "resuma o dia"
   allowlist do próprio registro; `GET /views` publica a lista. Sem perfil, a
   página não tem nenhuma tela extra — só o chat, as automações e o painel.
 - **Sessão de cookie em vez de token a cada visita.** `POST /session` troca o
-  `Authorization: Bearer` por um nonce em cookie `HttpOnly` (`gaia_chat`,
-  `Path=/`, `SameSite=Strict`); o `Bearer` continua valendo para `gaia
+  `Authorization: Bearer` por um nonce em cookie `HttpOnly` (`aya_chat`,
+  `Path=/`, `SameSite=Strict`); o `Bearer` continua valendo para `aya
   --remote` e `curl`. O nonce vive em memória: reiniciar o `serve` derruba as
   sessões. Guardar o token no `localStorage` é **opt-in** ("lembrar token
   neste navegador") — desmarcado, nenhum segredo fica no navegador e a sessão
   vale só até o cookie vencer (12 h).
 - O token vai no `.env`/ambiente, nunca no TOML.
-- Para deixar o `gaia serve` ligado no boot, escreva uma unidade systemd
-  própria apontando para `.venv/bin/gaia serve` (não há unidade no repo).
+- Para deixar o `aya serve` ligado no boot, escreva uma unidade systemd
+  própria apontando para `.venv/bin/aya serve` (não há unidade no repo).
 
 ### Várias instâncias (ex.: servidor e notebook)
 
-O seletor de instância do header lê `instances.json` em `GAIA_DATA_DIR`
-(`~/.local/share/gaia/instances.json`), escrito à mão e com `chmod 600` porque
+O seletor de instância do header lê `instances.json` em `AYA_DATA_DIR`
+(`~/.local/share/aya/instances.json`), escrito à mão e com `chmod 600` porque
 contém segredos:
 
 ```json
 [
-  {"id": "servidor", "name": "Servidor", "url": "http://gaia.local:8787",
+  {"id": "servidor", "name": "Servidor", "url": "http://aya.local:8787",
    "serve_token": "...", "control_token": "..."},
   {"id": "mac", "name": "Mac Studio", "url": "http://mac.local:8787",
    "serve_token": "...", "control_token": "..."}
@@ -281,29 +281,29 @@ contém segredos:
 - Trocar de instância no seletor **navega** para a URL escolhida: o cookie de
   sessão é por origem (`SameSite=Strict`), então não há CORS com credenciais.
   Cada origem tem a própria sessão (e o próprio "lembrar token").
-- `GAIA_SERVE_INSTANCE_ID` (ou `[serve] instance_id`) marca qual item do
+- `AYA_SERVE_INSTANCE_ID` (ou `[serve] instance_id`) marca qual item do
   arquivo é esta máquina; vazio, a marcação tenta casar pelo endereço aberto.
 - Arquivo ausente ou inválido = lista vazia: a tela funciona sem seletor.
 
 ## Control Center
 
 Painel web para configurar, supervisionar e diagnosticar o agente, servido pelo
-próprio `gaia serve` em `http://<host>:<porta>/control`.
+próprio `aya serve` em `http://<host>:<porta>/control`.
 
 ```bash
 # gere o segredo do painel (separado do token do chat)
 python -c "import secrets; print(secrets.token_urlsafe(32))"
-# e grave em ~/.config/gaia/.env (nunca no TOML):
-# GAIA_CONTROL_TOKEN=<o valor gerado>
+# e grave em ~/.config/aya/.env (nunca no TOML):
+# AYA_CONTROL_TOKEN=<o valor gerado>
 ```
 
 O token é pedido uma vez por navegador: a tela troca o `Bearer` por uma
 sessão (cookie `HttpOnly`, `Path=/control`, `SameSite=Strict`) via
 `POST /control/api/session` e as chamadas seguintes usam só o cookie. O token
 nunca vai na URL; `curl` e o cliente fino continuam podendo usar
-`Authorization: Bearer`. Sem `GAIA_CONTROL_TOKEN`, `/control`
+`Authorization: Bearer`. Sem `AYA_CONTROL_TOKEN`, `/control`
 mostra a instrução e `/control/api/*` responde 503 — **o token do chat
-(`GAIA_SERVE_TOKEN`) não vale aqui**, de propósito: ele só conversa, não
+(`AYA_SERVE_TOKEN`) não vale aqui**, de propósito: ele só conversa, não
 administra credenciais.
 
 | Aba | O que mostra |
@@ -321,7 +321,7 @@ com `.bak` ao lado e releitura de conferência: se a gravação não bater, o
 backup é restaurado e a tela mostra o erro. Segredos ficam no `.env`
 (`chmod 600`, backup `.env.bak`) e só aparecem mascarados (`sk-…1234`).
 
-O agendador é **único** e vive no `gaia serve` (mesmo processo que é dono do
+O agendador é **único** e vive no `aya serve` (mesmo processo que é dono do
 banco): a cada ciclo ele lê a tabela `automations`, calcula se a rotina está
 devida e chama o handler da skill. Não há cron do sistema nem APScheduler.
 Cada rotina mantém a reserva `claim_meta` como segunda barreira — o painel é a
@@ -368,8 +368,8 @@ entendeu vai direto para o agente.
 Execução única, sem interface:
 
 ```bash
-gaia ask "resuma o que eu anotei hoje"
-gaia ask --no-voice "responda apenas: ok"
+aya ask "resuma o que eu anotei hoje"
+aya ask --no-voice "responda apenas: ok"
 ```
 
 ## Modos
@@ -388,7 +388,7 @@ texto de prompt e entram por `Capability.personas`/`aliases` no perfil, ou por
 
 ## Agente e ferramentas
 
-O motor fica em `gaia/agent/` e fala direto com a API do provedor — sem
+O motor fica em `aya/agent/` e fala direto com a API do provedor — sem
 servidor intermediário, sem harness externo.
 
 Sete ferramentas de base: `read`, `list`, `glob`, `grep`, `write`, `edit`,
@@ -396,7 +396,7 @@ Sete ferramentas de base: `read`, `list`, `glob`, `grep`, `write`, `edit`,
 
 Ferramentas de domínio (Agenda, estudos, carteira, X...) **não** ficam no
 núcleo: elas entram por `Capability.tools` e cada uma só aparece quando a
-credencial/config que ela precisa existe (`gaia/agent/tools/base.py`, que recebe
+credencial/config que ela precisa existe (`aya/agent/tools/base.py`, que recebe
 as seções cruas de `Config.extras`).
 
 E uma de leitura de planilhas, quando o SecondBrain está configurado:
@@ -442,10 +442,10 @@ Discussão sobre parentesco com [[Nota sobre Lévi-Strauss]].
 ```
 
 - Índice FTS5 incremental, offline, em `sb_index.db` dentro do diretório de
-  dados (`~/.local/share/gaia` por padrão; `GAIA_DATA_DIR` muda).
+  dados (`~/.local/share/aya` por padrão; `AYA_DATA_DIR` muda).
 - Links `[[Título]]`, tags no frontmatter e `#tag` no corpo.
 - Criar nota é aditivo; editar e excluir pedem confirmação, geram backup em
-  `.gaia/backups` e movem para `.gaia/trash`.
+  `.aya/backups` e movem para `.aya/trash`.
 - Nunca escreve fora da raiz configurada.
 - A busca só entra no turno quando a mensagem tem pista de retomada ("lembra",
   "aquele projeto"), com poucos trechos e teto de caracteres.
@@ -457,9 +457,9 @@ context_results = 2
 ```
 
 ```bash
-gaia index --force
-gaia search parentesco
-gaia note "Diário de campo"
+aya index --force
+aya search parentesco
+aya note "Diário de campo"
 ```
 
 **Consolidação diária:** às `memory.at` (23:00), os turnos do dia viram
@@ -468,7 +468,7 @@ Consolida o pendente ao sair e recupera o dia anterior se você abrir sem ter
 fechado. Se o modelo falhar, cai num resumo local determinístico.
 
 **Sonho:** na janela `memory.dream_at`–`memory.dream_until` (02:00–08:00), se
-a Gaia estiver ociosa, ela sonha. O sonho lê a memória do dia, procura no
+a Aya estiver ociosa, ela sonha. O sonho lê a memória do dia, procura no
 índice as memórias antigas que ressoam com ele e escreve
 `Sonhos/Sonho AAAA-MM-DD.md` — parágrafo onírico, **Ecos do dia**,
 **Ressonâncias**, **Pergunta para amanhã** e a lista de memórias revisitadas
@@ -481,7 +481,7 @@ que acabou; à noite (se a janela começar antes da meia-noite) é sobre o dia e
 curso. Se o modelo falhar, a nota sai de qualquer forma com a costura
 determinística do dia com as notas antigas.
 
-**No dia seguinte** a Gaia avisa, em uma linha, com o que sonhou e a pergunta
+**No dia seguinte** a Aya avisa, em uma linha, com o que sonhou e a pergunta
 que ficou — sem segunda chamada ao modelo, fora das quiet hours, uma vez por
 dia. O aviso sai pelo canal em uso (TUI ou Telegram) e não conta como
 iniciativa proativa.
@@ -554,12 +554,12 @@ ver [`docs/automacoes-e-rotinas.md`](docs/automacoes-e-rotinas.md).
 **Telegram**
 
 ```bash
-gaia telegram updates    # descobre o chat_id
-gaia telegram me
-gaia telegram send "bom dia" [--chat ID]
-gaia telegram audio voz.mp3 [--voice] [--chat ID]
-gaia telegram poll [--echo]   # long polling, sem o agente
-gaia telegram serve      # escuta texto e áudio e responde
+aya telegram updates    # descobre o chat_id
+aya telegram me
+aya telegram send "bom dia" [--chat ID]
+aya telegram audio voz.mp3 [--voice] [--chat ID]
+aya telegram poll [--echo]   # long polling, sem o agente
+aya telegram serve      # escuta texto e áudio e responde
 ```
 
 `auto_approve = true` (com `allowed_chat_id` fixado) aprova no chat as
@@ -603,25 +603,25 @@ outbox = ""                     # vazio => <data_dir>/audiobooks/outbox
 watch_minutes = 0.0             # >0 = confere a inbox sozinho (ex.: 5)
 ```
 
-PDF escaneado (sem camada de texto) não é lido: a Gaia avisa e move o arquivo
+PDF escaneado (sem camada de texto) não é lido: a Aya avisa e move o arquivo
 para `inbox/erros`. Passe por um OCR ou envie `.txt`.
 
 **WhatsApp** (Cloud API da Meta)
 
 ```bash
-gaia whatsapp send "bom dia"
-gaia whatsapp audio voz.mp3
-gaia whatsapp serve
+aya whatsapp send "bom dia"
+aya whatsapp audio voz.mp3
+aya whatsapp serve
 ```
 
 **Navegador** (Playwright, perfil persistente com seus logins)
 
 ```bash
-gaia browser login https://exemplo.com
-gaia browser open https://exemplo.com
-gaia browser text https://exemplo.com
-gaia browser html https://exemplo.com
-gaia browser screenshot https://exemplo.com captura.png
+aya browser login https://exemplo.com
+aya browser open https://exemplo.com
+aya browser text https://exemplo.com
+aya browser html https://exemplo.com
+aya browser screenshot https://exemplo.com captura.png
 ```
 
 ## Comandos dentro do app
@@ -648,7 +648,7 @@ gaia browser screenshot https://exemplo.com captura.png
 
 ## Configuração
 
-Arquivo: `~/.config/gaia/config.toml` (segredos só no `.env`).
+Arquivo: `~/.config/aya/config.toml` (segredos só no `.env`).
 Seções do núcleo: `agent`, `stt`, `tts`, `audiobook`, `audio`, `secondbrain`,
 `interface`, `memory`, `proactive`, `browser`, `telegram`, `whatsapp`, `serve`,
 `pi`, `secrets`, `profile`.
@@ -658,20 +658,20 @@ Seções de domínio (`[agenda]`, `[briefing]`, `[career]`, `[estudos]`,
 vindas do `profile.toml` (ou do TOML local), e quem dá o schema é o perfil.
 
 ```bash
-gaia config          # mostra a configuração (segredos redigidos)
-gaia config --init   # cria o padrão
-gaia config --force  # sobrescreve
+aya config          # mostra a configuração (segredos redigidos)
+aya config --init   # cria o padrão
+aya config --force  # sobrescreve
 ```
 
-A maioria dos campos tem uma variável `GAIA_*` correspondente (veja
-`.env.example` e `_ENV_MAP` em `gaia/config/env.py`).
-Configurações no formato antigo (`[opencode]`, `GAIA_OPENCODE_*`) ainda são
+A maioria dos campos tem uma variável `AYA_*` correspondente (veja
+`.env.example` e `_ENV_MAP` em `aya/config/env.py`).
+Configurações no formato antigo (`[opencode]`, `AYA_OPENCODE_*`) ainda são
 aceitas e migradas na leitura.
 
 ## Estrutura
 
 ```text
-gaia/
+aya/
   agent/          # loop do agente, providers, ferramentas, sessões
   audio/          # microfone, VAD, pré-roll
   stt/            # faster-whisper
@@ -682,13 +682,13 @@ gaia/
   control/        # Control Center: runs, skills, automations, health, secrets
   controller/     # orquestrador, turnos, comandos, personas, iniciativa
   interface/      # TUI Textual, terminal Rich e RemoteUI
-  serve/          # HTTP+SSE do `gaia serve`, página web e rotas /control
-  client/         # cliente `gaia --remote`
+  serve/          # HTTP+SSE do `aya serve`, página web e rotas /control
+  client/         # cliente `aya --remote`
 ```
 
-Dados (`gaia.db`, `sb_index.db`, `sessions/`, `logs/`) ficam em
-`~/.local/share/gaia` por padrão, fora do repo. O launcher `Abrir Gaia.command`
-define `GAIA_DATA_DIR="$REPO/data"` para usar `./data`.
+Dados (`aya.db`, `sb_index.db`, `sessions/`, `logs/`) ficam em
+`~/.local/share/aya` por padrão, fora do repo. O launcher `Abrir Aya.command`
+define `AYA_DATA_DIR="$REPO/data"` para usar `./data`.
 
 ## Privacidade
 
@@ -706,7 +706,7 @@ define `GAIA_DATA_DIR="$REPO/data"` para usar `./data`.
 
 ## App para macOS
 
-O web do serve vira um app de janela nativo (`Gaia.app`): a mesma tela do `/`,
+O web do serve vira um app de janela nativo (`Aya.app`): a mesma tela do `/`,
 mas sem abrir o navegador. A casca é Objective-C + WebKit (sem Xcode nem
 dependência nova) e o `scripts/build-dmg.sh` monta o `.app` e embrulha num DMG.
 
@@ -716,32 +716,32 @@ scripts/build-dmg.sh --self-contained   # Python+deps no bundle (~220 MB)
 scripts/build-dmg.sh --dry-run           # só imprime os passos
 ```
 
-- **Leve** (padrão): o app sobe `gaia serve --no-telegram` a partir do `.venv`
-  do repo (procura `.venv/bin/gaia` subindo a partir do bundle, depois no
+- **Leve** (padrão): o app sobe `aya serve --no-telegram` a partir do `.venv`
+  do repo (procura `.venv/bin/aya` subindo a partir do bundle, depois no
   `PATH` e em `~/.local/bin`). Se o motor já estiver de pé, ele reusa. Serve
   para rodar desta máquina, a partir do repo.
 - **Self-contained** (`--self-contained`): o bundle leva um CPython 3.12
   completo (`python-build-standalone`, baixado pelo `uv` para dentro do build)
-  com a Gaia instalada em `Contents/Resources/runtime`. O app abre em qualquer
+  com a Aya instalada em `Contents/Resources/runtime`. O app abre em qualquer
   Mac da mesma arquitetura **sem repo, sem `uv` e sem venv** — inclusive de
   `/Applications` ou de dentro do DMG. Na primeira execução ele cria
-  `~/.config/gaia/config.toml` se não existir (o mesmo do `gaia config
-  --init`) e você põe a chave em `~/.config/gaia/.env`:
+  `~/.config/aya/config.toml` se não existir (o mesmo do `aya config
+  --init`) e você põe a chave em `~/.config/aya/.env`:
 
   ```sh
-  GAIA_AGENT_API_KEY=...       # ou COMMAND_CODE_API_KEY=... para o preset
+  AYA_AGENT_API_KEY=...       # ou COMMAND_CODE_API_KEY=... para o preset
   ```
 
   O runtime embutido é o mesmo código do repo (instalado a partir do
   `pyproject.toml`), então o STT, o TTS e o `ffmpeg`-less do audiobook
-  continuam funcionando. O DMG sai como `build/Gaia-self-contained.dmg`;
-  `GAIA_PYTHON_ARCH=x86_64|arm64` gera o bundle para outra arquitetura (o
+  continuam funcionando. O DMG sai como `build/Aya-self-contained.dmg`;
+  `AYA_PYTHON_ARCH=x86_64|arm64` gera o bundle para outra arquitetura (o
   Python é por arquitetura — não dá para ter um único binário universal).
-- **Conectar em outro motor**: defina `GAIA_SERVE_URL` (ex.:
-  `http://gaia:8787` no tailnet) — o app vira só uma janela para aquela
-  instância. `GAIA_SERVE_PORT` troca a porta padrão (8787).
-- **Onde ficam os dados**: `~/.local/share/gaia` nos dois modos. O
-  `Abrir Gaia.command` do repo continua usando `./data` (é outro ponto de
+- **Conectar em outro motor**: defina `AYA_SERVE_URL` (ex.:
+  `http://aya:8787` no tailnet) — o app vira só uma janela para aquela
+  instância. `AYA_SERVE_PORT` troca a porta padrão (8787).
+- **Onde ficam os dados**: `~/.local/share/aya` nos dois modos. O
+  `Abrir Aya.command` do repo continua usando `./data` (é outro ponto de
   partida, de propósito).
 - **Assinatura**: o script assina ad-hoc (`codesign --sign -`), que roda na
   máquina de quem constrói. Para distribuir, troque o certificado e notarize.
@@ -753,7 +753,7 @@ scripts/build-dmg.sh --dry-run           # só imprime os passos
 
 ```bash
 .venv/bin/python -m pytest        # sem microfone, download ou rede
-.venv/bin/ruff check gaia tests
+.venv/bin/ruff check aya tests
 .venv/bin/mypy
 ```
 

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-import gaia.browser.session as browser_session
-from gaia.browser.session import BrowserError, BrowserSession, playwright_available
-from gaia.config import Config
+import aya.browser.session as browser_session
+from aya.browser.session import BrowserError, BrowserSession, playwright_available
+from aya.config import Config
 
 
 def test_playwright_available_retorna_bool():

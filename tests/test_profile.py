@@ -1,6 +1,6 @@
-"""Perfil portatil: `gaia profile show|export|import|dir`.
+"""Perfil portatil: `aya profile show|export|import|dir`.
 
-O perfil e o que faz a Gaia deixar de ser generica sem virar um fork: secoes de
+O perfil e o que faz a Aya deixar de ser generica sem virar um fork: secoes de
 config que o nucleo nao conhece, personas em texto e o contexto de projeto.
 Pode viver num repo privado e ser importado em qualquer maquina.
 """
@@ -11,17 +11,17 @@ import tomllib
 
 import pytest
 
-from gaia import capabilities
-from gaia import profile as profile_mod
-from gaia.config import Config
-from gaia.controller import modes
+from aya import capabilities
+from aya import profile as profile_mod
+from aya.config import Config
+from aya.controller import modes
 
 
 @pytest.fixture(autouse=True)
 def sem_perfil(monkeypatch):
     """O perfil portatil (`profile.toml`) e testado sem o pacote do perfil.
 
-    Com `gaia_personal` instalado, as personas dele entram por
+    Com `aya_personal` instalado, as personas dele entram por
     `Capability.personas` e a conta do arquivo viraria outra.
     """
     monkeypatch.setenv(capabilities.PROFILE_ENV, "")
@@ -40,14 +40,14 @@ def ambiente(tmp_path, monkeypatch):
 
 
 def _cfg(tmp_path) -> Config:
-    return Config.load(config_path=tmp_path / "config.toml", env={"GAIA_DATA_DIR": str(tmp_path)})
+    return Config.load(config_path=tmp_path / "config.toml", env={"AYA_DATA_DIR": str(tmp_path)})
 
 
 def test_sem_perfil_o_dir_e_o_padrao_e_nada_e_declarado(tmp_path, monkeypatch):
     monkeypatch.delenv(profile_mod.ENV_DIR, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     cfg = _cfg(tmp_path)
-    assert profile_mod.resolve_dir(cfg) == tmp_path / ".config" / "gaia" / "profile"
+    assert profile_mod.resolve_dir(cfg) == tmp_path / ".config" / "aya" / "profile"
     assert profile_mod.load(cfg) == {}
 
 
@@ -151,8 +151,8 @@ def test_resumo_do_perfil_para_o_painel(tmp_path, ambiente):
 
 
 def test_cli_profile_dir_e_export(tmp_path, ambiente):
-    from gaia import cli_commands
-    from gaia.interface.terminal import TerminalUI
+    from aya import cli_commands
+    from aya.interface.terminal import TerminalUI
 
     cfg = _cfg(tmp_path)
     cfg.extras = {"meu_app": {"enabled": True}}
@@ -171,7 +171,7 @@ def test_cli_profile_dir_e_export(tmp_path, ambiente):
 
 
 def test_parser_aceita_os_subcomandos():
-    from gaia.cli_parser import build_parser
+    from aya.cli_parser import build_parser
 
     parser = build_parser()
     for argv in (["profile"], ["profile", "show"], ["profile", "dir"], ["profile", "export"]):

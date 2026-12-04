@@ -6,8 +6,8 @@ import os
 
 import pytest
 
-from gaia.config import Config
-from gaia.control.settings import effective, remove_env_override, update
+from aya.config import Config
+from aya.control.settings import effective, remove_env_override, update
 
 
 def _campos(cfg, env=None):
@@ -42,11 +42,11 @@ def test_effective_marca_origem_toml(tmp_path):
 
 
 def test_effective_marca_origem_env_e_bloqueia(cfg, monkeypatch):
-    monkeypatch.setenv("GAIA_PROACTIVE_DAILY_MAX", "9")
+    monkeypatch.setenv("AYA_PROACTIVE_DAILY_MAX", "9")
     campos = _campos(cfg, os.environ)
     campo = campos[("proactive", "daily_max")]
     assert campo["source"] == "env"
-    assert campo["env_key"] == "GAIA_PROACTIVE_DAILY_MAX"
+    assert campo["env_key"] == "AYA_PROACTIVE_DAILY_MAX"
     assert campo["editable"] is False
 
 
@@ -162,10 +162,10 @@ def test_update_bloqueia_campo_sensivel(tmp_path):
 def test_update_bloqueia_quando_env_vence(tmp_path, monkeypatch):
     toml = tmp_path / "config.toml"
     toml.write_text("[proactive]\ndaily_max = 4\n")
-    monkeypatch.setenv("GAIA_PROACTIVE_DAILY_MAX", "9")
+    monkeypatch.setenv("AYA_PROACTIVE_DAILY_MAX", "9")
     with pytest.raises(ValueError) as excinfo:
         update(toml, "proactive", "daily_max", 3)
-    assert "GAIA_PROACTIVE_DAILY_MAX" in str(excinfo.value)
+    assert "AYA_PROACTIVE_DAILY_MAX" in str(excinfo.value)
     assert "daily_max = 4" in toml.read_text()
 
 
@@ -199,10 +199,10 @@ def test_update_arquivo_novo(tmp_path):
 
 def test_remove_env_override_comenta_variavel(tmp_path):
     env = tmp_path / ".env"
-    env.write_text("GAIA_PROACTIVE_DAILY_MAX=9\nOUTRA=1\n")
+    env.write_text("AYA_PROACTIVE_DAILY_MAX=9\nOUTRA=1\n")
     resultado = remove_env_override(env, "proactive", "daily_max")
-    assert resultado["removed"] == ["GAIA_PROACTIVE_DAILY_MAX"]
-    assert "# GAIA_PROACTIVE_DAILY_MAX=9" in env.read_text()
+    assert resultado["removed"] == ["AYA_PROACTIVE_DAILY_MAX"]
+    assert "# AYA_PROACTIVE_DAILY_MAX=9" in env.read_text()
     assert "OUTRA=1" in env.read_text()
 
 

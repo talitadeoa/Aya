@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from gaia.interface.markdown_text import strip_markdown
+from aya.interface.markdown_text import strip_markdown
 
 
 def test_strip_markdown_headers_and_emphasis():

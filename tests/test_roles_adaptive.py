@@ -2,7 +2,7 @@
 
 O repo publico nao carrega a rotina de ninguem. Em vez de dizer ao modelo
 "voce e a Pesquisadora e usa a Agenda", o nucleo monta o bloco a partir do que
-esta configurado (`gaia/roles.py`) e do texto que a pessoa escreveu no config.
+esta configurado (`aya/roles.py`) e do texto que a pessoa escreveu no config.
 """
 
 from __future__ import annotations
@@ -11,19 +11,19 @@ from datetime import datetime
 
 import pytest
 
-from gaia import capabilities
-from gaia.config import Config
-from gaia.config.models import InterfaceConfig, ProfileConfig
-from gaia.controller.modes import Persona, all_personas, resolve_mode
-from gaia.controller.prompt import compose_system
-from gaia.roles import adaptive_section
+from aya import capabilities
+from aya.config import Config
+from aya.config.models import InterfaceConfig, ProfileConfig
+from aya.controller.modes import Persona, all_personas, resolve_mode
+from aya.controller.prompt import compose_system
+from aya.roles import adaptive_section
 
 
 @pytest.fixture(autouse=True)
 def sem_perfil(monkeypatch):
     """Este arquivo prova o nucleo puro: o perfil instalado nao participa.
 
-    O `gaia_personal` publica personas e papeis (`agenda.enabled` -> "agenda do
+    O `aya_personal` publica personas e papeis (`agenda.enabled` -> "agenda do
     dia"); aqui o que vale e o que o repo publico entrega sozinho.
     """
     monkeypatch.setenv(capabilities.PROFILE_ENV, "")
@@ -35,7 +35,7 @@ def sem_perfil(monkeypatch):
 
 
 def _cfg(tmp_path, **interface) -> Config:
-    cfg = Config.load(config_path=tmp_path / "config.toml", env={"GAIA_DATA_DIR": str(tmp_path)})
+    cfg = Config.load(config_path=tmp_path / "config.toml", env={"AYA_DATA_DIR": str(tmp_path)})
     for chave, valor in interface.items():
         setattr(cfg.interface, chave, valor)
     return cfg
@@ -101,7 +101,7 @@ def test_contexto_do_projeto_vai_para_o_prefixo_estavel(tmp_path):
         persona,
         now=datetime(2026, 11, 24, 9, 0),
         project_context="Estou escrevendo uma tese sobre X.",
-        installed="[O que esta instalado nesta Gaia]\n- codigo",
+        installed="[O que esta instalado nesta Aya]\n- codigo",
     )
     assert "tese sobre X" not in sem.static
     assert "tese sobre X" in com.static
@@ -116,7 +116,7 @@ def test_config_aceita_secao_de_perfil_sem_conhecer_o_schema(tmp_path):
         "\n[meu_projeto.banco]\ntabela = \"notas\"\n",
         encoding="utf-8",
     )
-    cfg = Config.load(config_path=caminho, env={"GAIA_DATA_DIR": str(tmp_path)})
+    cfg = Config.load(config_path=caminho, env={"AYA_DATA_DIR": str(tmp_path)})
     assert cfg.extras["meu_projeto"]["env_file"] == "~/proj/.env"
     assert cfg.extras["meu_projeto"]["banco"]["tabela"] == "notas"
     # O nucleo nao inventa default para secao que nao e dele.

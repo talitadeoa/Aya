@@ -7,16 +7,16 @@ from typing import Any
 
 import pytest
 
-from gaia.agent import AgentClient
-from gaia.agent.errors import AgentError
-from gaia.agent.providers.base import (
+from aya.agent import AgentClient
+from aya.agent.errors import AgentError
+from aya.agent.providers.base import (
     ChatRequest,
     Finish,
     ProviderError,
     TextDelta,
 )
-from gaia.agent.providers.openai_compat import OpenAICompatibleProvider
-from gaia.config import Config
+from aya.agent.providers.openai_compat import OpenAICompatibleProvider
+from aya.config import Config
 
 
 class FakeProvider:
@@ -49,10 +49,10 @@ class FakeProvider:
 
 @pytest.fixture
 def cfg(tmp_path, isolated_env, monkeypatch):
-    monkeypatch.setenv("GAIA_AGENT_API_KEY", "sk-principal-1234")
+    monkeypatch.setenv("AYA_AGENT_API_KEY", "sk-principal-1234")
     cfg = Config.load(
         config_path=tmp_path / "config.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
     cfg.agent.provider = "openai"
     cfg.agent.model = "gpt-4o-mini"
@@ -205,7 +205,7 @@ async def test_config_nao_muda_apos_fallback(cfg):
 
 async def test_sem_chave_nao_e_provider_error(cfg, monkeypatch):
     """Sem chave o erro e AgentError na construcao: nao tenta fallback."""
-    monkeypatch.delenv("GAIA_AGENT_API_KEY", raising=False)
+    monkeypatch.delenv("AYA_AGENT_API_KEY", raising=False)
     cfg.agent.api_key = ""
     cfg.agent.provider = "groq"
     agent = AgentClient(cfg, Path(cfg.resolved_data_dir()))

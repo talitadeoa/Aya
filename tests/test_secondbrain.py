@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from gaia.secondbrain.notes import ConfirmationRequired, NoteConflict
+from aya.secondbrain.notes import ConfirmationRequired, NoteConflict
 from tests.conftest import write_note
 
 
@@ -95,7 +95,7 @@ def test_create_update_delete_with_backup(brain):
     note = brain.create_note(
         "Nova Ideia",
         "testar links e tags",
-        tags=["gaia", "idea"],
+        tags=["aya", "idea"],
         links=["Projeto de Automação"],
         confirm=True,
     )
@@ -110,13 +110,13 @@ def test_create_update_delete_with_backup(brain):
 
     updated = brain.update_note("Nova Ideia", "# Nova Ideia\n\nconteúdo atualizado", confirm=True)
     assert "conteúdo atualizado" in updated.path.read_text(encoding="utf-8")
-    backups = list((brain.root / ".gaia" / "backups").rglob("Nova Ideia.md"))
+    backups = list((brain.root / ".aya" / "backups").rglob("Nova Ideia.md"))
     assert backups, "backup deveria existir"
 
     removed = brain.delete_note("Nova Ideia", confirm=True)
     assert not note.path.exists()
     assert removed.exists()
-    assert ".gaia/trash" in str(removed)
+    assert ".aya/trash" in str(removed)
 
 
 def test_path_traversal_blocked(brain):

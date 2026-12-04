@@ -13,9 +13,9 @@ from datetime import datetime
 
 import pytest
 
-from gaia.agent.tools import ToolContext, build_tools
-from gaia.control import automations as automations_mod
-from gaia.controller.automation_builder import (
+from aya.agent.tools import ToolContext, build_tools
+from aya.control import automations as automations_mod
+from aya.controller.automation_builder import (
     MAX_PER_DAY,
     SKILL_REMINDER,
     creations_today,
@@ -455,7 +455,7 @@ def test_ferramenta_sem_pedido_falha(tmp_path, cfg, store):
 
 def test_agent_client_liga_a_ferramenta_ao_banco(tmp_path, cfg, store):
     """O AgentClient nasce antes do store: a ferramenta entra em set_memory_store."""
-    from gaia.agent.runtime import AgentClient
+    from aya.agent.runtime import AgentClient
 
     client = AgentClient(cfg, tmp_path / "proj")
     assert "criar_automacao" not in client.tools.names()

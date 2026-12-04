@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from gaia.serve.session import (
+from aya.serve.session import (
     COOKIE_NAME,
     ControlSessions,
     clear_cookie,
@@ -78,8 +78,8 @@ def test_cookie_de_saida_apaga():
 
 
 def test_cookie_value_le_o_header():
-    assert cookie_value("a=1; gaia_control=xyz; b=2") == "xyz"
-    assert cookie_value("gaia_control=") == ""
+    assert cookie_value("a=1; aya_control=xyz; b=2") == "xyz"
+    assert cookie_value("aya_control=") == ""
     assert cookie_value("") == ""
     assert cookie_value("outro=1") == ""
 
@@ -94,7 +94,7 @@ def test_segredo_igual_aceita_unicode_sem_explodir():
 
 
 def test_cookie_do_chat_e_do_painel_sao_distintos():
-    from gaia.serve.session import (
+    from aya.serve.session import (
         CHAT_COOKIE_NAME,
         CHAT_COOKIE_PATH,
         COOKIE_PATH,
@@ -118,7 +118,7 @@ def test_cookie_do_chat_e_do_painel_sao_distintos():
 
 def test_nonce_do_chat_nao_vale_no_conjunto_do_painel():
     """Mesmo tipo de objeto, conjuntos separados: e a separacao de poderes."""
-    from gaia.serve.session import Sessions
+    from aya.serve.session import Sessions
 
     chat = Sessions()
     painel = ControlSessions()

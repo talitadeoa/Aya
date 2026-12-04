@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from gaia.agent.errors import ToolError
-from gaia.agent.tools.base import ToolContext
-from gaia.agent.tools.planilhas import (
+from aya.agent.errors import ToolError
+from aya.agent.tools.base import ToolContext
+from aya.agent.tools.planilhas import (
     _coluna,
     _intervalo,
     _letra,

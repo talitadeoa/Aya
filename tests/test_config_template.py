@@ -1,4 +1,4 @@
-"""Template TOML (`gaia config --init`) contra os modelos pydantic.
+"""Template TOML (`aya config --init`) contra os modelos pydantic.
 
 O template e escrito a mao (os comentarios sao o valor dele), entao ele pode
 divergir do modelo sem ninguem notar. Este teste cobra o que quebra de fato:
@@ -18,7 +18,7 @@ import tomllib
 
 import pytest
 
-from gaia.config import _DEFAULT_CONFIG_TEMPLATE, Config
+from aya.config import _DEFAULT_CONFIG_TEMPLATE, Config
 
 
 @pytest.fixture(scope="module")

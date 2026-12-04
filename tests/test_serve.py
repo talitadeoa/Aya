@@ -1,4 +1,4 @@
-"""Transporte do `gaia serve`: rotas, autorização e framing SSE."""
+"""Transporte do `aya serve`: rotas, autorização e framing SSE."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from gaia.interface.remote import RemoteUI
-from gaia.serve.server import ServeConfigError, ServeServer
+from aya.interface.remote import RemoteUI
+from aya.serve.server import ServeConfigError, ServeServer
 
 
 class FakeTarget:
@@ -22,7 +22,7 @@ class FakeTarget:
         self.busy = False
 
     def health(self) -> dict[str, Any]:
-        return {"model": "deepseek/flash", "db": "/tmp/gaia.db"}
+        return {"model": "deepseek/flash", "db": "/tmp/aya.db"}
 
     def sessions(self) -> list[dict[str, Any]]:
         return [{"id": 1, "channel": "cli", "mode": "assistente"}]
@@ -253,7 +253,7 @@ def test_token_obrigatorio_quando_configurado():
 
 
 def test_bind_na_rede_sem_token_e_recusado():
-    with pytest.raises(ServeConfigError, match="GAIA_SERVE_TOKEN"):
+    with pytest.raises(ServeConfigError, match="AYA_SERVE_TOKEN"):
         ServeServer(FakeTarget(), RemoteUI(), host="203.0.113.10", port=0)
 
 

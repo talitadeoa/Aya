@@ -4,18 +4,18 @@ from pathlib import Path
 
 import pytest
 
-from gaia.audiobook import extract as extract_mod
-from gaia.audiobook import jobs as jobs_mod
-from gaia.audiobook.config import AudiobookConfig
-from gaia.audiobook.extract import Extracted, extract_text
-from gaia.audiobook.jobs import AudiobookError, AudiobookJob, build_audiobook
-from gaia.audiobook.normalize import (
+from aya.audiobook import extract as extract_mod
+from aya.audiobook import jobs as jobs_mod
+from aya.audiobook.config import AudiobookConfig
+from aya.audiobook.extract import Extracted, extract_text
+from aya.audiobook.jobs import AudiobookError, AudiobookJob, build_audiobook
+from aya.audiobook.normalize import (
     chapters,
     clean_text,
     prepare,
     split_for_tts,
 )
-from gaia.audiobook.service import pending, process_inbox, text_job
+from aya.audiobook.service import pending, process_inbox, text_job
 
 
 def _cfg(tmp_path: Path, **overrides) -> AudiobookConfig:
@@ -254,4 +254,4 @@ def test_text_job_titulo_padrao(tmp_path):
 def _logger():
     import logging
 
-    return logging.getLogger("gaia.audiobook.test")
+    return logging.getLogger("aya.audiobook.test")

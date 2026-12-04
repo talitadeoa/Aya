@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 
-from gaia.controller.goals import GoalTracker, goal_block
+from aya.controller.goals import GoalTracker, goal_block
 
 
 def _tracker(tmp_path):

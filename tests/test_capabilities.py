@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import pytest
 
-from gaia import capabilities
-from gaia.agent.tools import build_tools
-from gaia.agent.tools.base import Tool, ToolContext, ToolResult, schema
-from gaia.capabilities import Capability
-from gaia.config import Config
-from gaia.controller import modes
+from aya import capabilities
+from aya.agent.tools import build_tools
+from aya.agent.tools.base import Tool, ToolContext, ToolResult, schema
+from aya.capabilities import Capability
+from aya.config import Config
+from aya.controller import modes
 
 
 @pytest.fixture
@@ -37,7 +37,7 @@ def test_sem_perfil_o_registro_fica_vazio(sem_perfil):
 
 
 def test_pacote_ausente_nao_e_erro(monkeypatch, sem_perfil):
-    """O repo publico nao instala `gaia_personal`: o boot nao pode quebrar."""
+    """O repo publico nao instala `aya_personal`: o boot nao pode quebrar."""
     monkeypatch.setenv(capabilities.PROFILE_ENV, "perfil_que_nao_existe")
     capabilities.reset_loaded()
     capabilities.ensure_loaded()  # nao levanta
@@ -86,13 +86,13 @@ def test_config_load_carrega_o_perfil_uma_vez(monkeypatch, sem_perfil, tmp_path)
     pacote = tmp_path / "perfil_teste_cfg"
     pacote.mkdir()
     (pacote / "__init__.py").write_text(
-        "from gaia.capabilities import Capability, register\n"
+        "from aya.capabilities import Capability, register\n"
         "register(Capability(id='teste_cfg'))\n"
     )
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setenv(capabilities.PROFILE_ENV, "perfil_teste_cfg")
     capabilities.reset_loaded()
-    Config.load(config_path=tmp_path / "config.toml", env={"GAIA_DATA_DIR": str(tmp_path)})
+    Config.load(config_path=tmp_path / "config.toml", env={"AYA_DATA_DIR": str(tmp_path)})
     assert capabilities.get("teste_cfg") is not None
 
 

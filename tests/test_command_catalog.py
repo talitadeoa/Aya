@@ -9,10 +9,10 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from gaia.controller.command_catalog import COMMANDS, as_dicts, as_rows
+from aya.controller.command_catalog import COMMANDS, as_dicts, as_rows
 
 RAIZ = Path(__file__).resolve().parent.parent
-COMMANDS_PY = RAIZ / "gaia" / "controller" / "commands.py"
+COMMANDS_PY = RAIZ / "aya" / "controller" / "commands.py"
 
 
 def _nomes_do_despacho() -> set[str]:

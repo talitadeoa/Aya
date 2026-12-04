@@ -5,8 +5,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gaia.audio.recorder import SileroVAD, UtteranceSegmenter
-from gaia.config import AudioConfig
+from aya.audio.recorder import SileroVAD, UtteranceSegmenter
+from aya.config import AudioConfig
 
 SR = 16000
 BLOCK = int(SR * 0.03)  # 30ms

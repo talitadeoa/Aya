@@ -7,9 +7,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from gaia.agent.errors import AgentError, ToolError
-from gaia.agent.providers.anthropic import AnthropicProvider
-from gaia.agent.providers.base import (
+from aya.agent.errors import AgentError, ToolError
+from aya.agent.providers.anthropic import AnthropicProvider
+from aya.agent.providers.base import (
     ChatRequest,
     Finish,
     ProviderError,
@@ -17,12 +17,12 @@ from gaia.agent.providers.base import (
     TextDelta,
     ToolCallDelta,
 )
-from gaia.agent.providers.openai_compat import OpenAICompatibleProvider
-from gaia.agent.runtime import AgentClient
-from gaia.agent.tools import ToolContext, build_tools
-from gaia.agent.tools.filesystem import edit, grep, read, write
-from gaia.agent.types import ChatMessage, ModelRef, ToolCall
-from gaia.config import Config
+from aya.agent.providers.openai_compat import OpenAICompatibleProvider
+from aya.agent.runtime import AgentClient
+from aya.agent.tools import ToolContext, build_tools
+from aya.agent.tools.filesystem import edit, grep, read, write
+from aya.agent.types import ChatMessage, ModelRef, ToolCall
+from aya.config import Config
 
 
 # --------------------------------------------------------------------- modelos
@@ -259,7 +259,7 @@ class ScriptedProvider:
 def _client(tmp_path, isolated_env) -> AgentClient:
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
     cfg.agent.tools = True
     cfg.agent.auto_approve = True
@@ -443,11 +443,11 @@ def test_chat_message_roundtrip():
 
 
 def test_config_exige_chave_para_provedor_remoto(tmp_path, isolated_env, monkeypatch):
-    monkeypatch.delenv("GAIA_AGENT_API_KEY", raising=False)
+    monkeypatch.delenv("AYA_AGENT_API_KEY", raising=False)
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data"), "GAIA_AGENT_PROVIDER": "deepseek"},
+        env={"AYA_DATA_DIR": str(tmp_path / "data"), "AYA_AGENT_PROVIDER": "deepseek"},
     )
     client = AgentClient(cfg, tmp_path / "proj")
     with pytest.raises(AgentError, match="chave de API"):
@@ -457,7 +457,7 @@ def test_config_exige_chave_para_provedor_remoto(tmp_path, isolated_env, monkeyp
 def test_provider_local_nao_exige_chave(tmp_path, isolated_env):
     cfg = Config.load(
         config_path=isolated_env / "missing.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
     cfg.agent.provider = "ollama"
     client = AgentClient(cfg, tmp_path / "proj")

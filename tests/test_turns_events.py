@@ -7,8 +7,8 @@ import logging
 
 import pytest
 
-from gaia.agent.errors import AgentError
-from gaia.agent.events import (
+from aya.agent.errors import AgentError
+from aya.agent.events import (
     PermissionAsked,
     ReasoningDelta,
     TextDelta,
@@ -18,7 +18,7 @@ from gaia.agent.events import (
     TurnFailed,
     TurnStarted,
 )
-from gaia.controller.orchestrator import Orchestrator
+from aya.controller.orchestrator import Orchestrator
 
 
 class FakeUI:

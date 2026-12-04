@@ -1061,7 +1061,7 @@ wheels = [
 ]
 
 [[package]]
-name = "gaia-assistant"
+name = "aya-assistant"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

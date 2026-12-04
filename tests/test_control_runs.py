@@ -6,13 +6,13 @@ import asyncio
 
 import pytest
 
-from gaia.control.runs import (
+from aya.control.runs import (
     classify_error,
     record_run,
     render_run,
     summary_since,
 )
-from gaia.memory.store import MemoryStore
+from aya.memory.store import MemoryStore
 
 
 async def test_record_run_sucesso(store):
@@ -136,7 +136,7 @@ def test_render_run_nao_vaza_campos_internos(store):
 
 
 async def test_banco_fechado_nao_derruba_a_rotina(tmp_path):
-    store = MemoryStore(tmp_path / "gaia.db")
+    store = MemoryStore(tmp_path / "aya.db")
     store.close()
     executou = False
     async with record_run(store, kind="career") as run:

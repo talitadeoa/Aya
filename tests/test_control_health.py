@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from gaia.control.health import (
+from aya.control.health import (
     config_health,
     database_health,
     engine_health,
@@ -100,7 +100,7 @@ def test_providers_com_chave(monkeypatch, cfg):
 
 
 def test_providers_sem_chave_e_erro(cfg, monkeypatch):
-    monkeypatch.delenv("GAIA_AGENT_API_KEY", raising=False)
+    monkeypatch.delenv("AYA_AGENT_API_KEY", raising=False)
     cfg.agent.provider = "openai"
     cfg.agent.api_key = ""
     item = providers_health(cfg, [])
@@ -172,11 +172,11 @@ def test_scheduler_ok_com_workers_vivos(cfg, store, agenda_de_perfil):
 
 
 def test_config_aponta_override_do_env(monkeypatch, cfg):
-    monkeypatch.setenv("GAIA_PROACTIVE_IDLE_CHECKIN", "false")
+    monkeypatch.setenv("AYA_PROACTIVE_IDLE_CHECKIN", "false")
     cfg.proactive.idle_checkin = True
     item = config_health(cfg)
     assert item["status"] == "warn"
-    assert "GAIA_PROACTIVE_IDLE_CHECKIN" in item["detail"]
+    assert "AYA_PROACTIVE_IDLE_CHECKIN" in item["detail"]
 
 
 def test_config_sem_override(cfg):

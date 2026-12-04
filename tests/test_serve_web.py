@@ -1,4 +1,4 @@
-"""O web do `gaia serve`: paleta de comandos, sessoes e eco de idiomas.
+"""O web do `aya serve`: paleta de comandos, sessoes e eco de idiomas.
 
 Tres contratos que a tela depende e que quebram em silencio:
 
@@ -24,13 +24,13 @@ from typing import Any
 
 import pytest
 
-from gaia.controller import command_catalog
-from gaia.interface.remote import RemoteUI
-from gaia.serve.app import OrchestratorTarget
-from gaia.serve.server import ServeServer
+from aya.controller import command_catalog
+from aya.interface.remote import RemoteUI
+from aya.serve.app import OrchestratorTarget
+from aya.serve.server import ServeServer
 
 RAIZ = Path(__file__).resolve().parent.parent
-INDEX = RAIZ / "gaia" / "serve" / "static" / "index.html"
+INDEX = RAIZ / "aya" / "serve" / "static" / "index.html"
 
 
 # ------------------------------------------------------------------ html ---
@@ -154,7 +154,7 @@ def test_rotinas_continuas_na_tela_de_automacoes():
 
 def test_el_achata_listas_de_filhos():
     """`el("div", {}, [a, b])` precisa virar filhos, nao `[object ...]`."""
-    from gaia.serve import web
+    from aya.serve import web
 
     bruto, _ = web.static_asset("shared.js")  # type: ignore[misc]
     js = bruto.decode("utf-8")
@@ -236,9 +236,9 @@ def test_paleta_de_comandos_no_html():
         assert f'"{tecla}"' in texto
 
 
-def test_icone_da_gaia_nas_duas_telas():
+def test_icone_da_aya_nas_duas_telas():
     """O mesmo PNG e o favicon do chat e do painel (sem arquivo duplicado)."""
-    from gaia.serve import web
+    from aya.serve import web
 
     assert web.ICON_PATH.is_file()
     assert "icon.png" in web.STATIC_ASSETS
@@ -246,7 +246,7 @@ def test_icone_da_gaia_nas_duas_telas():
     conteudo, tipo = web.icon()
     assert tipo == "image/png"
     assert conteudo.startswith(b"\x89PNG")
-    for pagina in (INDEX, RAIZ / "gaia" / "serve" / "static" / "control.html"):
+    for pagina in (INDEX, RAIZ / "aya" / "serve" / "static" / "control.html"):
         texto = pagina.read_text(encoding="utf-8")
         assert 'rel="icon"' in texto
         assert "/static/icon.png" in texto
@@ -287,7 +287,7 @@ TEMAS = (
 
 
 def _temas_css() -> str:
-    return (RAIZ / "gaia" / "serve" / "static" / "themes.css").read_text(encoding="utf-8")
+    return (RAIZ / "aya" / "serve" / "static" / "themes.css").read_text(encoding="utf-8")
 
 
 def _bloco(css: str, seletor: str) -> str:
@@ -299,15 +299,15 @@ def _bloco(css: str, seletor: str) -> str:
 
 def test_themes_servido_nas_duas_telas():
     """Chat e painel apontam para o MESMO `/static/themes.css`."""
-    from gaia.serve import web
+    from aya.serve import web
 
     assert "themes.css" in web.STATIC_ASSETS
     assert "themes.css" in web.CONTROL_ASSETS
-    for pagina in (INDEX, RAIZ / "gaia" / "serve" / "static" / "control.html"):
+    for pagina in (INDEX, RAIZ / "aya" / "serve" / "static" / "control.html"):
         texto = pagina.read_text(encoding="utf-8")
         assert "themes.css" in texto
         # O tema e aplicado antes do primeiro paint (senao a pagina pisca).
-        assert 'localStorage.getItem("gaia.tema")' in texto
+        assert 'localStorage.getItem("aya.tema")' in texto
     # A pagina do painel nao mora em `static/`: o pedido vai para o prefixo do
     # control (`/static/` continua atendendo os dois por causa do `_asset`).
     assert 'href="/static/themes.css"' in INDEX.read_text(encoding="utf-8")
@@ -328,16 +328,16 @@ def test_cada_tema_tem_todas_as_cores():
 
 
 def test_seletor_de_tema_em_shared_js():
-    """O seletor e um componente so (`Gaia.temas`), montado nas duas telas.
+    """O seletor e um componente so (`Aya.temas`), montado nas duas telas.
 
-    Ele grava `gaia.tema` no `localStorage` e o valor "sistema" remove o
+    Ele grava `aya.tema` no `localStorage` e o valor "sistema" remove o
     atributo (o CSS volta ao `prefers-color-scheme`).
     """
-    from gaia.serve import web
+    from aya.serve import web
 
     js, _ = web.static_asset("shared.js")
     texto = js.decode("utf-8")
-    assert 'const CHAVE_TEMA = "gaia.tema"' in texto
+    assert 'const CHAVE_TEMA = "aya.tema"' in texto
     assert "const temas = {" in texto
     for trecho in ("aplicar(id)", "escolher(id)", "seletor()", "delete raiz.dataset.theme"):
         assert trecho in texto, trecho
@@ -349,7 +349,7 @@ def test_seletor_de_tema_em_shared_js():
     # As duas paginas tem o slot e o boot que encaixa o `<select>`.
     assert 'id="slot-tema"' in INDEX.read_text(encoding="utf-8")
     assert 'id="slot-tema"' in (
-        RAIZ / "gaia" / "serve" / "static" / "control.html"
+        RAIZ / "aya" / "serve" / "static" / "control.html"
     ).read_text(encoding="utf-8")
 
 
@@ -357,7 +357,7 @@ def test_nenhuma_cor_solta_fora_dos_temas():
     """Cor literal em `index.html`/`control.css` escapa do seletor de tema."""
     caminhos = [
         INDEX,
-        RAIZ / "gaia" / "serve" / "static" / "control.css",
+        RAIZ / "aya" / "serve" / "static" / "control.css",
     ]
     for caminho in caminhos:
         texto = caminho.read_text(encoding="utf-8")
@@ -653,7 +653,7 @@ def test_eco_zh_so_com_o_interruptor_ligado():
         alvo.turn("bom dia")
         depois = _drenar(ui, limite=2.0)
         ecos = _de(depois, "zh")
-        assert [eco["role"] for eco in ecos] == ["user", "gaia"]
+        assert [eco["role"] for eco in ecos] == ["user", "aya"]
         assert ecos[0]["traducao"] == "[zh] bom dia"
         # `lang` rotula a linha do eco na tela.
         assert {eco["lang"] for eco in ecos} == {"zh"}
@@ -769,7 +769,7 @@ def test_set_chinese_le_a_configuracao_do_motor():
 
 
 def test_painel_control_lista_as_rotinas():
-    from gaia.serve import web
+    from aya.serve import web
 
     bruto, _ = web.control_asset("control.js")  # type: ignore[misc]
     js = bruto.decode("utf-8")
@@ -820,8 +820,8 @@ def test_menu_do_motor_sem_saida_pela_api(servidor):
 
 def test_raciocinio_tem_os_mesmos_niveis_do_servidor():
     """O fallback do `shared.js` nao pode divergir de `THINKING_LEVELS`."""
-    from gaia.config import THINKING_LEVELS
-    from gaia.serve import web
+    from aya.config import THINKING_LEVELS
+    from aya.serve import web
 
     js, _ = web.static_asset("shared.js")
     texto = js.decode("utf-8")
@@ -832,7 +832,7 @@ def test_raciocinio_tem_os_mesmos_niveis_do_servidor():
 
 
 def test_cartao_do_motor_mostra_rotulo_e_raciocinio():
-    from gaia.serve import web
+    from aya.serve import web
 
     js, _ = web.static_asset("shared.js")
     texto = js.decode("utf-8")
@@ -849,7 +849,7 @@ def test_painel_tem_seletor_de_provedor_chave_e_raciocinio():
     `/control/api/provider`, `/control/api/provider-key/<nome>` e
     `/control/api/thinking`, que delegam ao MESMO `Orchestrator` do `/modelo`.
     """
-    from gaia.serve import web
+    from aya.serve import web
 
     js, _ = web.control_asset("control.js")
     texto = js.decode("utf-8")

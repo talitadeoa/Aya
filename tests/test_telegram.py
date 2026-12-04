@@ -6,10 +6,10 @@ import json
 import httpx
 import pytest
 
-from gaia.config import Config, TelegramConfig
-from gaia.interface.terminal import TerminalUI
-from gaia.telegram.client import TelegramClient, TelegramError, _split_text
-from gaia.telegram.service import _COMMANDS_MENU, TelegramService, telegram_permission
+from aya.config import Config, TelegramConfig
+from aya.interface.terminal import TerminalUI
+from aya.telegram.client import TelegramClient, TelegramError, _split_text
+from aya.telegram.service import _COMMANDS_MENU, TelegramService, telegram_permission
 
 
 def _cfg(**overrides) -> TelegramConfig:
@@ -45,7 +45,7 @@ async def test_send_message_endpoint_e_payload():
 
 @pytest.mark.asyncio
 async def test_send_voice_usa_sendvoice(tmp_path, monkeypatch):
-    import gaia.telegram.client as mod
+    import aya.telegram.client as mod
 
     source = tmp_path / "a.mp3"
     source.write_bytes(b"fake")
@@ -634,11 +634,11 @@ def test_offset_persiste_no_sqlite_de_verdade(tmp_path):
     """Round-trip com o MemoryStore real: o meta precisa sobreviver ao processo."""
     import logging
 
-    from gaia.memory.store import MemoryStore
+    from aya.memory.store import MemoryStore
 
     cfg = Config()
     orch = _OffsetOrchestrator()
-    db = tmp_path / "gaia.db"
+    db = tmp_path / "aya.db"
     orch.store = MemoryStore(db)
     service = TelegramService(
         cfg, orch, None, None, TerminalUI(quiet=True), logging.getLogger("t")
@@ -686,7 +686,7 @@ class _FakeThinkingClient:
 async def test_thinking_sink_envia_uma_vez_e_depois_edita():
     import logging
 
-    from gaia.telegram.thinking import ThinkingSink
+    from aya.telegram.thinking import ThinkingSink
 
     client = _FakeThinkingClient()
     sink = ThinkingSink(client, logging.getLogger("t"), 42, min_interval=0.0)
@@ -706,7 +706,7 @@ async def test_thinking_sink_envia_uma_vez_e_depois_edita():
 async def test_thinking_sink_corta_texto_longo_e_nao_quebra_com_falha():
     import logging
 
-    from gaia.telegram.thinking import ThinkingSink
+    from aya.telegram.thinking import ThinkingSink
 
     class ClienteRuim(_FakeThinkingClient):
         async def send_message(self, text, chat_id=None, **kwargs):
@@ -804,8 +804,8 @@ class _WatchOrchestrator:
 async def test_varredura_de_audiobook_respeita_a_pausa(tmp_path, monkeypatch):
     import logging
 
-    from gaia.audiobook.service import BatchResult
-    from gaia.memory.store import MemoryStore
+    from aya.audiobook.service import BatchResult
+    from aya.memory.store import MemoryStore
 
     chamadas: list[str] = []
 
@@ -813,9 +813,9 @@ async def test_varredura_de_audiobook_respeita_a_pausa(tmp_path, monkeypatch):
         chamadas.append("varreu")
         return BatchResult()
 
-    monkeypatch.setattr("gaia.audiobook.service.process_inbox", fake_process)
+    monkeypatch.setattr("aya.audiobook.service.process_inbox", fake_process)
 
-    store = MemoryStore(tmp_path / "gaia.db")
+    store = MemoryStore(tmp_path / "aya.db")
     cfg = Config()
     cfg.audiobook.inbox = str(tmp_path / "inbox")
     cfg.audiobook.outbox = str(tmp_path / "outbox")

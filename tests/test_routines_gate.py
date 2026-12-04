@@ -12,10 +12,10 @@ from datetime import datetime
 
 import pytest
 
-from gaia.config import Config
-from gaia.controller.initiative import InitiativeMixin
-from gaia.controller.routines import RoutineMixin
-from gaia.memory.store import MemoryStore
+from aya.config import Config
+from aya.controller.initiative import InitiativeMixin
+from aya.controller.routines import RoutineMixin
+from aya.memory.store import MemoryStore
 from tests.agenda_de_teste import ajustar
 
 NOW = datetime(2026, 11, 24, 10, 0).astimezone()
@@ -85,7 +85,7 @@ def rotinas_do_perfil(rotinas_de_perfil):
 
 @pytest.fixture
 def stub(tmp_path, isolated_env, cfg):
-    banco = MemoryStore(tmp_path / "gaia.db")
+    banco = MemoryStore(tmp_path / "aya.db")
     yield _Stub(banco, cfg)
     banco.close()
 
@@ -218,8 +218,8 @@ def test_registry_e_handlers_nao_divergem(rotinas_de_perfil):
     O handler das rotinas do perfil fica no mixin do pacote pessoal; aqui
     provamos o contrato com as de referencia de ``tests/rotinas_de_teste.py``.
     """
-    from gaia.control.routines import all_routines
-    from gaia.controller.routines import handler_name
+    from aya.control.routines import all_routines
+    from aya.controller.routines import handler_name
 
     # `runnable` sem `initiative:idle` (ela roda, mas nao tem disparo a mao).
     runnable = {item.id for item in all_routines() if item.runnable}
@@ -229,8 +229,8 @@ def test_registry_e_handlers_nao_divergem(rotinas_de_perfil):
 
     # E todo handler aponta para um metodo que existe de verdade no motor —
     # inclusive os do perfil, que so existem nos mixins que ele registra.
-    from gaia.capabilities import orchestrator_base
-    from gaia.controller.orchestrator import Orchestrator
+    from aya.capabilities import orchestrator_base
+    from aya.controller.orchestrator import Orchestrator
 
     composto = orchestrator_base(Orchestrator)
     for item in all_routines():
@@ -244,7 +244,7 @@ def test_modulo_do_registry_nao_e_inventado():
     """`module` e rastreabilidade: o caminho precisa existir no repo."""
     from pathlib import Path
 
-    from gaia.control.routines import ROUTINES
+    from aya.control.routines import ROUTINES
 
     raiz = Path(__file__).resolve().parent.parent
     for item in ROUTINES:
@@ -257,7 +257,7 @@ def test_modulo_do_registry_nao_e_inventado():
 
 def test_types_simples_para_o_status():
     """`status` nunca devolve string vazia (a tela usa como etiqueta)."""
-    from gaia.control import routines as mod
+    from aya.control import routines as mod
 
     assert set(mod.TRIGGER_LABELS) == {"boot", "loop", "event", "watch"}
     assert all(value for value in mod.TRIGGER_LABELS.values())

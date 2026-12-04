@@ -1,12 +1,12 @@
 #!/bin/bash
-# Monta o Gaia.app (casca nativa + web do `gaia serve`) e embrulha num DMG.
+# Monta o Aya.app (casca nativa + web do `aya serve`) e embrulha num DMG.
 #
 # Dois modos:
 #
 #   scripts/build-dmg.sh                     # leve: usa o .venv do repo
 #   scripts/build-dmg.sh --self-contained    # leva Python + deps no bundle
 #
-# No modo leve o app procura `.venv/bin/gaia` subindo a partir do bundle,
+# No modo leve o app procura `.venv/bin/aya` subindo a partir do bundle,
 # depois o PATH e ~/.local/bin: serve para rodar desta maquina, a partir do
 # repo. No modo `--self-contained` o bundle carrega um CPython 3.12 completo
 # (`python-build-standalone`, baixado pelo `uv`) com o pacote instalado em
@@ -14,14 +14,14 @@
 # venv e sem instalar nada antes.
 #
 # Uso:
-#   scripts/build-dmg.sh                 # monta build/Gaia.app e build/Gaia.dmg
+#   scripts/build-dmg.sh                 # monta build/Aya.app e build/Aya.dmg
 #   scripts/build-dmg.sh --self-contained
 #   scripts/build-dmg.sh --dry-run       # imprime os passos sem executar
 #   scripts/build-dmg.sh --self-contained --dry-run
 #
-# Variaveis: GAIA_PYTHON_VERSION (3.12), GAIA_PYTHON_ARCH (vazio = arquitetura
+# Variaveis: AYA_PYTHON_VERSION (3.12), AYA_PYTHON_ARCH (vazio = arquitetura
 # desta maquina; ex.: "x86_64" para gerar o bundle num Mac Apple Silicon),
-# GAIA_BUILD_DIR (padrao `<repo>/build`, usado pelos testes para nao apagar o
+# AYA_BUILD_DIR (padrao `<repo>/build`, usado pelos testes para nao apagar o
 # build de quem esta trabalhando).
 #
 # Idempotente: apaga e recria `build/` a cada execucao. Assina ad-hoc
@@ -31,17 +31,17 @@
 set -euo pipefail
 
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
-BUILD="${GAIA_BUILD_DIR:-$RAIZ/build}"
-APP="$BUILD/Gaia.app"
+BUILD="${AYA_BUILD_DIR:-$RAIZ/build}"
+APP="$BUILD/Aya.app"
 CONTENTS="$APP/Contents"
 MACOS="$CONTENTS/MacOS"
 RESOURCES="$CONTENTS/Resources"
 RUNTIME="$RESOURCES/runtime"
 PACK="$RAIZ/packaging/mac"
-ICONE="$RAIZ/gaia/serve/static/icon.png"
+ICONE="$RAIZ/aya/serve/static/icon.png"
 
-PY_VERSION="${GAIA_PYTHON_VERSION:-3.12}"
-PY_ARCH="${GAIA_PYTHON_ARCH:-}"
+PY_VERSION="${AYA_PYTHON_VERSION:-3.12}"
+PY_ARCH="${AYA_PYTHON_ARCH:-}"
 
 SELF=0
 DRY=0
@@ -100,7 +100,7 @@ if [[ $SELF -eq 1 ]]; then
     fi
     exe rm -rf "$BUILD/py"
 
-    passo "instalando a Gaia no runtime embutido (sem tocar no repo)"
+    passo "instalando a Aya no runtime embutido (sem tocar no repo)"
     # `--system` instala no site-packages do Python embutido; `--break-system-
     # packages` so existe para vencer a marca de "externally managed" do uv.
     # As dependencias sao as do pyproject: mesma versao da que roda na suite.
@@ -121,17 +121,17 @@ if [[ $SELF -eq 1 ]]; then
     # Recompilar o bytecode AGORA e o que separa 11s de 8s no primeiro boot
     # (o app tem 15s de janela para o /health responder). Custa ~1s no build e
     # evita que a primeira abertura numa maquina limpa caia no alerta de
-    # timeout so porque o Python compilava o gaia inteiro na hora.
+    # timeout so porque o Python compilava o aya inteiro na hora.
     exe "$RUNTIME/python/bin/python3" -m compileall -q "$SITE"
 
-    passo "montando o lancador (python -m gaia) e o config de estreia"
-    exe cp "$PACK/gaia-launcher.sh" "$RUNTIME/gaia"
-    exe chmod 755 "$RUNTIME/gaia"
+    passo "montando o lancador (python -m aya) e o config de estreia"
+    exe cp "$PACK/aya-launcher.sh" "$RUNTIME/aya"
+    exe chmod 755 "$RUNTIME/aya"
 fi
 
 passo "compilando a casca (Objective-C, sem Xcode)"
 exe clang -framework Cocoa -framework WebKit -fobjc-arc \
-    -o "$MACOS/Gaia" "$PACK/GaiaApp.m"
+    -o "$MACOS/Aya" "$PACK/AyaApp.m"
 
 passo "gerando o icone .icns a partir de $ICONE"
 exe mkdir -p "$BUILD/AppIcon.iconset"
@@ -150,16 +150,16 @@ exe bash -c 'printf "APPL????" > "$1/Contents/PkgInfo"' _ "$APP"
 passo "assinando ad-hoc (runtime primeiro: o .app sela os bytes dos filhos)"
 if [[ $SELF -eq 1 ]]; then
     exe codesign --force --sign - "$RUNTIME/python/bin/python3"
-    exe codesign --force --sign - "$RUNTIME/gaia"
+    exe codesign --force --sign - "$RUNTIME/aya"
 fi
 exe codesign --force --deep --sign - "$APP"
 
 passo "embrulhando o DMG"
-NOME="Gaia"
+NOME="Aya"
 if [[ $SELF -eq 1 ]]; then
-    NOME="Gaia-self-contained"
+    NOME="Aya-self-contained"
 fi
-exe hdiutil create -volname "Gaia" -srcfolder "$APP" -ov -format UDZO "$BUILD/$NOME.dmg"
+exe hdiutil create -volname "Aya" -srcfolder "$APP" -ov -format UDZO "$BUILD/$NOME.dmg"
 
 passo "pronto"
 echo "app:  $APP"

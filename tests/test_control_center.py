@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from gaia.control.center import ControlCenter
+from aya.control.center import ControlCenter
 from tests.agenda_de_teste import ajustar
 
 

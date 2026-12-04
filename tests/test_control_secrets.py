@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from gaia.control.secrets import (
+from aya.control.secrets import (
     allowed_keys,
     describe_secrets,
     list_secrets,
@@ -24,7 +24,7 @@ def test_mask_nao_expoe_o_valor():
 
 def test_allowlist_inclui_chaves_dos_presets():
     chaves = allowed_keys()
-    assert "GAIA_CONTROL_TOKEN" in chaves
+    assert "AYA_CONTROL_TOKEN" in chaves
     assert "OPENAI_API_KEY" in chaves
     assert "DEEPSEEK_API_KEY" in chaves
 
@@ -61,8 +61,8 @@ def test_lista_ignora_chaves_fora_da_allowlist(tmp_path):
 def test_lista_traz_variavel_so_do_ambiente(tmp_path):
     env = tmp_path / ".env"
     env.write_text("")
-    itens = list_secrets(env, env={"GAIA_SERVE_TOKEN": "abcdefgh"})
-    item = next(i for i in itens if i["key"] == "GAIA_SERVE_TOKEN")
+    itens = list_secrets(env, env={"AYA_SERVE_TOKEN": "abcdefgh"})
+    item = next(i for i in itens if i["key"] == "AYA_SERVE_TOKEN")
     assert item["source"] == "env"
     assert item["editable"] is False
     assert item["masked"] == "…efgh"
@@ -166,7 +166,7 @@ def test_describe_secrets_informa_caminho_e_allowlist(tmp_path):
     assert dados["path"] == str(env)
     assert dados["exists"] is True
     assert dados["writable"] is True
-    assert "GAIA_CONTROL_TOKEN" in dados["allowed"]
+    assert "AYA_CONTROL_TOKEN" in dados["allowed"]
     assert len(dados["secrets"]) == 1
 
 

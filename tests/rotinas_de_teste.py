@@ -7,7 +7,7 @@ fixture ``rotinas_de_perfil`` do conftest.
 
 from __future__ import annotations
 
-from gaia.control.routines import Routine
+from aya.control.routines import Routine
 
 ROTINAS_DO_PERFIL: tuple[Routine, ...] = (
     Routine(
@@ -98,7 +98,7 @@ class PersonalInitiativeMixin:
 
 
 def instalar(capabilities_mod) -> None:
-    from gaia.capabilities import Capability
+    from aya.capabilities import Capability
 
     capabilities_mod.register(
         Capability(

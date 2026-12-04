@@ -3,7 +3,7 @@
 #
 #   scripts/branches-protegidas.sh            # aplica nos repos da lista
 #   scripts/branches-protegidas.sh --check    # so mostra o estado, nao muda nada
-#   OWNER=alguem REPOS="gaia outro-repo" scripts/branches-protegidas.sh
+#   OWNER=alguem REPOS="aya outro-repo" scripts/branches-protegidas.sh
 #
 # A regra (ruleset de repositorio, enforcement=active, sem bypass) e:
 #   - deletion            -> a branch padrao nao pode ser apagada
@@ -20,7 +20,7 @@ NAME="protege-branch-padrao"
 # Sem default: o dono das repos e de quem roda, nao de quem le o repo publico.
 # Pode vir do ambiente ou do proprio `gh auth login`.
 OWNER="${OWNER:-$(gh api user --jq .login 2>/dev/null || true)}"
-REPOS="${REPOS:-gaia}"
+REPOS="${REPOS:-aya}"
 CHECK=0
 
 for arg in "$@"; do

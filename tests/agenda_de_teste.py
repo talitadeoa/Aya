@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from gaia.control.automations import Automation
+from aya.control.automations import Automation
 
 
 def agenda_do_perfil(cfg) -> list[Automation]:
@@ -243,7 +243,7 @@ class automation_targets:
 
     @staticmethod
     def register() -> None:
-        from gaia.controller import automation_builder, scheduler
+        from aya.controller import automation_builder, scheduler
 
         automation_builder.register_targets(
             {
@@ -280,7 +280,7 @@ class automation_targets:
 
     @staticmethod
     def clear() -> None:
-        from gaia.controller import automation_builder, scheduler
+        from aya.controller import automation_builder, scheduler
 
         automation_builder.clear_extra()
         scheduler.clear_extra_user_skills()
@@ -296,7 +296,7 @@ def instalar(monkeypatch, capabilities_mod, cfg=None) -> None:
     ``cfg`` recebe os defaults das secoes do perfil, como no boot real: sem
     eles `career.enabled` nao existiria e o gate nao teria o que ler.
     """
-    from gaia.capabilities import Capability
+    from aya.capabilities import Capability
 
     if cfg is not None:
         config_extras(cfg)

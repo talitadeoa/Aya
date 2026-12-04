@@ -9,11 +9,11 @@ from typing import Any
 
 import pytest
 
-from gaia.config import Config
-from gaia.control.center import ControlCenter
-from gaia.interface.remote import RemoteUI
-from gaia.memory.store import MemoryStore
-from gaia.serve.server import ServeServer
+from aya.config import Config
+from aya.control.center import ControlCenter
+from aya.interface.remote import RemoteUI
+from aya.memory.store import MemoryStore
+from aya.serve.server import ServeServer
 
 
 def pedir(
@@ -78,14 +78,14 @@ class FakeTarget:
 def setup(tmp_path, isolated_env):
     cfg = Config.load(
         config_path=tmp_path / "config.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
     cfg.telegram.enabled = True
     cfg.telegram.bot_token = "1:abc"
     cfg.telegram.allowed_chat_id = "42"
     cfg.secondbrain.path = str(tmp_path / "brain")
     Path(cfg.secondbrain.path).mkdir(parents=True)
-    store = MemoryStore(tmp_path / "gaia.db")
+    store = MemoryStore(tmp_path / "aya.db")
     env = tmp_path / ".env"
     env.write_text("OPENAI_API_KEY=sk-teste-12345678\n")
     trocas: list[str] = []
@@ -366,9 +366,9 @@ def test_delete_secret_comenta(setup):
 def test_sem_control_token_api_responde_503(tmp_path, isolated_env):
     cfg = Config.load(
         config_path=tmp_path / "config.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
-    store = MemoryStore(tmp_path / "gaia.db")
+    store = MemoryStore(tmp_path / "aya.db")
     centro = ControlCenter(cfg, store, env_path=tmp_path / ".env")
     servidor = ServeServer(
         FakeTarget(),  # type: ignore[arg-type]
@@ -385,7 +385,7 @@ def test_sem_control_token_api_responde_503(tmp_path, isolated_env):
         assert status == 401
         status, corpo = pedir(base, "GET", "/control")
         assert status == 503
-        assert b"GAIA_CONTROL_TOKEN" in corpo
+        assert b"AYA_CONTROL_TOKEN" in corpo
     finally:
         servidor.shutdown()
         store.close()
@@ -442,7 +442,7 @@ def test_session_emite_cookie_httponly(setup):
     )
     assert status == 200
     assert corpo["ok"] is True
-    assert "gaia_control=" in set_cookie
+    assert "aya_control=" in set_cookie
     assert "HttpOnly" in set_cookie
     assert "SameSite=Strict" in set_cookie
     assert "Path=/control" in set_cookie
@@ -479,7 +479,7 @@ def test_session_exige_token_do_painel(setup):
 def test_cookie_inventado_nao_autoriza(setup):
     base, *_ = setup
     status, _, _ = pedir_com_cookie(
-        base, "GET", "/control/api/overview", cookie="gaia_control=nao-existe"
+        base, "GET", "/control/api/overview", cookie="aya_control=nao-existe"
     )
     assert status == 401
     # O token de chat continua sem poder administrativo, mesmo em cookie.
@@ -523,9 +523,9 @@ def test_get_session_diz_se_esta_autenticado(setup):
 def test_sem_control_token_session_responde_503(tmp_path, isolated_env):
     cfg = Config.load(
         config_path=tmp_path / "config.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
-    store = MemoryStore(tmp_path / "gaia.db")
+    store = MemoryStore(tmp_path / "aya.db")
     centro = ControlCenter(cfg, store, env_path=tmp_path / ".env")
     servidor = ServeServer(
         FakeTarget(),  # type: ignore[arg-type]
@@ -543,7 +543,7 @@ def test_sem_control_token_session_responde_503(tmp_path, isolated_env):
         )
         assert status == 503
         assert set_cookie == ""
-        assert "GAIA_CONTROL_TOKEN" in corpo["message"]
+        assert "AYA_CONTROL_TOKEN" in corpo["message"]
     finally:
         servidor.shutdown()
         store.close()
@@ -704,12 +704,12 @@ def test_proatividade_grava_e_reflete_no_processo(setup):
 def test_proatividade_recusa_quando_vem_do_env(setup, monkeypatch):
     """Se o .env manda, o TOML nao pode divergir: 422 com o motivo."""
     base, centro, _, _ = setup
-    monkeypatch.setenv("GAIA_PROACTIVE_ENABLED", "true")
+    monkeypatch.setenv("AYA_PROACTIVE_ENABLED", "true")
     status, corpo = pedir(
         base, "POST", "/proactive", token="tok-chat", corpo={"enabled": False}
     )
     assert status == 422
-    assert "GAIA_PROACTIVE_ENABLED" in corpo["message"]
+    assert "AYA_PROACTIVE_ENABLED" in corpo["message"]
     assert centro.cfg.proactive.enabled is True
 
 
@@ -723,9 +723,9 @@ def test_automacoes_do_chat_exigem_token(setup):
 def test_automacoes_sem_control_token_503(tmp_path, isolated_env):
     cfg = Config.load(
         config_path=tmp_path / "config.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
-    store = MemoryStore(tmp_path / "gaia.db")
+    store = MemoryStore(tmp_path / "aya.db")
     centro = ControlCenter(cfg, store, env_path=tmp_path / ".env")
     servidor = ServeServer(
         FakeTarget(),  # type: ignore[arg-type]
@@ -747,7 +747,7 @@ def test_automacoes_sem_control_token_503(tmp_path, isolated_env):
             corpo={"id": "career:weekly", "enabled": False},
         )
         assert status == 503
-        assert "GAIA_CONTROL_TOKEN" in corpo["message"]
+        assert "AYA_CONTROL_TOKEN" in corpo["message"]
     finally:
         servidor.shutdown()
         store.close()
@@ -793,11 +793,11 @@ class FakeRunner(FakeTarget):
 def setup_runner(tmp_path, isolated_env):
     cfg = Config.load(
         config_path=tmp_path / "config.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
     cfg.telegram.enabled = True
     cfg.telegram.bot_token = "1:abc"
-    store = MemoryStore(tmp_path / "gaia.db")
+    store = MemoryStore(tmp_path / "aya.db")
     centro = ControlCenter(
         cfg, store, env_path=tmp_path / ".env", config_path=tmp_path / "config.toml"
     )

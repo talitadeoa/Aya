@@ -6,8 +6,8 @@ from datetime import datetime
 
 import pytest
 
-from gaia.control import routines as routines_mod
-from gaia.memory.store import MemoryStore
+from aya.control import routines as routines_mod
+from aya.memory.store import MemoryStore
 from tests.agenda_de_teste import ajustar
 
 NOW = datetime(2026, 11, 24, 10, 0).astimezone()
@@ -22,7 +22,7 @@ def cfg(cfg):
 @pytest.fixture(autouse=True)
 def sem_perfil_rotinas(monkeypatch):
     """Cada teste comeca sem rotina instalada por perfil (fixture explicita)."""
-    from gaia import capabilities
+    from aya import capabilities
 
     monkeypatch.setenv(capabilities.PROFILE_ENV, "")
     capabilities.clear()
@@ -36,7 +36,7 @@ def sem_perfil_rotinas(monkeypatch):
 
 @pytest.fixture
 def store(tmp_path):
-    banco = MemoryStore(tmp_path / "gaia.db")
+    banco = MemoryStore(tmp_path / "aya.db")
     yield banco
     banco.close()
 

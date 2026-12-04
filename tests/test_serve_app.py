@@ -10,8 +10,8 @@ from typing import Any
 
 import pytest
 
-from gaia.interface.remote import RemoteUI
-from gaia.serve.app import MotorOcupado, OrchestratorTarget
+from aya.interface.remote import RemoteUI
+from aya.serve.app import MotorOcupado, OrchestratorTarget
 
 
 class FakeClient:
@@ -217,8 +217,8 @@ def test_eventos_do_servidor_sao_json(loop):
 
 
 def test_resolver_de_host_porta_token_prioriza_a_cli():
-    from gaia.cli_serve import _resolver
-    from gaia.config import Config
+    from aya.cli_serve import _resolver
+    from aya.config import Config
 
     cfg = Config()
     args = type(
@@ -233,8 +233,8 @@ def test_resolver_de_host_porta_token_prioriza_a_cli():
 
 def test_resolver_do_token_do_painel():
     """O token do Control Center vem do config/.env, nunca do token do chat."""
-    from gaia.cli_serve import _resolver
-    from gaia.config import Config
+    from aya.cli_serve import _resolver
+    from aya.config import Config
 
     cfg = Config()
     cfg.serve.token = "chat"
@@ -282,13 +282,13 @@ def _porta_livre() -> int:
 def test_serve_command_sobe_http_e_encerra_limpo(monkeypatch):
     import http.client
 
-    from gaia.cli_serve import _serve_command
-    from gaia.config import Config
+    from aya.cli_serve import _serve_command
+    from aya.config import Config
 
     orch = FakeOrchServico()
     store, index = _Store(), _Index()
     monkeypatch.setattr(
-        "gaia.cli_serve._build_app", lambda *a, **k: (orch, store, index)
+        "aya.cli_serve._build_app", lambda *a, **k: (orch, store, index)
     )
     porta = _porta_livre()
     cfg = Config()
@@ -332,12 +332,12 @@ def test_serve_command_sobe_http_e_encerra_limpo(monkeypatch):
 
 
 def test_serve_command_recusa_bind_na_rede_sem_token(monkeypatch):
-    from gaia.cli_serve import _serve_command
-    from gaia.config import Config
+    from aya.cli_serve import _serve_command
+    from aya.config import Config
 
     orch = FakeOrchServico()
     monkeypatch.setattr(
-        "gaia.cli_serve._build_app", lambda *a, **k: (orch, _Store(), _Index())
+        "aya.cli_serve._build_app", lambda *a, **k: (orch, _Store(), _Index())
     )
     cfg = Config()
     cfg.serve.telegram = False
@@ -450,7 +450,7 @@ def test_switch_provider_no_motor(loop):
 
 
 def test_switch_provider_ocupado_nao_chega_no_motor(loop):
-    from gaia.serve.app import MotorOcupado
+    from aya.serve.app import MotorOcupado
 
     orch = FakeOrch(demorar=0.5)
     alvo = OrchestratorTarget(orch, RemoteUI())
@@ -477,7 +477,7 @@ def test_set_thinking_no_motor(loop):
 
 
 def test_set_provider_key_grava_no_env_e_nao_devolve_o_valor(loop, tmp_path, monkeypatch):
-    monkeypatch.setenv("GAIA_DOTENV", str(tmp_path / ".env"))
+    monkeypatch.setenv("AYA_DOTENV", str(tmp_path / ".env"))
     # A chave entra no ambiente do processo (precedencia) e o monkeypatch e o
     # dono da variavel: sem isso ela vazaria para os testes seguintes.
     monkeypatch.setenv("DEEPSEEK_API_KEY", "")

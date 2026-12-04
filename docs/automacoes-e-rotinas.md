@@ -1,6 +1,6 @@
 # Automações, rotinas contínuas e proatividade — referência
 
-Este documento descreve **o que a Gaia faz sozinha** e **por onde se governa
+Este documento descreve **o que a Aya faz sozinha** e **por onde se governa
 isso**. Três famílias, com drivers diferentes, aparecem juntas na mesma tela:
 
 | | Automação (`Automation`) | Rotina contínua (`Routine`) | Proatividade |
@@ -13,8 +13,8 @@ isso**. Três famílias, com drivers diferentes, aparecem juntas na mesma tela:
 | Retry | backoff por `error_kind` | não tem (o laço tenta no próximo ciclo) | — |
 | Roda à mão? | todas | só as `runnable=True` | não |
 
-Fonte da verdade: `gaia/control/automations.py`, `gaia/control/routines.py`,
-`gaia/controller/scheduler.py`. Se a doc divergir do código, o código vence.
+Fonte da verdade: `aya/control/automations.py`, `aya/control/routines.py`,
+`aya/controller/scheduler.py`. Se a doc divergir do código, o código vence.
 
 ---
 
@@ -76,7 +76,7 @@ qualquer campo que não seja `enabled` (ver `routines.validate_payload`).
 
 Frase como "toda sexta às 9h me lembre de estudar" vira linha nova na tabela
 pela ferramenta `criar_automacao` (aprovação obrigatória). Quem interpreta é
-`gaia/controller/automation_builder.py`, com confiança medida **por regras**:
+`aya/controller/automation_builder.py`, com confiança medida **por regras**:
 
 - ≥7 → cria **ativada**;
 - 4–6 → cria **pausada** e pede conferência no painel;
@@ -130,7 +130,7 @@ worker parado ou última execução falhou).
   simplesmente não mostra o botão.
 - Ids são contrato de teste (`tests/test_control_routines.py`,
   `tests/test_routines_gate.py`): não renomeie sem atualizar os testes e o
-  registry `gaia/control/routines.py`.
+  registry `aya/control/routines.py`.
 
 ---
 
@@ -156,7 +156,7 @@ Cobre lembretes vencidos, check-in de ociosidade (≥45 min sem fala, no máximo
 4 falas/dia, silêncio 23:00–08:00), foco e saudação de abertura. O card da tela
 `#automacoes` mostra o mesmo checkbox de `enabled`; `POST /proactive` grava no
 TOML e liga/desliga o laço na hora (se o valor vier de
-`GAIA_PROACTIVE_ENABLED` no `.env`, a rota responde 422 explicando em vez de
+`AYA_PROACTIVE_ENABLED` no `.env`, a rota responde 422 explicando em vez de
 divergir do arquivo).
 
 ---
@@ -178,11 +178,11 @@ sobrevive a F5 e ao voltar do navegador). Ela desenha um `GET /automations`:
 O card do header saiu de cena; quem abre a tela e o card **automações** do
 aside (clique no card, que tambem mostra as próximas 3 execuções).
 
-### Rotas (token do chat `GAIA_SERVE_TOKEN`)
+### Rotas (token do chat `AYA_SERVE_TOKEN`)
 
 | Rota | Efeito |
 |---|---|
-| `GET /automations` | `{automations, routines, routines_summary, proactive}`; 503 se o motor não subiu com Control Center (`GAIA_CONTROL_TOKEN` ausente) |
+| `GET /automations` | `{automations, routines, routines_summary, proactive}`; 503 se o motor não subiu com Control Center (`AYA_CONTROL_TOKEN` ausente) |
 | `POST /automations/set` | `{id, enabled}` (+ `at`/`until`/`days`/`delivery`/`retry_*` só para automações); despacha por id: `routines.find(id)` primeiro, senão automação |
 | `POST /automations/run` | executa de verdade (`trigger=manual`), devolve `{run}`; 404 id desconhecido ou rotina sem handler, 409 motor em turno, 503 sem Control Center |
 | `POST /proactive` | `{enabled}` no TOML e no processo |
@@ -196,7 +196,7 @@ apaga a reserva do dia (`claim_key`) para o handler rodar de fato; nas rotinas,
 zera os relógios de throttle (`_ROUTINE_CLOCKS`). "Rodar agora" não é
 simulação: faz rede e pode mandar mensagem no Telegram (a tela confirma antes).
 
-### Control Center (`/control`, token `GAIA_CONTROL_TOKEN`)
+### Control Center (`/control`, token `AYA_CONTROL_TOKEN`)
 
 Aba **Automations** (somente leitura): cartões "Ativas", "Não executaram",
 "Próxima"; tabela de automações (dias, janela, entrega, status, próxima,
@@ -209,7 +209,7 @@ de acesso em [`acesso-mini.md`](acesso-mini.md).
 
 Modo é **persona/conversa**, não automação. Trocar de modo não liga nem
 desliga nada. Os quatro ids (`assistente`, `pesquisadora`, `trabalhadora`,
-`investidora`) e suas diretrizes estão em `gaia/controller/modes.py` e
+`investidora`) e suas diretrizes estão em `aya/controller/modes.py` e
 resumidos no [`../README.md`](../README.md#modos); `/modo <nome>`, `Tab` e `F3`
 trocam. `[interface] default_mode` decide o modo de boot.
 
@@ -222,9 +222,9 @@ aliases válidos (`ALIASES` em `modes.py`).
 
 ### Nova automação com horário
 
-1. Descreva a janela em `gaia/control/automations.py::describe` (vira semente
+1. Descreva a janela em `aya/control/automations.py::describe` (vira semente
    da tabela; um `enabled_path` novo só precisa existir no `Config`).
-2. Registre o handler em `gaia/controller/scheduler.py::_AUTOMATION_METHODS`.
+2. Registre o handler em `aya/controller/scheduler.py::_AUTOMATION_METHODS`.
 3. Instrumente com `runs` (`kind`/`status`/`detail`) — sem run, o painel mostra
    "nunca" e não há retry.
 4. Atualize `tests/test_control_automations.py`, `tests/test_scheduler.py`
@@ -233,10 +233,10 @@ aliases válidos (`ALIASES` em `modes.py`).
 
 ### Nova rotina contínua
 
-1. Uma entrada `Routine(...)` em `gaia/control/routines.py` (id, gatilho,
+1. Uma entrada `Routine(...)` em `aya/control/routines.py` (id, gatilho,
    `requires`, `module`, `worker`, `runnable`).
 2. Chame o gate `_routine_on` no laço dono (nada de `if` local por rotina).
-3. Se houver handler manual, implemente em `gaia/controller/routines.py`
+3. Se houver handler manual, implemente em `aya/controller/routines.py`
    (`_ROUTINE_HANDLERS`, e `_ROUTINE_CLOCKS` se o laço tiver throttle) e marque
    `runnable=True` no registry.
 4. Testes em `tests/test_control_routines.py` e `tests/test_routines_gate.py`.
@@ -259,12 +259,12 @@ executa — os testes `tests/test_automation_builder.py` e
 ```
 
 Verificação completa antes de commit: `.venv/bin/python -m pytest -q &&
-.venv/bin/ruff check gaia tests && .venv/bin/mypy`.
+.venv/bin/ruff check aya tests && .venv/bin/mypy`.
 
 ## 8. História
 
 As três peças chegaram juntas e moram no código: agendador único
-(`gaia/controller/scheduler.py`, tabela `automations`), rotinas contínuas
-(`gaia/control/routines.py`, tabela `routines`) e `criar_automacao` com
-confiança por regras (`gaia/controller/automation_builder.py`). Os planos de
+(`aya/controller/scheduler.py`, tabela `automations`), rotinas contínuas
+(`aya/control/routines.py`, tabela `routines`) e `criar_automacao` com
+confiança por regras (`aya/controller/automation_builder.py`). Os planos de
 sessão que as desenharam ficam no repositório do perfil.

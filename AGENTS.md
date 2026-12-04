@@ -1,22 +1,22 @@
 # AGENTS.md — manual do agente que trabalha neste repo
 
-Fonte de verdade para agentes de código (humanos ou IA) que mexem na Gaia. Se o
+Fonte de verdade para agentes de código (humanos ou IA) que mexem na Aya. Se o
 código e a documentação divergirem, **o código vence** — e a doc deve ser
 corrigida na mesma mudança. `README.md` é o manual do usuário; `docs/README.md`
 classifica o resto da documentação.
 
 ## O que é
 
-Gaia: assistente pessoal local em Python 3.12. Fala e ouve em pt-BR (STT
+Aya: assistente pessoal local em Python 3.12. Fala e ouve em pt-BR (STT
 `faster-whisper` local, TTS `edge-tts`/`say`), roda um loop de agente próprio com
 ferramentas, guarda memória em SQLite + Second Brain em Markdown, e é proativa
 (lembretes, check-in, consolidação e sonho noturno). Roda em macOS e Linux,
-inclusive headless, controlada por Telegram ou por `gaia serve`.
+inclusive headless, controlada por Telegram ou por `aya serve`.
 
 **Este repositório é o motor genérico.** Agenda, backlog, estudos, carteira,
 vagas e vocabulário de uma pessoa não vivem aqui: entram por um *perfil*
 (`profile.toml` + pacote Python que declara `Capability`). O núcleo não pode
-importar o pacote do perfil — ver `gaia/capabilities.py` e `docs/perfil.md`.
+importar o pacote do perfil — ver `aya/capabilities.py` e `docs/perfil.md`.
 
 ## Comandos
 
@@ -27,59 +27,59 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 
 # verificação — o CI roda exatamente estes três
 .venv/bin/python -m pytest -q
-.venv/bin/ruff check gaia tests
+.venv/bin/ruff check aya tests
 .venv/bin/mypy
 
 # uso
-.venv/bin/gaia                  # TUI (padrão; config interface.ui)
-.venv/bin/gaia -old             # terminal Rich
-.venv/bin/gaia --watch          # reinicia ao mudar .py
-.venv/bin/gaia ask "..."        # turno único, sem interface
-.venv/bin/gaia serve            # motor + HTTP/SSE + (opcional) Telegram
-.venv/bin/gaia --remote URL     # cliente fino do serve
-.venv/bin/gaia config --init    # cria ~/.config/gaia/config.toml
-.venv/bin/gaia doctor           # ambiente, provedor, voz, Second Brain
+.venv/bin/aya                  # TUI (padrão; config interface.ui)
+.venv/bin/aya -old             # terminal Rich
+.venv/bin/aya --watch          # reinicia ao mudar .py
+.venv/bin/aya ask "..."        # turno único, sem interface
+.venv/bin/aya serve            # motor + HTTP/SSE + (opcional) Telegram
+.venv/bin/aya --remote URL     # cliente fino do serve
+.venv/bin/aya config --init    # cria ~/.config/aya/config.toml
+.venv/bin/aya doctor           # ambiente, provedor, voz, Second Brain
 ```
 
 O CI (`.github/workflows/ci.yml`) instala as deps e roda `pytest`, `ruff check
-gaia tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
+aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
 ## Mapa do código
 
 | Caminho | Responsabilidade |
 |---|---|
-| `gaia/cli.py`, `cli_parser.py`, `cli_commands.py`, `cli_integrations.py`, `cli_runtime.py`, `cli_serve.py` | entrada, subcomandos, bootstrap |
-| `gaia/config/` | modelo de config (pydantic), env `GAIA_*`, migração legada, template TOML, `Config.extras` |
-| `gaia/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, telas, mixins, roles, `config_models` |
-| `gaia/profile.py` | `profile.toml` (pasta do perfil), `gaia profile show/dir/export/import` |
-| `gaia/roles.py` | bloco adaptativo do prompt ("o que está instalado") |
-| `gaia/agent/runtime.py` | loop do agente: provedor, streaming, ferramentas, permissões |
-| `gaia/agent/session.py` | `AgentSession` e `SessionStore` (JSON em `sessions/`) |
-| `gaia/agent/providers/` | `factory.py` (presets), `openai_compat.py`, `anthropic.py` |
-| `gaia/agent/tools/` | `build_tools()` registra `read/list/glob/grep/write/edit/bash` + planilha/audiobook + `pi` (com `[pi] enabled`) + `criar_automacao`; agrega `Capability.tools` |
-| `gaia/controller/orchestrator.py` | cola entre UI e agente; conversa, sessão, workers |
-| `gaia/controller/turns.py` | execução de um turno, eventos, permissão |
-| `gaia/controller/commands.py` | comandos de barra (`/status`, `/modelo`, `/sonhar`…) + despacho dos comandos do perfil |
-| `gaia/controller/command_catalog.py` | catálogo dos comandos: ajuda do terminal, `GET /commands` e paleta do web |
-| `gaia/controller/modes.py` | personas/modos (prompt, não infraestrutura) |
-| `gaia/controller/prompt.py` | prompt em camadas (prefixo estável + bloco dinâmico) |
-| `gaia/controller/initiative.py` | lembretes e check-in proativo |
-| `gaia/controller/memory.py` | consolidação diária e sonho |
-| `gaia/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra e gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
-| `gaia/controller/scheduler.py` | agendador único: lê `automations`, calcula `due()`, chama o handler da skill, faz retry e notifica falha; despacha as `user:*` pela coluna `skill` |
-| `gaia/controller/routines.py` | gate único (`_routine_on`) e "rodar agora" das rotinas contínuas |
-| `gaia/memory/store.py` | SQLite (`gaia.db`, schema v11: conversations/turns/records/meta/reminders/**runs**/automations/routines/backlog_items) |
-| `gaia/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
-| `gaia/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
-| `gaia/interface/terminal.py` | UI Rich; `textual_app.py` | TUI |
-| `gaia/interface/remote.py` | `RemoteUI`: serializa eventos para o serve (fan-out + histórico) |
-| `gaia/serve/server.py` | HTTP + SSE + `/control`; `app.py` | ponte `OrchestratorTarget`; `voice.py` | modo voz do web; `control_api.py` | rotas do painel; `session.py` | nonces de cookie; `instances.py` | `instances.json` e sonda `/health`; `web.py`/`static/` | web |
-| `gaia/control/` | Control Center: `runs`, `skills`, `automations` (agenda + seed/load/retry), `routines`, `health`, `secrets`, `settings`, `providers`, `center` |
-| `gaia/agent/tools/automations.py` | ferramenta `criar_automacao` (aprovação obrigatória; só existe com `cfg`+`store`) |
-| `gaia/client/remote_client.py` | cliente `gaia --remote` |
-| `gaia/telegram/`, `whatsapp/`, `browser/` | canais e integrações |
-| `gaia/audiobook/` | PDF/texto → MP3: `extract.py` (PDF sem dependência), `normalize.py` (limpeza + capítulos), `jobs.py` (narração, ID3/CHAP), `service.py` (lote inbox→outbox) |
-| `gaia/pi/` | ponte com o pi: `config.py` (`[pi]` do TOML), `runner.py` (subprocesso `pi --print --mode json` → JSONL → `PiResult`) |
+| `aya/cli.py`, `cli_parser.py`, `cli_commands.py`, `cli_integrations.py`, `cli_runtime.py`, `cli_serve.py` | entrada, subcomandos, bootstrap |
+| `aya/config/` | modelo de config (pydantic), env `AYA_*`, migração legada, template TOML, `Config.extras` |
+| `aya/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, telas, mixins, roles, `config_models` |
+| `aya/profile.py` | `profile.toml` (pasta do perfil), `aya profile show/dir/export/import` |
+| `aya/roles.py` | bloco adaptativo do prompt ("o que está instalado") |
+| `aya/agent/runtime.py` | loop do agente: provedor, streaming, ferramentas, permissões |
+| `aya/agent/session.py` | `AgentSession` e `SessionStore` (JSON em `sessions/`) |
+| `aya/agent/providers/` | `factory.py` (presets), `openai_compat.py`, `anthropic.py` |
+| `aya/agent/tools/` | `build_tools()` registra `read/list/glob/grep/write/edit/bash` + planilha/audiobook + `pi` (com `[pi] enabled`) + `criar_automacao`; agrega `Capability.tools` |
+| `aya/controller/orchestrator.py` | cola entre UI e agente; conversa, sessão, workers |
+| `aya/controller/turns.py` | execução de um turno, eventos, permissão |
+| `aya/controller/commands.py` | comandos de barra (`/status`, `/modelo`, `/sonhar`…) + despacho dos comandos do perfil |
+| `aya/controller/command_catalog.py` | catálogo dos comandos: ajuda do terminal, `GET /commands` e paleta do web |
+| `aya/controller/modes.py` | personas/modos (prompt, não infraestrutura) |
+| `aya/controller/prompt.py` | prompt em camadas (prefixo estável + bloco dinâmico) |
+| `aya/controller/initiative.py` | lembretes e check-in proativo |
+| `aya/controller/memory.py` | consolidação diária e sonho |
+| `aya/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra e gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
+| `aya/controller/scheduler.py` | agendador único: lê `automations`, calcula `due()`, chama o handler da skill, faz retry e notifica falha; despacha as `user:*` pela coluna `skill` |
+| `aya/controller/routines.py` | gate único (`_routine_on`) e "rodar agora" das rotinas contínuas |
+| `aya/memory/store.py` | SQLite (`aya.db`, schema v11: conversations/turns/records/meta/reminders/**runs**/automations/routines/backlog_items) |
+| `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
+| `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
+| `aya/interface/terminal.py` | UI Rich; `textual_app.py` | TUI |
+| `aya/interface/remote.py` | `RemoteUI`: serializa eventos para o serve (fan-out + histórico) |
+| `aya/serve/server.py` | HTTP + SSE + `/control`; `app.py` | ponte `OrchestratorTarget`; `voice.py` | modo voz do web; `control_api.py` | rotas do painel; `session.py` | nonces de cookie; `instances.py` | `instances.json` e sonda `/health`; `web.py`/`static/` | web |
+| `aya/control/` | Control Center: `runs`, `skills`, `automations` (agenda + seed/load/retry), `routines`, `health`, `secrets`, `settings`, `providers`, `center` |
+| `aya/agent/tools/automations.py` | ferramenta `criar_automacao` (aprovação obrigatória; só existe com `cfg`+`store`) |
+| `aya/client/remote_client.py` | cliente `aya --remote` |
+| `aya/telegram/`, `whatsapp/`, `browser/` | canais e integrações |
+| `aya/audiobook/` | PDF/texto → MP3: `extract.py` (PDF sem dependência), `normalize.py` (limpeza + capítulos), `jobs.py` (narração, ID3/CHAP), `service.py` (lote inbox→outbox) |
+| `aya/pi/` | ponte com o pi: `config.py` (`[pi]` do TOML), `runner.py` (subprocesso `pi --print --mode json` → JSONL → `PiResult`) |
 
 ## Fluxo de um turno
 
@@ -94,12 +94,12 @@ gaia tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
 ## Invariantes — não quebre
 
-- **Um único processo escritor.** `gaia serve` é dono do `gaia.db`, do Second
+- **Um único processo escritor.** `aya serve` é dono do `aya.db`, do Second
   Brain, dos workers proativos e do poller do Telegram. Nunca rode dois
   processos com o mesmo banco nem dois pollers do Telegram (409 `getUpdates` e
   mensagem duplicada).
 - **A seta é única: o núcleo nunca importa o perfil.** `grep -rnE
-  "^\s*(from|import) gaia_personal" gaia --include=*.py` tem de sair vazio. O
+  "^\s*(from|import) aya_personal" aya --include=*.py` tem de sair vazio. O
   perfil importa o núcleo à vontade; sem perfil, o app sobe genérico — e é isso
   que a suíte prova (fixture `sem_perfil_instalado` em `tests/conftest.py`).
 - **Seção de domínio não mora no `Config`.** `[agenda]`, `[backlog]`,
@@ -121,25 +121,25 @@ gaia tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
   conhecidos (`agent.api_key`, WhatsApp, Telegram, embed, `serve.token` e
   `serve.control_token`).
 - **O Control Center tem token próprio.** `/control/api/*` exige
-  `GAIA_CONTROL_TOKEN`, nunca `GAIA_SERVE_TOKEN`. Sem ele, a API responde 503.
+  `AYA_CONTROL_TOKEN`, nunca `AYA_SERVE_TOKEN`. Sem ele, a API responde 503.
   Toda resposta mascara segredo (`sk-…1234`) e nenhum valor completo aparece em
   JSON ou log.
 - **Duas sessões de cookie, dois segredos.** O chat autentica com
-  `GAIA_SERVE_TOKEN` (`POST /session` -> cookie `gaia_chat`, `Path=/`); o painel
-  com `GAIA_CONTROL_TOKEN` (`POST /control/api/session` -> `gaia_control`,
+  `AYA_SERVE_TOKEN` (`POST /session` -> cookie `aya_chat`, `Path=/`); o painel
+  com `AYA_CONTROL_TOKEN` (`POST /control/api/session` -> `aya_control`,
   `Path=/control`). Um nonce nunca vale no conjunto do outro, e o `Bearer`
   continua aceito nas duas. Guardar token no `localStorage` é opt-in ("lembrar
   token neste navegador"); o padrão é não guardar.
-- **`instances.json` é manual e nunca exposto.** Fica em `GAIA_DATA_DIR`
+- **`instances.json` é manual e nunca exposto.** Fica em `AYA_DATA_DIR`
   (segredos, `chmod 600`); `GET /instances` devolve só `id`/`name`/`url`/
   `current`/`has_*_token` + status medido pelo servidor. O seletor **navega**
   para a outra URL: cookie é por origem, então não há CORS com credenciais.
-- **Dados ficam fora do repo por padrão:** `~/.local/share/gaia`
-  (`GAIA_DATA_DIR`).
-- **Legado:** `ZAYA_*` é espelhado para `GAIA_*` e `zaya.db` é renomeado para
-  `gaia.db` na primeira execução. Não remova essa migração sem migrar os dados.
+- **Dados ficam fora do repo por padrão:** `~/.local/share/aya`
+  (`AYA_DATA_DIR`).
+- **Legado:** `ZAYA_*` é espelhado para `AYA_*` e `zaya.db` é renomeado para
+  `aya.db` na primeira execução. Não remova essa migração sem migrar os dados.
 - **Second Brain:** escrever fora da raiz é proibido; editar/excluir pede
-  confirmação, gera backup em `.gaia/backups` e move para `.gaia/trash`.
+  confirmação, gera backup em `.aya/backups` e move para `.aya/trash`.
 - **Prompt em duas camadas:** prefixo estável (persona/preferências, cacheável) +
   bloco dinâmico (data/hora/modo). Respeite isso ao adicionar contexto.
 - **Estilo do repo:** UI, mensagens e testes em português; comentários em ASCII
@@ -152,7 +152,7 @@ gaia tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
 ## Receitas
 
-- **Nova ferramenta:** crie o spec/handler em `gaia/agent/tools/`, registre em
+- **Nova ferramenta:** crie o spec/handler em `aya/agent/tools/`, registre em
   `build_tools()` e marque `requires_approval=True` se alterar algo. Para
   ferramenta de domínio, ela entra pelo perfil (`Capability.tools`), nunca aqui.
 - **Ferramenta `pi` (delegar código ao harness):** desligada por padrão em
@@ -162,46 +162,46 @@ gaia tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
   `~/.config/gh/hosts.yml` (600) e o subprocesso herda por `HOME`. Testes em
   `tests/test_pi.py` (JSONL fake, nada de rede).
 - **Nova skill no Control Center (do núcleo):** adicione um `Skill(...)` em
-  `gaia/control/skills.py` (id, kind, `requires`, `provides`, `schedule_hint`,
+  `aya/control/skills.py` (id, kind, `requires`, `provides`, `schedule_hint`,
   `module`). Se tiver horário, descreva a janela em
   `control/automations.py::describe` e registre o handler em
   `controller/scheduler.py::_AUTOMATION_METHODS`. Se executar de verdade,
   envolva o corpo com `record_run(...)` **depois** do gate de horário. Skill de
   domínio entra por `Capability.skills`.
 - **Nova rota do chat:** adicione no `do_GET`/`do_POST` de
-  `gaia/serve/server.py` (atrás de `_autorizado()`), implemente o método
-  opcional no `OrchestratorTarget` (`gaia/serve/app.py`) e teste em
+  `aya/serve/server.py` (atrás de `_autorizado()`), implemente o método
+  opcional no `OrchestratorTarget` (`aya/serve/app.py`) e teste em
   `tests/test_serve_web.py` (tela/comandos) ou `tests/test_serve.py`
   (transporte).
 - **Nova rota do painel:** adicione no `get`/`post` de
-  `gaia/serve/control_api.py` e o método correspondente em
-  `gaia/control/center.py`. Toda rota `/control/api/*` exige
-  `GAIA_CONTROL_TOKEN` e teste em `tests/test_control_api.py`.
+  `aya/serve/control_api.py` e o método correspondente em
+  `aya/control/center.py`. Toda rota `/control/api/*` exige
+  `AYA_CONTROL_TOKEN` e teste em `tests/test_control_api.py`.
 - **Novo comando de barra (do núcleo):** adicione o `elif` em
   `controller/commands.py:_handle_command` **e** o `Command(...)` em
   `controller/command_catalog.py` (de lá saem a ajuda do terminal e a paleta do
   web; `tests/test_command_catalog.py` compara catálogo × despacho por AST).
   Comando de domínio entra por `Capability.commands` (com `handler`).
-- **Novo provedor:** edite `gaia/agent/providers/factory.py` (`PRESETS`,
+- **Novo provedor:** edite `aya/agent/providers/factory.py` (`PRESETS`,
   `PUBLIC_PROVIDERS`, `preset_api_key`) e documente em `.env.example` e README.
 - **Novo campo de config:** adicione no modelo pydantic, em `_ENV_MAP`, no
   `_DEFAULT_CONFIG_TEMPLATE` e em `.env.example`; atualize README se for
   visível. Campo de domínio é do perfil (ele publica o schema em
   `Capability.config_models` e aplica o env no `boot(cfg)`).
 - **Novo idioma do eco (tradução embaixo de cada mensagem):** é um item em
-  `ECHO_LANGUAGES`/`ECHO_LABELS`/`ECHO_NAMES` (`gaia/config/models.py`) mais a
+  `ECHO_LANGUAGES`/`ECHO_LABELS`/`ECHO_NAMES` (`aya/config/models.py`) mais a
   tupla `(instrucao, system, titulo)` em `ECHO_PROMPTS` (`commands.py`). O
   caminho é um só: `Orchestrator.translate_echo`. No `serve`, `IDIOMAS_ECO`
-  (`gaia/serve/app.py`) deriva a lista do config e `POST /language` troca
+  (`aya/serve/app.py`) deriva a lista do config e `POST /language` troca
   `interface.echo_language`. Testes: `tests/test_serve_web.py`,
   `test_orchestrator.py` e `test_textual_app.py`.
 - **Novo modo:** `controller/modes.py` (`PERSONAS`) e teste em `test_modes.py`.
   Modo de domínio entra por `Capability.personas`/`aliases`.
 - **Nova rotina contínua:** rotina é o que roda **sem horário declarado** —
   boot, laço, evento ou varredura. São três passos:
-  1. o `Routine(...)` em `gaia/control/routines.py` (id namespaced, `trigger`,
+  1. o `Routine(...)` em `aya/control/routines.py` (id namespaced, `trigger`,
      `requires` com caminhos de config, `module`, `worker` e `runnable`);
-  2. o `id -> método` em `gaia/controller/routines.py::_ROUTINE_HANDLERS` **só**
+  2. o `id -> método` em `aya/controller/routines.py::_ROUTINE_HANDLERS` **só**
      se ela puder rodar à mão; se o laço tiver throttle, zere o relógio em
      `_ROUTINE_CLOCKS`;
   3. a chamada no laço dono passa por `_run_routine("id", handler, now)` (e o
@@ -269,7 +269,7 @@ gaia tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
 ## Status e backlog
 
-- Control Center: fases A e B implementadas (`gaia/control/`, `/control`);
+- Control Center: fases A e B implementadas (`aya/control/`, `/control`);
   fase C em andamento (schema v7, agendador único, retry com backoff em
   `network`/`unknown`, notificação de falha no Telegram). Faltam em C: rotas
   `run`/`pause`/`resume`/`runs` do painel, CRUD de skills e botões na UI do

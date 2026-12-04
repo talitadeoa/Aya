@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from gaia.agent.providers.base import ProviderError
-from gaia.agent.providers.openai_compat import OpenAICompatibleProvider
-from gaia.config import Config
-from gaia.control.providers import (
+from aya.agent.providers.base import ProviderError
+from aya.agent.providers.openai_compat import OpenAICompatibleProvider
+from aya.config import Config
+from aya.control.providers import (
     agent_settings,
     credentials_summary,
     describe_providers,
 )
-from gaia.control.providers import (
+from aya.control.providers import (
     test_provider as check_provider,
 )
 
@@ -24,12 +24,12 @@ def cfg(tmp_path, isolated_env, monkeypatch):
         "DEEPSEEK_API_KEY",
         "ANTHROPIC_API_KEY",
         "GROQ_API_KEY",
-        "GAIA_AGENT_API_KEY",
+        "AYA_AGENT_API_KEY",
     ):
         monkeypatch.delenv(nome, raising=False)
     cfg = Config.load(
         config_path=tmp_path / "config.toml",
-        env={"GAIA_DATA_DIR": str(tmp_path / "data")},
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
     )
     cfg.agent.provider = "openai"
     cfg.agent.model = "gpt-4o-mini"
@@ -159,7 +159,7 @@ def test_provider_traz_rotulo_e_chave_de_gravacao(cfg):
 
 
 def test_agent_settings_traz_o_raciocinio(cfg):
-    from gaia.config import THINKING_LEVELS
+    from aya.config import THINKING_LEVELS
 
     cfg.agent.thinking = "alto"
     dados = agent_settings(cfg)
@@ -171,7 +171,7 @@ def test_agent_settings_traz_o_raciocinio(cfg):
 
 def test_nivel_desconhecido_na_config_vira_padrao(cfg):
     """Config editada a mao nao pode quebrar o seletor da tela."""
-    from gaia.control.providers import describe_thinking
+    from aya.control.providers import describe_thinking
 
     cfg.agent.thinking = "maximo"
     assert describe_thinking(cfg)["level"] == ""

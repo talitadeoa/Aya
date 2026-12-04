@@ -26,11 +26,11 @@ from typing import Any
 import numpy as np
 import pytest
 
-from gaia.audio.recorder import AudioError
-from gaia.interface.remote import RemoteUI
-from gaia.serve.app import OrchestratorTarget
-from gaia.serve.server import ServeServer
-from gaia.serve.voice import (
+from aya.audio.recorder import AudioError
+from aya.interface.remote import RemoteUI
+from aya.serve.app import OrchestratorTarget
+from aya.serve.server import ServeServer
+from aya.serve.voice import (
     LISTEN_WINDOW_SECONDS,
     MAX_WINDOW_SECONDS,
     MIN_WINDOW_SECONDS,
@@ -50,7 +50,7 @@ def microfone_do_host(monkeypatch):
     "sounddevice indisponivel". O contrato com o host continua testado em
     `test_disponivel_usa_o_recorder_de_verdade`, que troca o metodo de novo.
     """
-    from gaia.audio.recorder import Recorder
+    from aya.audio.recorder import Recorder
 
     monkeypatch.setattr(
         Recorder, "available", staticmethod(lambda: (True, "microfone de teste"))
@@ -222,7 +222,7 @@ def test_speech_com_tts_quebrado_nao_estoura():
 
 def test_disponivel_usa_o_recorder_de_verdade(monkeypatch):
     monkeypatch.setattr(
-        "gaia.audio.recorder.Recorder.available", staticmethod(lambda: (False, "sem mic"))
+        "aya.audio.recorder.Recorder.available", staticmethod(lambda: (False, "sem mic"))
     )
     voz = WebVoice(RecorderFake(), Transcriber(), TTS())
     assert voz.available() == (False, "sem mic")
@@ -255,7 +255,7 @@ def test_janela_em_curso_recusa_segunda_escuta():
 
 
 def test_decode_wav_16k_mono_devolve_float32_no_tamanho_certo():
-    from gaia.serve.voice import decode_wav
+    from aya.serve.voice import decode_wav
 
     audio = decode_wav(_wav())
     assert audio.dtype == np.float32
@@ -264,14 +264,14 @@ def test_decode_wav_16k_mono_devolve_float32_no_tamanho_certo():
 
 
 def test_decode_wav_reamostra_44k_para_16k():
-    from gaia.serve.voice import decode_wav
+    from aya.serve.voice import decode_wav
 
     audio = decode_wav(_wav(taxa=44100))
     assert abs(len(audio) - 8000) <= 2  # 0,5 s a 16 kHz
 
 
 def test_decode_wav_estereo_vira_mono():
-    from gaia.serve.voice import decode_wav
+    from aya.serve.voice import decode_wav
 
     amostras = np.tile(np.array([0.5, -0.5], dtype=np.float32), 8000)
     audio = decode_wav(_wav(amostras, canais=2))
@@ -280,20 +280,20 @@ def test_decode_wav_estereo_vira_mono():
 
 
 def test_decode_wav_pula_chunk_antes_do_data():
-    from gaia.serve.voice import decode_wav
+    from aya.serve.voice import decode_wav
 
     assert len(decode_wav(_wav(com_lista=True))) == 8000
 
 
 def test_decode_wav_aceita_float32_e_8_bits():
-    from gaia.serve.voice import decode_wav
+    from aya.serve.voice import decode_wav
 
     assert decode_wav(_wav(audio=np.full(8000, 0.5, dtype=np.float32), bits=32)).dtype == np.float32
     assert len(decode_wav(_wav(audio=np.zeros(8000, dtype=np.float32), bits=8))) == 8000
 
 
 def test_decode_wav_recusa_o_que_nao_e_wav():
-    from gaia.serve.voice import decode_wav
+    from aya.serve.voice import decode_wav
 
     with pytest.raises(ValueError):
         decode_wav(b"OggS\x00\x02 nao e wav")
@@ -330,7 +330,7 @@ def test_upload_sem_stt_levanta_unavailable():
 
 
 def test_upload_recusa_audio_longo_demais():
-    from gaia.serve.voice import MAX_UPLOAD_SECONDS, SAMPLE_RATE
+    from aya.serve.voice import MAX_UPLOAD_SECONDS, SAMPLE_RATE
 
     longo = np.zeros(int((MAX_UPLOAD_SECONDS + 5) * SAMPLE_RATE), dtype=np.float32)
     voz = WebVoice(RecorderFake(), Transcriber("oi"), TTS())
@@ -521,7 +521,7 @@ def test_voice_upload_sem_bytes_e_400():
 def test_voice_upload_invalido_e_400_nao_500():
     class Recusa(MotorVoz):
         def upload_voice(self, wav_bytes: bytes) -> dict[str, Any]:
-            from gaia.serve.voice import decode_wav
+            from aya.serve.voice import decode_wav
 
             decode_wav(wav_bytes)
             return {"text": "", "heard": False}
@@ -544,7 +544,7 @@ def test_voice_upload_sem_metodo_no_motor_e_503():
 
 
 def test_voice_upload_acima_do_limite_e_413():
-    from gaia.serve.server import UPLOAD_MAX_BYTES
+    from aya.serve.server import UPLOAD_MAX_BYTES
 
     srv, base = _servidor(MotorVoz())
     try:
@@ -708,7 +708,7 @@ def test_voz_publica_a_fase_da_escuta():
     Sem isso o botao fica em "ouvindo" ate o POST /voice/listen terminar (o
     Whisper inteiro) e parece que a tecla nao fez nada.
     """
-    from gaia.serve import voice as modulo
+    from aya.serve import voice as modulo
 
     class Lento(RecorderFake):
         def record_until_silence(self, wait_timeout: float | None = None) -> Any:
@@ -740,7 +740,7 @@ def test_voz_publica_a_fase_da_escuta():
 
 def test_voice_status_traz_a_fase(monkeypatch):
     monkeypatch.setattr(
-        "gaia.audio.recorder.Recorder.available", staticmethod(lambda: (True, "ok"))
+        "aya.audio.recorder.Recorder.available", staticmethod(lambda: (True, "ok"))
     )
     alvo = OrchestratorTarget(_Orch(), RemoteUI())
     assert alvo.voice_status()["state"] == "idle"

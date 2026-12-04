@@ -1,19 +1,19 @@
-# Perfil pessoal — deixar a Gaia sua sem fork-ar o repo
+# Perfil pessoal — deixar a Aya sua sem fork-ar o repo
 
-A Gaia publica é genérica de propósito: ela não conhece schema de banco, rotina,
+A Aya publica é genérica de propósito: ela não conhece schema de banco, rotina,
 persona nem vocabulário de ninguém. Tudo que é *de uma pessoa* entra por três
 portas, todas sem tocar no código do nucleo:
 
 | Porta | O que guarda | Onde |
 |---|---|---|
-| `profile.toml` | seções de config que o núcleo não conhece (`[agenda]`, `[estudos]`, `[meu_app]`…) | `~/.config/gaia/profile/profile.toml` |
+| `profile.toml` | seções de config que o núcleo não conhece (`[agenda]`, `[estudos]`, `[meu_app]`…) | `~/.config/aya/profile/profile.toml` |
 | `[interface]` do TOML/perfil | nome de quem usa, personas em texto, sinônimos falados, contexto do projeto | config |
-| pacote Python | o que precisa de código: ferramentas, telas, rotinas, mixins | `GAIA_PROFILE` (vazio = sem perfil) |
+| pacote Python | o que precisa de código: ferramentas, telas, rotinas, mixins | `AYA_PROFILE` (vazio = sem perfil) |
 
 ## 1. `profile.toml` — dados e schemas
 
 ```toml
-# ~/.config/gaia/profile/profile.toml
+# ~/.config/aya/profile/profile.toml
 
 [agenda]
 env_file = "~/agenda/.env"
@@ -33,10 +33,10 @@ por seção. Assim o arquivo portátil pode ir para um repo privado e o ajuste d
 cada máquina continua ganhando.
 
 ```bash
-gaia profile show              # pasta, arquivo, pacote e seções carregadas
-gaia profile dir               # cria e mostra a pasta do perfil
-gaia profile export [arquivo]  # grava o perfil portátil (para versionar)
-gaia profile import arquivo    # traz de outra máquina (faz backup do antigo)
+aya profile show              # pasta, arquivo, pacote e seções carregadas
+aya profile dir               # cria e mostra a pasta do perfil
+aya profile export [arquivo]  # grava o perfil portátil (para versionar)
+aya profile import arquivo    # traz de outra máquina (faz backup do antigo)
 ```
 
 ## 2. Personas e nome — sem código
@@ -78,7 +78,7 @@ registra `Capability(...)` com as partes que dependem de código:
 O pacote do perfil também pode declarar `boot(cfg)`: o núcleo chama depois de
 `register()` (via `capabilities.configure(cfg)`, no fim de `Config.load()`).
 É ali que o perfil publica os defaults das seções dele em `Config.extras` e
-aplica as variáveis `GAIA_*` — ver §4.
+aplica as variáveis `AYA_*` — ver §4.
 
 Regra da seta única: **o núcleo nunca importa o pacote do perfil**; o perfil
 importa o núcleo à vontade. Sem o pacote, o app roda genérico — é isso que a
@@ -106,11 +106,11 @@ fontes = ["~/backlog"]
 workspace = "~/pr-workspace"
 
 [backlog.repos]
-gaia = "seu-usuario/gaia"
+aya = "seu-usuario/aya"
 ```
 
-O backlog é **arquivo**: `~/backlog/gaia.md` com `# gaia` e `- item` (ou
-`- [x] item`) é o projeto `gaia` e a lista dele. Editar o arquivo, escrever
+O backlog é **arquivo**: `~/backlog/aya.md` com `# aya` e `- item` (ou
+`- [x] item`) é o projeto `aya` e a lista dele. Editar o arquivo, escrever
 pelo `/backlog add` ou apagar o arquivo muda o card — o banco guarda só o
 estado do despacho (fila, PR). Sem `[backlog] fontes`, só os itens avulsos do
 chat aparecem.
@@ -120,7 +120,7 @@ Regras:
 - **default é do perfil**: no boot ele publica o modelo completo em `extras`,
   então seção ausente vale o default (e não "desligado"). Sem pacote, `extras`
   fica vazio e nada de domínio existe;
-- **ambiente vence**: as variáveis `GAIA_*` do domínio continuam valendo e são
+- **ambiente vence**: as variáveis `AYA_*` do domínio continuam valendo e são
   aplicadas pelo perfil depois do TOML (um `ENV_MAP` proprio, aplicado
   no `boot(cfg)`).
   Precedência: ambiente/`.env` > TOML > default;
@@ -132,13 +132,13 @@ Variáveis de ambiente do domínio (todas opcionais):
 
 | Seção | Variáveis |
 |---|---|
-| `agenda` | `GAIA_AGENDA_ENABLED`, `_ENV_FILE`, `_MAX_ITEMS`, `_NOTIFY_PENDING`, `_POLL_MINUTES`, `_TASKS_POLL_SECONDS` |
-| `estudos` | `GAIA_ESTUDOS_ENABLED`, `_ENV_FILE`, `_POLL_MINUTES`, `_REMIND_WHEN_LATE`, `_REMIND_AT`, `_MAX_ITEMS` |
-| `briefing` | `GAIA_BRIEFING_ENABLED`, `_MORNING_AT`, `_NOON_AT`, `_NOON_UNTIL`, `_MORNING_ROUTINE`, `_MAX_TASKS`, `_EVENING_ENABLED`, `_EVENING_AT`, `_EVENING_UNTIL`, `_EVENING_INSIGHT`, `_MARKET_ENABLED`, `_MARKET_AT`, `_MARKET_UNTIL` |
-| `career` | `GAIA_CAREER_ENABLED`, `_AT`, `_UNTIL`, `_MAX_ITEMS`, `_STATE_FILE` |
-| `backlog` | `GAIA_BACKLOG_ENABLED`, `_WORKSPACE`, `_GITHUB_OWNER`, `_BASE_BRANCH`, `_PRUNE_DAYS` |
-| `focus` | `GAIA_FOCUS_ENABLED`, `_PATH`, `_PROMPT_ON_MOON` |
-| `x` | `GAIA_X_ENABLED`, `_SECRETS_DIR` |
+| `agenda` | `AYA_AGENDA_ENABLED`, `_ENV_FILE`, `_MAX_ITEMS`, `_NOTIFY_PENDING`, `_POLL_MINUTES`, `_TASKS_POLL_SECONDS` |
+| `estudos` | `AYA_ESTUDOS_ENABLED`, `_ENV_FILE`, `_POLL_MINUTES`, `_REMIND_WHEN_LATE`, `_REMIND_AT`, `_MAX_ITEMS` |
+| `briefing` | `AYA_BRIEFING_ENABLED`, `_MORNING_AT`, `_NOON_AT`, `_NOON_UNTIL`, `_MORNING_ROUTINE`, `_MAX_TASKS`, `_EVENING_ENABLED`, `_EVENING_AT`, `_EVENING_UNTIL`, `_EVENING_INSIGHT`, `_MARKET_ENABLED`, `_MARKET_AT`, `_MARKET_UNTIL` |
+| `career` | `AYA_CAREER_ENABLED`, `_AT`, `_UNTIL`, `_MAX_ITEMS`, `_STATE_FILE` |
+| `backlog` | `AYA_BACKLOG_ENABLED`, `_WORKSPACE`, `_GITHUB_OWNER`, `_BASE_BRANCH`, `_PRUNE_DAYS` |
+| `focus` | `AYA_FOCUS_ENABLED`, `_PATH`, `_PROMPT_ON_MOON` |
+| `x` | `AYA_X_ENABLED`, `_SECRETS_DIR` |
 
 Os dados pessoais (cargos, cidade, piso salarial, dono do GitHub) **não** viram
 variável de ambiente: lista não escala em `KEY=VALUE`, e o `profile.toml` é o

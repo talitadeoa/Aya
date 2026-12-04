@@ -1,4 +1,4 @@
-"""Cofre de credenciais de terceiros (`gaia/secrets.py`).
+"""Cofre de credenciais de terceiros (`aya/secrets.py`).
 
 Regra que estes testes cobrem: credencial de terceiro (GitHub, Google, X) fica
 num arquivo proprio, lido sob demanda -- nunca exportada para `os.environ`,
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from gaia.secrets import SecretFile, default_dir, open_service
+from aya.secrets import SecretFile, default_dir, open_service
 
 
 def _arquivo(tmp_path: Path, texto: str = "") -> Path:
@@ -55,7 +55,7 @@ def test_get_aceita_varios_nomes_e_devolve_o_primeiro_preenchido(tmp_path):
 
 
 def test_leitura_nao_vaza_para_o_ambiente(tmp_path):
-    nome = "GAIA_TESTE_SEGREDO_NAO_EXPORTAR"
+    nome = "AYA_TESTE_SEGREDO_NAO_EXPORTAR"
     os.environ.pop(nome, None)
     arquivo = SecretFile(_arquivo(tmp_path, f"{nome}=valor\n"))
     assert arquivo.get(nome) == "valor"
@@ -112,8 +112,8 @@ def test_open_service_usa_o_diretorio_pedido(tmp_path):
     assert arquivo.path == tmp_path / "github.env"
 
 
-def test_default_dir_respeita_gaia_secrets_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("GAIA_SECRETS_DIR", str(tmp_path / "cofre"))
+def test_default_dir_respeita_aya_secrets_dir(tmp_path, monkeypatch):
+    monkeypatch.setenv("AYA_SECRETS_DIR", str(tmp_path / "cofre"))
     assert default_dir() == tmp_path / "cofre"
 
 
@@ -132,32 +132,32 @@ def test_arquivo_600_nao_tem_aviso(tmp_path):
 
 # --------------------------------------------------------------- config/integracao
 def test_config_aponta_o_cofre_e_respeita_env(tmp_path, monkeypatch, isolated_env):
-    from gaia.config import Config
+    from aya.config import Config
 
-    monkeypatch.setenv("GAIA_SECRETS_DIR", str(tmp_path / "cofre-env"))
+    monkeypatch.setenv("AYA_SECRETS_DIR", str(tmp_path / "cofre-env"))
     cfg = Config.load(config_path=isolated_env / "nao-existe.toml")
     assert cfg.secrets_dir() == tmp_path / "cofre-env"
     assert cfg.secrets.enabled is True
 
 
 def test_config_usa_secrets_dir_do_toml(isolated_env):
-    from gaia.config import Config
+    from aya.config import Config
 
     cofre = isolated_env / "cofre-toml"
     toml = isolated_env / "config.toml"
     toml.write_text(f'[secrets]\ndir = "{cofre}"\n', encoding="utf-8")
-    cfg = Config.load(config_path=toml, env={"GAIA_DATA_DIR": str(isolated_env / "data")})
+    cfg = Config.load(config_path=toml, env={"AYA_DATA_DIR": str(isolated_env / "data")})
     assert cfg.secrets_dir() == cofre.resolve()
 
 
 def test_env_map_cobre_a_secao_secrets():
-    from gaia.config import _ENV_MAP
+    from aya.config import _ENV_MAP
 
-    assert _ENV_MAP["GAIA_SECRETS_ENABLED"] == ("secrets", "enabled")
-    assert _ENV_MAP["GAIA_SECRETS_DIR"] == ("secrets", "dir")
+    assert _ENV_MAP["AYA_SECRETS_ENABLED"] == ("secrets", "enabled")
+    assert _ENV_MAP["AYA_SECRETS_DIR"] == ("secrets", "dir")
 
 
 def test_template_tem_a_secao_secrets():
-    from gaia.config import _DEFAULT_CONFIG_TEMPLATE
+    from aya.config import _DEFAULT_CONFIG_TEMPLATE
 
     assert "[secrets]" in _DEFAULT_CONFIG_TEMPLATE

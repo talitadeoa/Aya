@@ -14,9 +14,9 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from gaia.control import automations as automations_mod
-from gaia.control.automations import Automation, seed
-from gaia.controller.scheduler import SchedulerMixin
+from aya.control import automations as automations_mod
+from aya.control.automations import Automation, seed
+from aya.controller.scheduler import SchedulerMixin
 from tests.agenda_de_teste import ajustar
 
 # 27/11/2026 e sexta-feira (0 = segunda).
@@ -283,7 +283,7 @@ async def test_retry_respeita_o_backoff(orch, monkeypatch):
     # Depois do prazo: a segunda tentativa roda.
     prazo, tentativa = orch._retry_plan["career:weekly"]
     monkeypatch.setattr(
-        "gaia.controller.scheduler.time.monotonic", lambda: prazo + 1
+        "aya.controller.scheduler.time.monotonic", lambda: prazo + 1
     )
     orch.falhar.pop("career:weekly")
     await orch._scheduler_tick(SEGUNDA + timedelta(minutes=30))
@@ -301,7 +301,7 @@ async def test_retry_para_no_teto(orch, monkeypatch):
     await orch._scheduler_tick(SEGUNDA)
     prazo, _tentativa = orch._retry_plan["career:weekly"]
     monkeypatch.setattr(
-        "gaia.controller.scheduler.time.monotonic", lambda: prazo + 1
+        "aya.controller.scheduler.time.monotonic", lambda: prazo + 1
     )
     await orch._scheduler_tick(SEGUNDA + timedelta(minutes=10))
 
@@ -347,7 +347,7 @@ async def test_handler_ausente_devolve_a_janela(orch, monkeypatch):
     item = automations_mod.find_loaded(orch.cfg, orch.store, "career:weekly")
     assert item is not None
     monkeypatch.setattr(
-        "gaia.controller.scheduler._AUTOMATION_METHODS", {"career:weekly": "_nao_existe"}
+        "aya.controller.scheduler._AUTOMATION_METHODS", {"career:weekly": "_nao_existe"}
     )
 
     await orch._run_automation(item, SEGUNDA)
@@ -417,7 +417,7 @@ class _AgendadorUsuario(FakeOrchestrator):
 @pytest.mark.asyncio
 async def test_automacao_do_chat_executa_no_horario(cfg, store):
     """O critério de pronto: criar pelo builder e o agendador entregar."""
-    from gaia.controller.automation_builder import propose_automation
+    from aya.controller.automation_builder import propose_automation
 
     telegram = FakeTelegram()
     orch = _AgendadorUsuario(cfg, store, telegram)

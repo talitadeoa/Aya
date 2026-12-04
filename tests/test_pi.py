@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
-from gaia.agent.tools.base import ToolContext
-from gaia.agent.tools.pi import build_pi_tools, pi_tool
-from gaia.pi.config import PiConfig
-from gaia.pi.runner import PiError, PiRunner
+from aya.agent.tools.base import ToolContext
+from aya.agent.tools.pi import build_pi_tools, pi_tool
+from aya.pi.config import PiConfig
+from aya.pi.runner import PiError, PiRunner
 
 # ---------------------------------------------------------------- JSONL de exemplo
 
@@ -78,7 +78,7 @@ def _cfg(workspace: Path, **overrides) -> PiConfig:
         "enabled": True,
         "binary": "/usr/bin/pi",
         "workspace": str(workspace),
-        "protect": [str(workspace.parent / "gaia")],
+        "protect": [str(workspace.parent / "aya")],
         "timeout": 30.0,
     }
     dados.update(overrides)
@@ -148,7 +148,7 @@ def test_runner_recusa_workspace_fora_da_raiz(workspace, tmp_path):
 
 
 def test_runner_recusa_diretorio_protegido(workspace, tmp_path, monkeypatch):
-    protegido = tmp_path / "gaia"
+    protegido = tmp_path / "aya"
     protegido.mkdir()
     _fake_popen(monkeypatch, _jsonl())
     cfg = _cfg(workspace, protect=[str(protegido)])
@@ -202,13 +202,13 @@ def _ctx(workspace: Path, cfg: PiConfig | None = None) -> ToolContext:
 
 def test_ferramenta_nao_existe_quando_desligada(workspace):
     ctx = ToolContext(Path(".").resolve(), pi=PiConfig(enabled=False))
-    from gaia.agent.tools import build_tools
+    from aya.agent.tools import build_tools
 
     assert "pi" not in build_tools(ctx).tools
 
 
 def test_ferramenta_aparece_quando_ligada(workspace):
-    from gaia.agent.tools import build_tools
+    from aya.agent.tools import build_tools
 
     tools = build_tools(_ctx(workspace))
     assert "pi" in tools.tools

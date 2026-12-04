@@ -21,12 +21,12 @@ dist/
 *.key
 
 # Dados locais e pessoais (nunca versionar)
-.gaia/
+.aya/
 data/
 /config/
 config.toml.bak-*
-gaia.db
-gaia.db-*
+aya.db
+aya.db-*
 sb_index.db
 logs/
 models/
@@ -34,7 +34,7 @@ tmp/
 *.personal.md
 memoria*.md
 # Ancorado na raiz e so no topo: sem a barra inicial, o macOS
-# (case-insensitive) ignorava o pacote gaia/secondbrain/ inteiro.
+# (case-insensitive) ignorava o pacote aya/secondbrain/ inteiro.
 /SecondBrain/
 cv/
 curriculo*.md
