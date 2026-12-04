@@ -522,6 +522,27 @@ class _Handler(BaseHTTPRequestHandler):
             # despacho. Escrita em config passa pelo ControlCenter (backup).
             self._backlog_repo(corpo)
             return
+        if rota == "/backlog/project":
+            # Projeto novo/editado: `[[backlog.projetos]]` no TOML + o `.md`.
+            # E o que permite projeto sem repo (pasta ou manual).
+            self._backlog_project(corpo)
+            return
+        if rota == "/backlog/detect":
+            # Cola uma pasta/URL e o formulario se completa (git remote).
+            self._backlog_detect(corpo)
+            return
+        if rota == "/backlog/item":
+            # Edicao do item no card: tamanho/esforco e executor.
+            self._backlog_item(corpo)
+            return
+        if rota == "/backlog/done":
+            # Fecha o item (projeto manual): banco + `- [x]` no `.md`.
+            self._backlog_done(corpo)
+            return
+        if rota == "/backlog/remove":
+            # Apaga o item do banco e a linha do `.md` (a fonte vence).
+            self._backlog_remove(corpo)
+            return
         if rota == "/automations/set":
             # Checkbox da tela de automacoes: {id, enabled}. Separada de
             # /automations (GET) para nao misturar leitura e escrita na mesma
@@ -1052,13 +1073,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "backlog indisponivel neste motor",
             )
             return
-        bruto = corpo.get("id")
-        try:
-            if bruto is None:
-                raise TypeError("id ausente")
-            item_id = int(bruto)
-        except (TypeError, ValueError):
-            self._erro(HTTPStatus.BAD_REQUEST, "missing_id", "informe o id do item")
+        item_id, erro = self._id_do_corpo(corpo)
+        if erro is not None:
             return
         try:
             item = funcao(item_id)
@@ -1075,6 +1091,159 @@ class _Handler(BaseHTTPRequestHandler):
             self._erro(HTTPStatus.INTERNAL_SERVER_ERROR, "backlog_failed", str(exc))
             return
         self._json(HTTPStatus.ACCEPTED, {"ok": True, "item": item})
+
+    def _backlog_project(self, corpo: dict[str, Any]) -> None:
+        """POST /backlog/project: cria/atualiza um projeto do registro.
+
+        O projeto tem **tipo** (codigo/automacao/conteudo/manual) e
+        **executor** (pr/pasta/manual). E o que tira o backlog do "so repo":
+        um projeto de animacao e uma pasta, um de automacao e um script, um
+        manual e so a lista. A gravacao passa pelo TOML (backup) e pelo `.md`.
+        """
+        funcao = _opcional(self.app.target, "backlog_set_project")
+        if funcao is None:
+            self._erro(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                "backlog_unavailable",
+                "backlog indisponivel neste motor",
+            )
+            return
+        dados = dict(corpo or {})
+        nome = str(dados.get("nome") or dados.get("name") or "").strip()
+        if not nome:
+            self._erro(HTTPStatus.BAD_REQUEST, "missing_project", "informe o projeto")
+            return
+        try:
+            resultado = funcao(dados)
+        except ValueError as exc:
+            self._erro(HTTPStatus.BAD_REQUEST, "bad_project", str(exc))
+            return
+        except RuntimeError as exc:
+            self._erro(HTTPStatus.SERVICE_UNAVAILABLE, "backlog_disabled", str(exc))
+            return
+        except Exception as exc:
+            logger.warning("backlog project falhou: %s", exc, exc_info=True)
+            self._erro(HTTPStatus.INTERNAL_SERVER_ERROR, "backlog_failed", str(exc))
+            return
+        self._json(HTTPStatus.OK, {"ok": True, **resultado})
+
+    def _backlog_detect(self, corpo: dict[str, Any]) -> None:
+        """POST /backlog/detect: sugestao de projeto a partir de pasta/repo."""
+        funcao = _opcional(self.app.target, "backlog_detect")
+        if funcao is None:
+            self._erro(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                "backlog_unavailable",
+                "backlog indisponivel neste motor",
+            )
+            return
+        try:
+            resultado = funcao(
+                str(corpo.get("pasta") or ""), str(corpo.get("repo") or "")
+            )
+        except Exception as exc:
+            logger.warning("backlog detect falhou: %s", exc)
+            self._erro(HTTPStatus.INTERNAL_SERVER_ERROR, "backlog_failed", str(exc))
+            return
+        self._json(HTTPStatus.OK, {"ok": True, **resultado})
+
+    def _backlog_item(self, corpo: dict[str, Any]) -> None:
+        """POST /backlog/item: edita tamanho/executor do item."""
+        funcao = _opcional(self.app.target, "backlog_set_item")
+        if funcao is None:
+            self._erro(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                "backlog_unavailable",
+                "backlog indisponivel neste motor",
+            )
+            return
+        item_id, erro = self._id_do_corpo(corpo)
+        if erro is not None:
+            return
+        campos = {
+            chave: corpo[chave]
+            for chave in ("size", "executor")
+            if chave in corpo
+        }
+        try:
+            item = funcao(item_id, campos)
+        except KeyError:
+            self._erro(
+                HTTPStatus.NOT_FOUND, "unknown_item", f"item de backlog desconhecido: {item_id}"
+            )
+            return
+        except (ValueError, RuntimeError) as exc:
+            self._erro(HTTPStatus.BAD_REQUEST, "bad_item", str(exc))
+            return
+        except Exception as exc:
+            logger.warning("backlog item falhou: %s", exc)
+            self._erro(HTTPStatus.INTERNAL_SERVER_ERROR, "backlog_failed", str(exc))
+            return
+        self._json(HTTPStatus.OK, {"ok": True, "item": item})
+
+    def _backlog_done(self, corpo: dict[str, Any]) -> None:
+        """POST /backlog/done: fecha o item (executor manual)."""
+        funcao = _opcional(self.app.target, "backlog_concluir")
+        if funcao is None:
+            self._erro(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                "backlog_unavailable",
+                "backlog indisponivel neste motor",
+            )
+            return
+        item_id, erro = self._id_do_corpo(corpo)
+        if erro is not None:
+            return
+        try:
+            item = funcao(item_id)
+        except KeyError:
+            self._erro(
+                HTTPStatus.NOT_FOUND, "unknown_item", f"item de backlog desconhecido: {item_id}"
+            )
+            return
+        except RuntimeError as exc:
+            self._erro(HTTPStatus.SERVICE_UNAVAILABLE, "backlog_disabled", str(exc))
+            return
+        except Exception as exc:
+            logger.warning("backlog done falhou: %s", exc)
+            self._erro(HTTPStatus.INTERNAL_SERVER_ERROR, "backlog_failed", str(exc))
+            return
+        self._json(HTTPStatus.OK, {"ok": True, "item": item})
+
+    def _backlog_remove(self, corpo: dict[str, Any]) -> None:
+        """POST /backlog/remove: apaga o item (banco e `.md`)."""
+        funcao = _opcional(self.app.target, "backlog_remove")
+        if funcao is None:
+            self._erro(
+                HTTPStatus.SERVICE_UNAVAILABLE,
+                "backlog_unavailable",
+                "backlog indisponivel neste motor",
+            )
+            return
+        item_id, erro = self._id_do_corpo(corpo)
+        if erro is not None:
+            return
+        try:
+            removido = funcao(item_id)
+        except RuntimeError as exc:
+            self._erro(HTTPStatus.SERVICE_UNAVAILABLE, "backlog_disabled", str(exc))
+            return
+        except Exception as exc:
+            logger.warning("backlog remove falhou: %s", exc)
+            self._erro(HTTPStatus.INTERNAL_SERVER_ERROR, "backlog_failed", str(exc))
+            return
+        self._json(HTTPStatus.OK, {"ok": True, "removed": bool(removido)})
+
+    def _id_do_corpo(self, corpo: dict[str, Any]) -> tuple[int, bool | None]:
+        """Id inteiro do corpo, respondendo 400 quando falta/nao e numero."""
+        bruto = corpo.get("id")
+        try:
+            if bruto is None:
+                raise TypeError("id ausente")
+            return int(bruto), None
+        except (TypeError, ValueError):
+            self._erro(HTTPStatus.BAD_REQUEST, "missing_id", "informe o id do item")
+            return 0, True
 
     def _mudar_automacao(self, corpo: dict[str, Any]) -> None:
         """Liga/desliga uma automacao (tabela `automations`) ou rotina (`routines`).

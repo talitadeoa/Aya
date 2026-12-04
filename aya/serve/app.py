@@ -532,6 +532,41 @@ class OrchestratorTarget:
             raise RuntimeError("este motor nao tem backlog")
         return dict(adicionar(text, project) or {})
 
+    def backlog_set_project(self, projeto: dict[str, Any]) -> dict[str, Any]:
+        """Cria/atualiza um projeto do backlog (`[[backlog.projetos]]` + `.md`)."""
+        funcao = getattr(self.orch, "backlog_set_project", None)
+        if not callable(funcao):
+            raise RuntimeError("este motor nao tem backlog")
+        return dict(funcao(dict(projeto or {})) or {})
+
+    def backlog_detect(self, pasta: str = "", repo: str = "") -> dict[str, Any]:
+        """Sugestao de projeto a partir de uma pasta/repo (sem gravar)."""
+        funcao = getattr(self.orch, "backlog_detect", None)
+        if not callable(funcao):
+            raise RuntimeError("este motor nao tem backlog")
+        return dict(funcao(pasta, repo) or {})
+
+    def backlog_set_item(self, item_id: int, campos: dict[str, Any]) -> dict[str, Any]:
+        """Edicao do item: tamanho/esforco e executor (banco + `.md`)."""
+        funcao = getattr(self.orch, "backlog_set_item", None)
+        if not callable(funcao):
+            raise RuntimeError("este motor nao tem backlog")
+        return dict(funcao(int(item_id), dict(campos or {})) or {})
+
+    def backlog_concluir(self, item_id: int) -> dict[str, Any]:
+        """Fecha o item (projeto manual): banco + `- [x]` no `.md`."""
+        funcao = getattr(self.orch, "backlog_concluir", None)
+        if not callable(funcao):
+            raise RuntimeError("este motor nao tem backlog")
+        return dict(funcao(int(item_id)) or {})
+
+    def backlog_remove(self, item_id: int) -> bool:
+        """Apaga o item do banco e a linha do `.md`."""
+        funcao = getattr(self.orch, "backlog_remove", None)
+        if not callable(funcao):
+            raise RuntimeError("este motor nao tem backlog")
+        return bool(funcao(int(item_id)))
+
     def backlog_enqueue(self, item_id: int) -> dict[str, Any]:
         """Enfileira o item no worker do pi (o clique no card)."""
         enfileirar = getattr(self.orch, "backlog_enqueue", None)

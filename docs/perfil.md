@@ -104,16 +104,45 @@ max_items = 5
 # arquivo ou glob; uma pasta traz todos os `*.md` dela.
 fontes = ["~/backlog"]
 workspace = "~/pr-workspace"
+# Onde caem os entregáveis de projeto com executor `pasta`
+# (vazio = dentro de `workspace`, em `artefatos/`).
+artifacts_dir = "~/artefatos"
 
+# Um projeto = tipo + executor. `pr` exige repo; `pasta` exige pasta;
+# `manual` só acompanha a lista. Sem executor, ele é derivado.
+[[backlog.projetos]]
+nome = "aya"
+tipo = "codigo"          # codigo | automacao | conteudo | manual
+executor = "pr"          # pr | pasta | manual
+repo = "seu-usuario/aya"
+
+[[backlog.projetos]]
+nome = "animacao"
+tipo = "conteudo"
+executor = "pasta"
+pasta = "~/projetos/animacao"
+
+[[backlog.projetos]]
+nome = "ideias"
+tipo = "manual"
+executor = "manual"
+
+# Mapa legado (ainda vale): projeto -> repositório vira projeto `codigo`/`pr`.
 [backlog.repos]
-aya = "seu-usuario/aya"
+outro = "seu-usuario/outro"
 ```
 
 O backlog é **arquivo**: `~/backlog/aya.md` com `# aya` e `- item` (ou
 `- [x] item`) é o projeto `aya` e a lista dele. Editar o arquivo, escrever
 pelo `/backlog add` ou apagar o arquivo muda o card — o banco guarda só o
-estado do despacho (fila, PR). Sem `[backlog] fontes`, só os itens avulsos do
-chat aparecem.
+estado do despacho (fila, PR/entregável). Sem `[backlog] fontes`, só os itens
+avulsos do chat aparecem.
+
+O item pode declarar esforço (`[rapido]`/`[chato]`/`[criativo]`/`[longo]`) e
+carrega um vínculo invisível (`<!-- aya:N -->`) escrito pela Aya: é ele que
+mantém o status/PR quando o texto do item for reescrito. O parágrafo antes da
+lista é a descrição do projeto (vai para o prompt do pi). Tudo isso é editável
+pelo próprio card do backlog, que grava este bloco TOML por você.
 
 Regras:
 
@@ -136,7 +165,7 @@ Variáveis de ambiente do domínio (todas opcionais):
 | `estudos` | `AYA_ESTUDOS_ENABLED`, `_ENV_FILE`, `_POLL_MINUTES`, `_REMIND_WHEN_LATE`, `_REMIND_AT`, `_MAX_ITEMS` |
 | `briefing` | `AYA_BRIEFING_ENABLED`, `_MORNING_AT`, `_NOON_AT`, `_NOON_UNTIL`, `_MORNING_ROUTINE`, `_MAX_TASKS`, `_EVENING_ENABLED`, `_EVENING_AT`, `_EVENING_UNTIL`, `_EVENING_INSIGHT`, `_MARKET_ENABLED`, `_MARKET_AT`, `_MARKET_UNTIL` |
 | `career` | `AYA_CAREER_ENABLED`, `_AT`, `_UNTIL`, `_MAX_ITEMS`, `_STATE_FILE` |
-| `backlog` | `AYA_BACKLOG_ENABLED`, `_WORKSPACE`, `_GITHUB_OWNER`, `_BASE_BRANCH`, `_PRUNE_DAYS` |
+| `backlog` | `AYA_BACKLOG_ENABLED`, `_WORKSPACE`, `_ARTIFACTS_DIR`, `_GITHUB_OWNER`, `_BASE_BRANCH`, `_PRUNE_DAYS` |
 | `focus` | `AYA_FOCUS_ENABLED`, `_PATH`, `_PROMPT_ON_MOON` |
 | `x` | `AYA_X_ENABLED`, `_SECRETS_DIR` |
 

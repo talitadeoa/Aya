@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 # Versao atual do schema. Incremente ao adicionar novas migracoes em _migrate.
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 13
 
 # v5: conversas separadas por canal (cli, telegram, whatsapp).
 DEFAULT_CHANNEL = "cli"
@@ -191,6 +191,12 @@ class MemoryStore:
                     enabled INTEGER NOT NULL DEFAULT 1,
                     updated_at TEXT NOT NULL
                 );
+
+                -- v13: o backlog deixou de ser "um repo por projeto". Estes dois
+                -- campos dizem QUAL executor roda o item e QUAL foi o entregavel:
+                -- `automacao`/`manual`/`pasta` nao abrem PR nenhum. `artifact`
+                -- guarda o caminho do arquivo (ou a descricao) do que foi feito.
+                -- Tudo com DEFAULT '' para o banco antigo migrar sem linha nova.
                 """
             )
             self._migrate()
@@ -257,6 +263,48 @@ class MemoryStore:
                     self._conn.execute(
                         "ALTER TABLE automations ADD COLUMN params TEXT NOT NULL DEFAULT ''"
                     )
+        if version < 12:
+            # v12: o raciocinio do modelo passa a ficar no turno, para o
+            # historico (web/TUI) mostrar o que a Aya pensou.
+            colunas = {
+                row["name"]
+                for row in self._conn.execute(
+                    "PRAGMA table_info(turns)"
+                ).fetchall()
+            }
+            if "reasoning" not in colunas:
+                with self._conn:
+                    self._conn.execute(
+                        "ALTER TABLE turns ADD COLUMN reasoning TEXT NOT NULL DEFAULT ''"
+                    )
+        if version < 13:
+            # v13: executores do backlog. `executor` diz o que o worker faz
+            # (`pr`/`pasta`/`manual`) e `artifact` guarda o entregavel de quem
+            # nao abre PR. Item antigo fica com `executor=''` ate o proximo
+            # despacho (o job preenche) -- nada e chutado na migracao.
+            colunas = {
+                row["name"]
+                for row in self._conn.execute(
+                    "PRAGMA table_info(backlog_items)"
+                ).fetchall()
+            }
+            with self._conn:
+                if "executor" not in colunas:
+                    self._conn.execute(
+                        "ALTER TABLE backlog_items ADD COLUMN executor TEXT NOT NULL DEFAULT ''"
+                    )
+                if "size" not in colunas:
+                    self._conn.execute(
+                        "ALTER TABLE backlog_items ADD COLUMN size TEXT NOT NULL DEFAULT ''"
+                    )
+                if "artifact" not in colunas:
+                    self._conn.execute(
+                        "ALTER TABLE backlog_items ADD COLUMN artifact TEXT NOT NULL DEFAULT ''"
+                    )
+                self._conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_backlog_executor "
+                    "ON backlog_items(executor, status)"
+                )
         if version < SCHEMA_VERSION:
             self.set_meta("schema_version", str(SCHEMA_VERSION))
 

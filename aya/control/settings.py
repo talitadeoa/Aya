@@ -183,6 +183,14 @@ def _tipo(valor: Any, modelo: BaseModel, nome: str) -> str:
     if isinstance(valor, float):
         return "float"
     if isinstance(valor, list):
+        # Lista de tabelas (`[[backlog.projetos]]`): o painel edita a lista
+        # inteira e a gravacao preserva os blocos do resto do arquivo. Lista
+        # vazia continua sendo tabela se o modelo diz que e (o `<select>` do
+        # painel precisa disto antes do primeiro projeto existir).
+        if any(isinstance(item, BaseModel) for item in valor) or _anotacao_de_tabela(
+            modelo, nome
+        ):
+            return "table"
         return "list"
     anotacao = str(type(modelo).model_fields[nome].annotation)
     if "str" in anotacao:
@@ -191,6 +199,31 @@ def _tipo(valor: Any, modelo: BaseModel, nome: str) -> str:
             return "time"
         return "str"
     return "str"
+
+
+def _anotacao_de_tabela(modelo: BaseModel, nome: str) -> bool:
+    """O campo e `list[AlgumModelo]`? (lista de tabelas do TOML)."""
+    anotacao = str(type(modelo).model_fields[nome].annotation)
+    if "list[" not in anotacao:
+        return False
+    return any(
+        classe.__name__ in anotacao
+        for classe in _modelos_conhecidos(modelo)
+    )
+
+
+def _modelos_conhecidos(modelo: BaseModel) -> list[type[BaseModel]]:
+    """Modelos pydantic visiveis no modulo do modelo (nada de import novo)."""
+    import sys
+
+    modulo = sys.modules.get(type(modelo).__module__)
+    if modulo is None:
+        return []
+    vistos: list[type[BaseModel]] = []
+    for valor in vars(modulo).values():
+        if isinstance(valor, type) and issubclass(valor, BaseModel):
+            vistos.append(valor)
+    return vistos
 
 
 def _options(valor: Any) -> list[Any]:
@@ -237,6 +270,81 @@ def _format(value: Any, tipo: str) -> str:
     if "\n" in texto or "\r" in texto:
         raise ValueError("valor nao pode conter quebra de linha")
     return '"' + texto.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _tipo_simples(valor: Any) -> str:
+    if isinstance(valor, bool):
+        return "bool"
+    if isinstance(valor, int):
+        return "int"
+    if isinstance(valor, float):
+        return "float"
+    if isinstance(valor, list):
+        return "list"
+    return "str"
+
+
+def _tabelas_toml(secao: str, chave: str, entradas: Any) -> list[str]:
+    """Linhas `[[secao.chave]]` + campos de uma lista de tabelas.
+
+    So os campos nao vazios viram linha: o TOML fica legivel (o default de
+    cada campo fica implicito) e a remocao de um campo e so reescrever o bloco.
+    """
+    if not isinstance(entradas, list):
+        raise ValueError("esperava uma lista de tabelas")
+    linhas: list[str] = []
+    for entrada in entradas:
+        if not isinstance(entrada, dict):
+            raise ValueError("esperava uma lista de tabelas")
+        if linhas:
+            linhas.append("")
+        linhas.append(f"[[{secao}.{chave}]]")
+        for nome, valor in entrada.items():
+            if valor in ("", None, [], {}):
+                continue
+            linhas.append(f"{nome} = {_format(valor, _tipo_simples(valor))}")
+    return linhas
+
+
+_AOS_LINE = re.compile(r"^\s*\[\[\s*(?P<nome>[^\]]+?)\s*\]\]\s*(?P<comment>#.*)?$")
+
+
+def _replace_tables(
+    lines: list[str], secao: str, chave: str, entradas: Any
+) -> bool:
+    """Substitui os blocos ``[[secao.chave]]`` pela lista dada.
+
+    Cirurgico: so os blocos daquela chave saem; `[backlog]` e os outros campos
+    (inclusive comentarios) ficam onde estao. Devolve ``False`` quando nao
+existia nenhum bloco (quem chama decide onde inserir).
+    """
+    alvo = f"{secao}.{chave}"
+    novas = _tabelas_toml(secao, chave, entradas)
+    indices = [i for i, linha in enumerate(lines) if (_AOS_LINE.match(linha) and _AOS_LINE.match(linha).group("nome") == alvo)]  # type: ignore[union-attr]
+    if not indices:
+        return False
+    # Remove cada bloco: do cabecalho ate a proxima linha de secao/tabela.
+    remover: set[int] = set()
+    for inicio in indices:
+        fim = inicio
+        for indice in range(inicio + 1, len(lines)):
+            limpa = lines[indice].strip()
+            if limpa.startswith("["):
+                break
+            fim = indice
+        # Nao deixa linha em branco orfa no fim do bloco.
+        while fim > inicio and not lines[fim].strip():
+            fim -= 1
+        remover.update(range(inicio, fim + 1))
+    restantes = [linha for i, linha in enumerate(lines) if i not in remover]
+    if novas:
+        # Insere onde estava o primeiro bloco removido (ou no fim da secao).
+        posicao = min(indices)
+        while posicao > 0 and not restantes[posicao - 1].strip():
+            posicao -= 1
+        restantes[posicao:posicao] = ["", *novas, ""] if posicao else [*novas, ""]
+    lines[:] = restantes
+    return True
 
 
 def _section_bounds(lines: list[str], secao: str) -> tuple[int, int] | None:
@@ -363,6 +471,21 @@ def _coerce(value: Any, tipo: str) -> Any:
         return int(value)
     if tipo == "float":
         return float(value)
+    if tipo == "table":
+        if isinstance(value, list):
+            return value
+        if isinstance(value, str):
+            texto = value.strip()
+            if not texto:
+                return []
+            try:
+                dados = json.loads(texto)
+            except ValueError as exc:
+                raise ValueError(f"lista de tabelas invalida: {value!r}") from exc
+            if not isinstance(dados, list):
+                raise ValueError(f"lista de tabelas invalida: {value!r}")
+            return dados
+        raise ValueError("esperava uma lista de tabelas")
     if tipo == "list":
         if isinstance(value, list):
             return value
@@ -435,7 +558,26 @@ def update(
     else:
         lines = []
 
-    if not _replace_key(lines, section, key, literal):
+    if tipo == "table":
+        # Lista de tabelas: blocos `[[secao.chave]]` (nao cabe numa linha).
+        entradas = [
+            item.model_dump() if hasattr(item, "model_dump") else dict(item)
+            for item in coerced
+        ]
+        if not _replace_tables(lines, section, key, entradas):
+            # Sem bloco ainda: entra no fim do corpo da secao (antes da proxima
+            # secao), para o TOML nao ficar com `[[backlog.projetos]]` depois de
+            # `[telegram]`.
+            limites = _section_bounds(lines, section)
+            if limites is None:
+                lines.extend(["", f"[{section}]"])
+                limite = len(lines)
+            else:
+                limite = limites[1]
+                while limite > limites[0] and not lines[limite - 1].strip():
+                    limite -= 1
+            lines[limite:limite] = ["", *_tabelas_toml(section, key, entradas), ""]
+    elif not _replace_key(lines, section, key, literal):
         if _section_bounds(lines, section) is None:
             _create_section(lines, section, key, literal)
         else:
