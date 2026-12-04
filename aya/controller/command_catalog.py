@@ -105,6 +105,12 @@ COMMANDS: tuple[Command, ...] = (
         ("/preferencias", "/preferências"),
     ),
     Command(
+        "/skill [nome] · /skills",
+        "lista a skill pelo nome ou todas as skills aprendidas na conversa",
+        ("/skill", "/skills", "/habilidade", "/habilidades"),
+        True,
+    ),
+    Command(
         "/consolidar [hoje|ontem|AAAA-MM-DD]",
         "salva a memória do dia no Second Brain",
         ("/consolidar", "/memoria", "/memória"),

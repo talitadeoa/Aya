@@ -59,6 +59,10 @@ TOOL_LABELS = {
     "webfetch": "consultando web",
     "task": "delegando",
     "todowrite": "planejando",
+    "criar_skill": "guardando skill",
+    "ler_skill": "lendo skill",
+    "listar_skills": "listando skills",
+    "criar_automacao": "criando automação",
 }
 
 
@@ -125,6 +129,22 @@ class TurnMixin(OrchestratorContract):
         if not self.cfg.interface.fast_smalltalk:
             return None
         return fast_reply(text, name=self._user_name())
+
+    def _skill_catalog(self) -> str:
+        """Catalogo curto das skills aprendidas, para o prefixo estavel.
+
+        Le do ``AgentClient`` (que tem o ``SkillStore``): o orquestrador nao
+        conhece disco. Falha aqui nao pode derrubar o turno -- um arquivo
+        ilegivel so significa catalogo vazio.
+        """
+        catalogo = getattr(self.client, "skill_catalog", None)
+        if not callable(catalogo):
+            return ""
+        try:
+            return str(catalogo() or "")
+        except Exception:  # pragma: no cover - depende do disco
+            self.logger.warning("catalogo de skills indisponivel", exc_info=True)
+            return ""
 
     @staticmethod
     def _is_short_prompt(text: str) -> bool:
@@ -226,6 +246,7 @@ class TurnMixin(OrchestratorContract):
             user_name=user_name(self.cfg),
             installed=adaptive_section(self.cfg),
             project_context=self._project_context(),
+            skills=self._skill_catalog(),
         )
         model = route_model(
             text,

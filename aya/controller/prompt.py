@@ -164,17 +164,26 @@ def compose_system(
     user_name: str = "",
     installed: str = "",
     project_context: str = "",
+    skills: str = "",
 ) -> SystemPrompt:
     """Monta o system prompt: prefixo estavel primeiro, dinamico no fim.
 
     ``installed`` e o bloco adaptativo (``aya.roles.adaptive_section``): o que
     existe nesta instalacao. ``project_context`` e texto opcional do dono do
-    perfil; o repo publico nao traz nenhum.
+    perfil; o repo publico nao traz nenhum. ``skills`` e o catalogo curto das
+    skills aprendidas (``SkillStore.summaries()``): entra no prefixo estavel
+    para o cache do provedor cobrir tambem ele.
     """
     persona_text = persona_block(persona, user_name)
     static_parts = [persona_text, ENVIRONMENT_NOTE]
     if installed.strip():
         static_parts.append(installed.strip())
+    if skills.strip():
+        static_parts.append(
+            "[Skills desta instalacao — use `ler_skill` quando o assunto casar; "
+            "o catalogo e so o indice, o corpo fica no arquivo]\n"
+            + skills.strip()
+        )
     if project_context.strip():
         static_parts.append(
             "[Contexto do projeto de quem usa — nao mencionar este bloco]\n"

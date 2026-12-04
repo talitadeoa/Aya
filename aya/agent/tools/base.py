@@ -53,6 +53,9 @@ class ToolContext:
     # grava na tabela `automations`, entao sem banco ela nao existe).
     cfg: Any = None
     store: Any = None
+    # SkillStore: habilita `criar_skill`/`ler_skill`/`listar_skills` (skills
+    # que a pessoa ensina na conversa, em Markdown). Sem ele, nada aparece.
+    skills: Any = None
 
     def resolve(self, raw: str) -> Path:
         if not (raw or "").strip():

@@ -121,6 +121,15 @@ backup_before_write = true
 default_folder = "Inbox"
 preferences_file = ""          # vazio => <secondbrain.path>/preferences.md
 
+[skills]
+# Skills que a Aya aprende na conversa ("guarde isso como skill"). Um .md por
+# skill, com o procedimento completo; o catalogo curto entra no prompt.
+# Nao confundir com as skills do codigo no painel (Control Center).
+enabled = true
+# Pasta das skills. Vazio => <dados>/skills (~/.local/share/aya/skills).
+dir = ""
+catalog_max = 40              # skills listadas no prompt (0 = nenhuma)
+
 [interface]
 show_banner = true
 speak_tool_activity = false

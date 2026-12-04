@@ -38,6 +38,7 @@ from aya.config.models import (
     SecondBrainConfig,
     SecretsConfig,
     ServeConfig,
+    SkillsConfig,
     STTConfig,
     TelegramConfig,
     TTSConfig,
@@ -65,6 +66,7 @@ class Config(BaseModel):
     pi: PiConfig = Field(default_factory=PiConfig)
     secrets: SecretsConfig = Field(default_factory=SecretsConfig)
     profile: ProfileConfig = Field(default_factory=ProfileConfig)
+    skills: SkillsConfig = Field(default_factory=SkillsConfig)
 
     # Secoes de topo do TOML que o nucleo nao conhece (`[agenda]`, `[estudos]`,
     # `[backlog]`, `[career]`, `[briefing]`...). Ficam aqui, cruas, e o pacote
@@ -153,6 +155,12 @@ class Config(BaseModel):
 
     def audiobook_outbox(self) -> Path:
         return self.audiobook.outbox_path(self.resolved_data_dir())
+
+    def skills_path(self) -> Path:
+        """Pasta das skills aprendidas (``[skills] dir`` ou dados/skills)."""
+        if self.skills.dir.strip():
+            return Path(self.skills.dir).expanduser().resolve()
+        return self.resolved_data_dir() / "skills"
 
     def secrets_dir(self) -> Path:
         if self.secrets.dir.strip():

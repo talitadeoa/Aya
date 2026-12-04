@@ -61,6 +61,7 @@ from aya.agent.types import (
 )
 from aya.config import Config, normalizar_thinking
 from aya.identity import user_name
+from aya.skills.store import SkillStore
 
 
 class AgentClient:
@@ -71,6 +72,9 @@ class AgentClient:
         self._events: asyncio.Queue[Event] = asyncio.Queue()
         self._sessions: dict[str, AgentSession] = {}
         self._store = SessionStore(cfg.resolved_data_dir() / "sessions")
+        # Skills que a pessoa ensina na conversa: o catalogo curto entra no
+        # prompt (``skill_catalog``) e as ferramentas so existem com o store.
+        self.skills = SkillStore.from_config(cfg)
         self._tool_context = ToolContext(
             self.directory,
             cfg.agent.allow_outside_project,
@@ -84,6 +88,7 @@ class AgentClient:
             pi=cfg.pi,
             x=(cfg.extras or {}).get("x"),
             cfg=cfg,
+            skills=self.skills,
         )
         self.tools: ToolSet = (
             build_tools(self._tool_context) if cfg.agent.tools else ToolSet()
@@ -111,6 +116,26 @@ class AgentClient:
     def set_audiobook_watch(self, callback: Any) -> None:
         """Canal entrega o MP3: callback(task, job) quando a narracao termina."""
         self._tool_context.audiobook_watch = callback
+
+    def skill_catalog(self, limit: int | None = None) -> str:
+        """Catalogo curto das skills aprendidas, para o prompt.
+
+        Devolve o texto pronto (uma linha por skill) ou vazio quando nao ha
+        skill nenhuma. Quem le e ``controller/prompt.py``; a leitura e barata
+        porque ``SkillStore`` guarda o catalogo por mtime da pasta.
+        """
+        if self.skills is None:
+            return ""
+        from aya.skills.store import CATALOG_MAX
+
+        if limit is None:
+            limit = int(getattr(self.cfg.skills, "catalog_max", CATALOG_MAX) or 0)
+        if limit <= 0:
+            return ""
+        itens = self.skills.summaries(limit=limit)
+        if not itens:
+            return ""
+        return "\n".join(item.catalog_line() for item in itens)
 
     # ------------------------------------------------------------------ config
     @property

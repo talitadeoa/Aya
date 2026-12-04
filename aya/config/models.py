@@ -430,6 +430,26 @@ class ServeConfig(BaseModel):
         return not self.allow_remote or not self.token.strip()
 
 
+class SkillsConfig(BaseModel):
+    """Skills que a Aya aprende na conversa (playbooks em Markdown).
+
+    Nao confundir com os descritores de ``aya/control/skills.py`` (o que o
+    codigo ja faz, para o painel): aqui e o que a pessoa ensinou no chat e a
+    Aya guardou como procedimento reutilizavel. O catalogo curto entra no
+    prompt; o corpo completo, so quando a ferramenta ``ler_skill`` e chamada.
+    """
+
+    model_config = ConfigDict(extra="ignore")
+
+    # Desligado = nenhuma ferramenta de skill e nada no prompt.
+    enabled: bool = True
+    # Pasta das skills. Vazio => <AYA_DATA_DIR>/skills.
+    dir: str = ""
+    # Quantas skills entram no catalogo do prompt (0 = nao lista nenhuma).
+    # O resto continua acessivel por `ler_skill`; o catalogo e so a dica.
+    catalog_max: int = 40
+
+
 class ProfileConfig(BaseModel):
     """Perfil pessoal: pasta + pacote Python que instala as capacidades.
 

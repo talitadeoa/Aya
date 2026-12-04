@@ -162,6 +162,8 @@ class CommandsMixin(OrchestratorContract):
         elif command in {"/preferencias", "/preferências"}:
             text = self.brain.load_preferences()
             self.ui.print_markdown(text or "(sem preferências registradas)", "Preferências")
+        elif command in {"/skill", "/skills", "/habilidade", "/habilidades"}:
+            await self._show_skills(argument)
         elif command == "/confirmar":
             self._toggle_create_confirmation(argument)
         elif command in {"/autoaprovar", "/autoapprove"}:
@@ -173,6 +175,41 @@ class CommandsMixin(OrchestratorContract):
                 return True
             self.ui.warning(f"comando desconhecido: {command} (use /ajuda)")
         return False
+
+    async def _show_skills(self, argument: str) -> None:
+        """`/skill [nome]`: lista as skills aprendidas ou mostra uma delas.
+
+        A fonte e o disco (``SkillStore``): nada de cache aqui, senao a skill
+        recem-salva nao apareceria. Sem skills ligadas ou sem nenhuma salva, a
+        resposta diz o que fazer para criar a proxima.
+        """
+        store = getattr(self.client, "skills", None)
+        if store is None:
+            self.ui.info("skills desligadas ([skills] enabled = false no config.toml)")
+            return
+        pedido = argument.strip()
+        if pedido:
+            try:
+                skill = await asyncio.to_thread(store.get, pedido)
+            except Exception as exc:
+                self.ui.warning(str(exc))
+                return
+            self.ui.print_markdown(skill.render(), f"Skill: {skill.name}")
+            return
+        itens = await asyncio.to_thread(store.all)
+        if not itens:
+            self.ui.info(
+                "nenhuma skill aprendida ainda. Na conversa, peça \"guarde isso "
+                "como skill\" depois de um procedimento que funcionou."
+            )
+            return
+        linhas = [
+            f"- **{item.name}** (`{item.slug}`): {item.description}" for item in itens
+        ]
+        self.ui.print_markdown(
+            "\n".join(linhas) + "\n\nUse `/skill <nome>` para ver o passo a passo.",
+            f"Skills aprendidas ({len(itens)})",
+        )
 
     async def _show_status(self) -> None:
         health = await self.client.health()
