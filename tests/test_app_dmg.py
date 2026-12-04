@@ -89,6 +89,22 @@ def test_icone_da_casca_vem_do_web():
     assert 'aya/serve/static/icon.png' in texto
 
 
+def test_icone_grande_sai_do_vetor():
+    """512/1024 do `.icns` vem do `icon.svg`: o PNG tem so 240x240.
+
+    Ampliar 240 para 1024 no `sips` deixava o icone do Dock serrilhado. Os
+    tamanhos grandes sao rasterizados do vetor e os pequenos (16..256) usam o
+    PNG; sem o SVG o script cai no PNG ampliado em vez de falhar.
+    """
+    texto = SCRIPT.read_text(encoding="utf-8")
+    assert 'VETOR="$RAIZ/aya/serve/static/icon.svg"' in texto
+    assert "fonte_icone()" in texto
+    # O corte de tamanho e o fallback estao explicitos.
+    assert '[[ $tam -ge 512 && -f "$VETOR" ]]' in texto
+    assert 'sips -s format png -Z "$tam" "$VETOR"' in texto
+    assert 'sips -z "$tam" "$tam" "$ICONE"' in texto
+
+
 def test_build_dry_run_nao_toca_no_disco(tmp_path: Path):
     """`--dry-run` imprime os passos sem compilar nem criar build/.
 

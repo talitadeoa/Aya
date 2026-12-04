@@ -135,10 +135,24 @@ exe clang -framework Cocoa -framework WebKit -fobjc-arc \
 
 passo "gerando o icone .icns a partir de $ICONE"
 exe mkdir -p "$BUILD/AppIcon.iconset"
+# O `icon.png` e 240x240: ampliar isso para 1024 dava icone serrilhado no Dock.
+# O `icon.svg` e a MESMA arte em vetor, entao 512/1024 saem do SVG (sips
+# rasteriza) e os tamanhos pequenos usam a arte nitida que veio do PNG. Sem
+# SVG (ou sem rasterizador) cai de volta no PNG ampliado: o build nao para.
+VETOR="$RAIZ/aya/serve/static/icon.svg"
+fonte_icone() {
+    local tam="$1"
+    if [[ $tam -ge 512 && -f "$VETOR" ]] && [[ $DRY -eq 0 ]]; then
+        if sips -s format png -Z "$tam" "$VETOR" --out "$2" >/dev/null 2>&1; then
+            return 0
+        fi
+    fi
+    exe sips -z "$tam" "$tam" "$ICONE" --out "$2" >/dev/null
+}
 # Conjunto completo exigido pelo iconutil: base + @2x para cada tamanho.
 for tam in 16 32 128 256 512; do
-    exe sips -z "$tam" "$tam" "$ICONE" --out "$BUILD/AppIcon.iconset/icon_${tam}x${tam}.png" >/dev/null
-    exe sips -z "$((tam * 2))" "$((tam * 2))" "$ICONE" --out "$BUILD/AppIcon.iconset/icon_${tam}x${tam}@2x.png" >/dev/null
+    fonte_icone "$tam" "$BUILD/AppIcon.iconset/icon_${tam}x${tam}.png"
+    fonte_icone "$((tam * 2))" "$BUILD/AppIcon.iconset/icon_${tam}x${tam}@2x.png"
 done
 exe iconutil -c icns "$BUILD/AppIcon.iconset" -o "$RESOURCES/AppIcon.icns"
 exe rm -rf "$BUILD/AppIcon.iconset"
