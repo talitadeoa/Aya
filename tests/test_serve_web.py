@@ -164,15 +164,19 @@ def test_el_achata_listas_de_filhos():
 def test_botao_de_voz_no_html():
     """O modo voz e um contrato entre HTML, JS e rotas `/voice/*`.
 
-    O botao mora no composer, ao lado do enviar, e o icone e a estrelinha
-    (`/static/star.png`) — nao o emoji de microfone.
+    O botao mora no composer (o canto direito, onde antes ficava `enviar`) e o
+    icone e a estrelinha (`/static/star.png`) — nao o emoji de microfone.
     """
     texto, _ = _html()
     assert 'id="btn-voz"' in texto and 'hidden' in texto.split('id="btn-voz"')[1][:200]
-    # Do lado do enviar: o botao esta dentro do `.composer`.
+    # Dentro do `.composer`: no desktop só a voz (o Enter envia); o botao
+    # `enviar` e do toque e o CSS so o mostra em tela pequena/`pointer: coarse`.
     composer = texto.split('class="composer"')[1].split("</div>")[0]
     assert 'id="btn-voz"' in composer and 'id="enviar"' in composer
-    assert composer.index('id="enviar"') > composer.index('id="btn-voz"')
+    assert composer.index('id="enviar"') < composer.index('id="btn-voz"')
+    assert "#enviar { display: none; }" in texto
+    assert "@media (max-width: 820px), (pointer: coarse) { #enviar { display: inline-block; } }" in texto
+    assert '$("#enviar").addEventListener("click", enviar)' in texto
     # Estrelinha em PNG, sem emoji de microfone.
     assert '/static/star.png' in texto
     assert "🎙" not in texto
@@ -851,10 +855,44 @@ def test_cartao_do_motor_mostra_rotulo_e_raciocinio():
 
     js, _ = web.static_asset("shared.js")
     texto = js.decode("utf-8")
-    trecho = texto.split("cartao(engine)")[1].split("thinking: THINKING")[0]
+    trecho = texto.split("cartao(engine, opcoes = {})")[1].split("thinking: THINKING")[0]
     assert "dados.provider_label" in trecho
     assert "raciocínio" in trecho
     assert "motor · trocar" in trecho
+    # O cartao recolhe pela seta (`opcoes.aberto`), sem perder o clique do menu.
+    assert "opcoes.aberto" in trecho
+    assert "seta(aberto" in trecho
+
+
+def test_cards_do_aside_tem_seta_de_recolher():
+    """Todo card do aside recolhe pela seta, e o redesenho do SSE nao reabre.
+
+    O contrato: um unico componente de seta (`Aya.seta`, `aria-expanded`,
+    `stopPropagation` para nao disparar o clique que abre a tela) e o estado
+    de aberto/fechado em `estado.cards`, consultado na hora de desenhar.
+    """
+    from aya.serve import web
+
+    js, _ = web.static_asset("shared.js")
+    texto_js = js.decode("utf-8")
+    assert "function seta(aberto, aoAlternar, rotulo = \"\")" in texto_js
+    assert '"aria-expanded": aberto ? "true" : "false"' in texto_js
+    assert "evento.stopPropagation()" in texto_js
+    assert "window.Aya = { api, auth, el, header, instances, seta, temas, texto };" in texto_js
+
+    texto, coletor = _html()
+    assert "cards: { motor: true, automacoes: true, busca: true }" in texto
+    assert "function alternarCard(id)" in texto
+    # Motor e automacoes consultam o estado ao desenhar (nao no clique).
+    assert 'estado.cards.motor !== false' in texto
+    assert 'estado.cards.automacoes !== false' in texto
+    assert "function pintarCardAutomacoes()" in texto
+    # O card de busca tambem recolhe (o input nao e recriado: so o hidden).
+    assert "busca-card" in coletor.ids and "busca-seta" in coletor.ids
+    assert "busca-corpo" in coletor.ids
+    assert "function pintarCardBusca()" in texto
+    # A seta e um <button> dentro do cabecalho: clique nela nao navega.
+    assert 'evento.target.closest("button.seta")' in texto
 
 
 def test_painel_tem_seletor_de_provedor_chave_e_raciocinio():

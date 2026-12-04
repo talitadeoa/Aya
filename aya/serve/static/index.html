@@ -48,25 +48,21 @@
   select.pill { color: var(--fg); font: inherit; font-size: 12px; }
   .instancia { display: inline-flex; align-items: center; gap: 6px; }
   .instancia-status:empty { display: none; }
-  #sessoes-lista, #modos-lista, #idiomas-lista {
+  #sessoes-lista, #idiomas-lista {
     list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto;
-  }  #sessoes-lista li, #modos-lista li, #idiomas-lista li {
+  }  #sessoes-lista li, #idiomas-lista li {
     padding: 7px 9px; border-radius: 8px; font-size: 13px; cursor: pointer;
   }
-  #sessoes-lista li:hover, #modos-lista li:hover,
-  #idiomas-lista li:hover { background: var(--panel2); }
-  #sessoes-lista li.atual, #modos-lista li.atual,
-  #idiomas-lista li.atual { color: var(--accent); font-weight: bold; }
+  #sessoes-lista li:hover, #idiomas-lista li:hover { background: var(--panel2); }
+  #sessoes-lista li.atual, #idiomas-lista li.atual { color: var(--accent); font-weight: bold; }
   #sessoes-lista li.atual::before,
-  #modos-lista li.atual::before, #idiomas-lista li.atual::before { content: "● "; }
+  #idiomas-lista li.atual::before { content: "● "; }
   #sessoes-lista li:not(.atual)::before,
-  #modos-lista li:not(.atual)::before,
   #idiomas-lista li:not(.atual)::before { content: "○ "; color: var(--dim); }
-  #sessoes-lista p, #modos-lista p, #idiomas-lista p {
+  #sessoes-lista p, #idiomas-lista p {
     color: var(--dim); font-size: 13px; padding: 8px 4px;
   }
   .sessao-meta { font-size: 11px; color: var(--dim); font-family: var(--mono); }
-  .modo-resumo { font-size: 12px; color: var(--dim); }
   #status { flex: 1; color: var(--dim); font-size: 13px; overflow: hidden;
             text-overflow: ellipsis; white-space: nowrap; min-width: 8ch; }
   /* Tela propria de automacoes (`#automacoes` na URL): ocupa o lugar do
@@ -113,9 +109,27 @@
           padding: 14px; display: flex; flex-direction: column; gap: 10px; }
   .cartao-motor { border: 1px solid var(--line); border-radius: 10px; padding: 10px;
                   background: var(--bg); display: flex; flex-direction: column; gap: 4px; }
+  /* Todo card do aside tem a seta de recolher no cabecalho. O resto do
+     cabecalho continua sendo o alvo do clique (abre a tela ou o menu). */
+  .cartao-motor .topo { display: flex; align-items: center; gap: 8px; }
+  .cartao-motor .topo .nome { flex: 1; min-width: 0; }
+  .cartao-motor .topo .resumo { font-family: var(--mono); font-size: 11px;
+                              color: var(--dim); white-space: nowrap; overflow: hidden;
+                              text-overflow: ellipsis; max-width: 55%; }
+  button.seta {
+    flex-shrink: 0; min-width: 18px; padding: 0 4px; background: none; border: 0;
+    color: var(--dim); font: inherit; font-size: 11px; line-height: 1.4; cursor: pointer;
+  }
+  button.seta:hover, button.seta:focus-visible { color: var(--accent); }
+  .cartao-motor .corpo { display: flex; flex-direction: column; gap: 4px; }
+  .cartao-motor.recolhido { padding: 8px 10px; }
+  #busca-corpo { display: flex; flex-direction: column; gap: 8px; }
+  #busca-corpo[hidden] { display: none; }
   /* O card de automacoes e um botao: o clique abre a tela `#automacoes`. */
   #automacoes .cartao-motor { cursor: pointer; }
   #automacoes .cartao-motor:hover { border-color: var(--accent); }
+  /* A seta recolhe: ela nao pode herdar o clique que abre a tela. */
+  #automacoes .cartao-motor .topo .seta { cursor: pointer; }
   .cartao-motor .linha-info { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
   .cartao-motor .linha-info span:last-child { font-family: var(--mono); text-align: right;
                                               overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -164,7 +178,11 @@
   button.primario { background: var(--accent); color: var(--sobre-accent); border-color: var(--accent); font-weight: 600; }
   button.perigo { color: var(--err); }
   button:disabled { opacity: .5; cursor: default; }
-  /* Voz do lado do enviar: mesma altura do botao primario, estrelinha + rotulo. */
+  /* Enviar: o Enter ja envia no teclado fisico, entao o botao e do toque —
+     so aparece em telas pequenas (celular). Em desktop ele nao ocupa o canto. */
+  #enviar { display: none; }
+  @media (max-width: 820px), (pointer: coarse) { #enviar { display: inline-block; } }
+  /* Voz no canto do composer: mesma altura do campo, estrelinha + rotulo. */
   button.voz {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 8px 12px; border-radius: 9px; background: var(--panel2);
@@ -245,7 +263,7 @@
   .tag.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
   .tag.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, var(--line)); }
   /* Modo voz: a estrelinha e o sinal de estado (ouvindo/transcrito/falando/mudo).
-     O botao mora no composer, ao lado do enviar. */
+     O botao mora no composer, no canto do campo. */
   button.voz.ok { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
   button.voz.ouvindo {
     color: var(--accent); border-color: var(--accent);
@@ -266,7 +284,6 @@
   <h1>aya</h1>
   <span id="conexao" class="pill off">desconectada</span>
   <span id="slot-instancia"></span>
-  <button id="modo" class="pill" type="button" hidden title="trocar o modo/persona"></button>
   <span id="status"></span>
   <button id="btn-sessoes" class="pill" type="button" title="abrir uma conversa anterior">sessões</button>
   <button id="btn-nova" class="pill" type="button" title="comecar uma conversa nova">+ nova</button>
@@ -288,11 +305,19 @@
          monta o card aqui e a tela em `#view-perfil`. Sem perfil, ficam vazios
          e o web e so chat + automacoes. -->
     <div id="view-slots"></div>
-    <div id="busca">
-      <input id="q" type="search" placeholder="buscar no Second Brain" autocomplete="off">
+    <div id="busca-card" class="cartao-motor">
+      <div class="topo">
+        <span id="busca-seta"></span>
+        <span class="nome dica">Second Brain</span>
+      </div>
+      <div id="busca-corpo">
+        <div id="busca">
+          <input id="q" type="search" placeholder="buscar no Second Brain" autocomplete="off">
+        </div>
+        <div id="resultados"><p class="dica">A busca abre o trecho exato da nota.</p></div>
+        <p class="dica" id="notas"></p>
+      </div>
     </div>
-    <div id="resultados"><p class="dica">A busca abre o trecho exato da nota.</p></div>
-    <p class="dica" id="notas"></p>
   </aside>
 </main>
 
@@ -313,23 +338,27 @@
   <div id="auto-rotinas"></div>
 </section>
 
-<!-- Container das telas do perfil (botao do header, ex.: "backlog"). Como a
-     tela de automacoes: nao e dialog, o hash (`#backlog`) e a fonte de verdade
-     (F5 e o voltar do navegador continuam nela). Quem monta o conteudo e o
-     `.js` declarado em `Capability.views`; sem perfil, fica vazio. -->
+<!-- Container das telas do perfil (ex.: a tela `#backlog`). Como a tela de
+     automacoes: nao e dialog, o hash (`#backlog`) e a fonte de verdade (F5 e o
+     voltar do navegador continuam nela). Quem monta o conteudo e o `.js`
+     declarado em `Capability.views`; sem perfil, fica vazio. -->
 <section id="view-perfil" data-view hidden aria-label="Telas do perfil"></section>
 
 <footer>
   <div id="comandos" hidden role="listbox" aria-label="comandos"></div>
   <div class="composer">
     <textarea id="entrada" rows="1" placeholder="Escreva para a Aya…  (Enter envia, Shift+Enter quebra linha, / mostra os comandos)"></textarea>
-    <!-- Modo voz do lado do enviar. A estrelinha e o estado do modo (a cor vem
-         de `vozEstado`); o botao so aparece quando `GET /voice` responde. -->
+    <!-- Enviar: so no toque/celular (o CSS esconde em telas grandes); no
+         teclado fisico quem envia e o Enter. -->
+    <button id="enviar" class="primario" type="button"
+            title="enviar a mensagem (no teclado, Enter)">enviar</button>
+    <!-- Modo voz no canto do composer (o Enter e o envio). A estrelinha e o
+         estado do modo (a cor vem de `vozEstado`); o botao so aparece quando
+         `GET /voice` responde. -->
     <button id="btn-voz" class="voz" type="button" hidden
             title="modo voz: fala com a Aya pelo microfone">
       <img src="/static/star.png" alt="" width="16" height="16">voz
     </button>
-    <button id="enviar" class="primario">enviar</button>
   </div>
 </footer>
 
@@ -387,15 +416,6 @@
   </form>
 </dialog>
 
-<dialog id="modos">
-  <form method="dialog">
-    <h2>Modo (persona)</h2>
-    <p>O modo muda a diretriz do prompt; a conversa atual continua.</p>
-    <ul id="modos-lista"><li>consultando…</li></ul>
-    <div class="linha"><button value="cancelar" formnovalidate>fechar</button></div>
-  </form>
-</dialog>
-
 <dialog id="sessoes">
   <form method="dialog">
     <h2>Sessões</h2>
@@ -423,7 +443,7 @@
 <script src="/static/shared.js"></script>
 <script>
 "use strict";
-const { api, auth, header, instances, temas, texto } = window.Aya;
+const { api, auth, header, instances, seta, temas, texto } = window.Aya;
 const $ = (sel) => document.querySelector(sel);
 const chat = $("#chat");
 const entrada = $("#entrada");
@@ -443,6 +463,9 @@ const estado = {
   idiomas: [],      // `GET /languages` (rotulo/chave do eco)
   idioma: "zh",     // idioma de eco em uso (o escolhido, mesmo desligado)
   userLocal: null,  // bolha do usuário desenhada no envio (o evento `user` repete)
+  // Cards do aside: cada um tem a seta de recolher e o corpo escondido. O
+  // estado vive na tela para o redesenho do SSE nao reabrir o que foi fechado.
+  cards: { motor: true, automacoes: true, busca: true },
   ocupado: false,   // turno em andamento (run_started -> run_finished)
   textoFinal: "",   // última resposta da Aya no turno (vira áudio no modo voz)
   voz: {
@@ -694,18 +717,17 @@ async function garantirSessao() {
 function pintarMotor(engine) {
   estado.engine = engine || {};
   const dados = estado.engine;
-  // Modelo, provedor e chave NAO ficam no header (poluiam a linha): o estado
-  // do motor aparece no cartao do aside (`header.cartao`, abaixo) e a troca
-  // de modelo continua pelo `/modelo` e pelo F6 da TUI. No header, so o modo.
-  header.pintar(dados, {
-    instancia: null, // o seletor do header já mostra o nome
-    modo: "#modo",
-  });
-  $("#modo").hidden = !dados.mode;
+  // Nada do motor no header (poluia a linha): o estado aparece no cartao do
+  // aside (`header.cartao`, abaixo) e a troca de modelo continua pelo
+  // `/modelo` e pelo F6 da TUI. O modo tambem: o pill do header saiu e quem
+  // mostra/lista personas e o `/modo` do chat.
+  header.pintar(dados, { instancia: null }); // o seletor do header já mostra o nome
   pintarIdiomas(dados.languages, dados.chinese, dados.language);
 
-  $("#modo").textContent = dados.mode ? "modo: " + dados.mode : "";
-  const cartao = header.cartao(dados);
+  const cartao = header.cartao(dados, {
+    aberto: estado.cards.motor !== false,
+    aoAlternar: () => alternarCard("motor"),
+  });
   // O cartao E o botao do menu do motor (provedor, modelo, chave, raciocinio):
   // o clique abre `#motor-config`. `<button>` e nao `<div onclick>` para o
   // teclado (Tab + Enter) e o leitor de tela funcionarem sem JS extra.
@@ -715,6 +737,9 @@ function pintarMotor(engine) {
   cartao.title = "provedor, modelo, chave e raciocínio";
   cartao.addEventListener("click", abrirMotor);
   cartao.addEventListener("keydown", (evento) => {
+    // A seta e um botao dentro do cartao: o Enter dela recolhe e nao pode
+    // abrir o menu (o keydown sobe para o cartao).
+    if (evento.target !== cartao) return;
     if (evento.key === "Enter" || evento.key === " ") {
       evento.preventDefault();
       abrirMotor();
@@ -888,6 +913,9 @@ function contextoDoPerfil(item) {
     irParaTela,
     voltarAoChat,
     rolar,
+    // Seta de recolher dos cards (`Aya.seta`): o perfil usa a mesma, entao o
+    // card do backlog recolhe igual ao do motor e ao de automacoes.
+    seta,
     // A tela decide se o botao do header faz sentido neste motor (rota 503?).
     mostrarBotao: (visivel) => {
       const id = moduloDe(item.id)?.botao?.id;
@@ -1006,35 +1034,70 @@ function voltarAoChat() {
   entrada.focus();
 }
 
+/** Abre/fecha um card do aside e redesenha SO ele (sem passar pela API). */
+function alternarCard(id) {
+  estado.cards[id] = estado.cards[id] === false;
+  if (id === "automacoes") pintarCardAutomacoes();
+  else if (id === "motor") pintarMotor(estado.engine || {});
+  else if (id === "busca") pintarCardBusca();
+  else {
+    // Card de tela do perfil: o modulo redesenha o seu.
+    carregarCardsDoPerfil();
+  }
+}
+
 /** Card lateral com as próximas execuções (o próprio card é que abre a tela). */
 async function carregarAutomacoes() {
-  const alvo = $("#automacoes");
   const lista = await agendaAutomacoes();
+  estado.agenda = lista;
+  pintarCardAutomacoes();
+}
+
+/**
+ * Desenha o card de automacoes a partir do ultimo `GET /automations`.
+ *
+ * Recolhido, o card e so a seta + o resumo (ligadas/total + a proxima);
+ * aberto, lista as proximas, as que nao rodaram e as falhas. A seta NAO abre
+ * a tela: quem navega para `#automacoes` e o resto do cabecalho.
+ */
+function pintarCardAutomacoes() {
+  const alvo = $("#automacoes");
+  const lista = estado.agenda;
   if (!lista) {
     alvo.replaceChildren();
     return;
   }
-  const proximas = lista
-    .filter((item) => item.enabled && item.next_run)
+  const aberto = estado.cards.automacoes !== false;
+  const ligadas = lista.filter((item) => item.enabled);
+  const proximas = ligadas
+    .filter((item) => item.next_run)
     .sort((a, b) => String(a.next_run).localeCompare(String(b.next_run)))
     .slice(0, 3);
   const atrasadas = lista.filter((item) => item.status === "missed");
   const falhas = lista.filter((item) => (item.last_run || {}).status === "failed");
-  alvo.replaceChildren(window.Aya.el("div", { class: "cartao-motor" },
-    window.Aya.el("div", { class: "dica", title: "abrir a tela de automacoes" },
-      "automações · " + lista.filter((item) => item.enabled).length + "/" + lista.length + " ligadas · abrir"),
-    ...proximas.map((item) =>
-      window.Aya.el("div", { class: "linha-info" },
-        window.Aya.el("span", { class: "dica" }, item.name),
-        window.Aya.el("span", {}, dataCurta(item.next_run)))),
-    atrasadas.length
-      ? window.Aya.el("div", { class: "notice warning" },
-          atrasadas.length + " não rodaram: " + atrasadas.map((i) => i.name).join(", "))
-      : null,
-    falhas.length
-      ? window.Aya.el("div", { class: "notice error" },
-          falhas.length + " falharam na última rodada: " + falhas.map((i) => i.name).join(", "))
-      : null,
+  const resumo = lista.filter((item) => item.enabled).length + "/" + lista.length + " ligadas";
+  alvo.replaceChildren(window.Aya.el("div", {
+    class: "cartao-motor" + (aberto ? "" : " recolhido"),
+    title: "abrir a tela de automacoes",
+  },
+    window.Aya.el("div", { class: "topo" },
+      seta(aberto, () => alternarCard("automacoes"), "as automações"),
+      window.Aya.el("span", { class: "nome dica" }, "automações"),
+      window.Aya.el("span", { class: "resumo" }, resumo)),
+    aberto ? [
+      ...proximas.map((item) =>
+        window.Aya.el("div", { class: "linha-info" },
+          window.Aya.el("span", { class: "dica" }, item.name),
+          window.Aya.el("span", {}, dataCurta(item.next_run)))),
+      atrasadas.length
+        ? window.Aya.el("div", { class: "notice warning" },
+            atrasadas.length + " não rodaram: " + atrasadas.map((i) => i.name).join(", "))
+        : null,
+      falhas.length
+        ? window.Aya.el("div", { class: "notice error" },
+            falhas.length + " falharam na última rodada: " + falhas.map((i) => i.name).join(", "))
+        : null,
+    ] : null,
   ));
 }
 
@@ -1645,6 +1708,24 @@ async function enviar() {
   }
 }
 
+/**
+ * Card da busca: a seta abre/fecha o campo e os resultados.
+ *
+ * O input nao e recriado (o valor e o foco ficam); so o `hidden` do corpo
+ * muda. Recolhido, o card continua sendo o lugar de onde a busca sai.
+ */
+function pintarCardBusca() {
+  const aberto = estado.cards.busca !== false;
+  const corpo = $("#busca-corpo");
+  if (corpo) corpo.hidden = !aberto;
+  const slot = $("#busca-seta");
+  const card = $("#busca-card");
+  if (card) card.classList.toggle("recolhido", !aberto);
+  if (slot) {
+    slot.replaceChildren(seta(aberto, () => alternarCard("busca"), "a busca"));
+  }
+}
+
 async function buscar() {
   const q = $("#q").value.trim();
   const resultados = $("#resultados");
@@ -1851,7 +1932,7 @@ const VOZ_WAV_HZ = 16000;   // taxa que o servidor (e o Whisper) esperam
  *
  * Enter NUNCA silencia: ele envia a transcrição (a da caixa ou a que o
  * servidor devolver ao encerrar a janela). Quem abre e fecha o microfone é a
- * tecla `M` (ou o botão da estrelinha, ao lado do enviar).
+ * tecla `M` (ou o botão da estrelinha, no canto do composer).
  */
 async function carregarVoz() {
   const botao = $("#btn-voz");
@@ -2348,7 +2429,8 @@ function alternarVoz() {
 /**
  * Enter no modo voz. Devolve true quando ele já decidiu (não envia texto).
  *
- * Enter é o botão "enviar" do modo voz — ele nunca cala o microfone:
+ * Enter e o "enviar" do modo voz (e do teclado em geral; o botao `enviar`
+ * existe so em tela pequena, para o toque): ele nunca cala o microfone:
  *
  * - há transcrição na caixa: false, o Enter normal envia o texto;
  * - ouvindo: encerra a janela e envia o que já foi falado;
@@ -2607,44 +2689,6 @@ async function escolherThinkingDoMotor() {
   }
 }
 
-async function abrirModos() {
-  const dialogo = $("#modos");
-  const lista = $("#modos-lista");
-  lista.innerHTML = "<li>consultando…</li>";
-  dialogo.showModal();
-  try {
-    const dados = await api("/modes");
-    const modos = Array.isArray(dados.modes) ? dados.modes : [];
-    preencherLista(lista, modos.map((item) => {
-      const li = itemLista(item.current ? "atual" : "",
-        item.name + " (" + item.key + ")",
-        document.createElement("br"),
-        (() => { const s = document.createElement("span"); s.className = "modo-resumo";
-                 s.textContent = texto(item.summary); return s; })());
-      li.addEventListener("click", () => escolherModo(item.key));
-      return li;
-    }), "nenhum modo disponível neste motor.");
-  } catch (erro) {
-    lista.replaceChildren();
-    const p = document.createElement("p");
-    p.textContent = "não consegui listar: " + erro.message;
-    lista.append(p);
-  }
-}
-
-async function escolherModo(chave) {
-  $("#modos").close();
-  try {
-    const dados = await api("/mode", { method: "POST", body: JSON.stringify({ mode: chave }) });
-    if (dados.engine) pintarMotor(dados.engine);
-    aviso("success", (dados.messages || [])[0] || "modo: " + chave);
-  } catch (erro) {
-    if (erro.status === 401) return tratar401(erro);
-    if (erro.status === 409) { aviso("warning", "a Aya está no meio de um turno; tente de novo quando terminar."); return; }
-    aviso("error", "não consegui trocar o modo: " + erro.message);
-  }
-}
-
 function dataCurta(iso) {
   if (!iso) return "—";
   const quando = new Date(iso);
@@ -2767,7 +2811,6 @@ async function sair() {
   abrirLogin("Sessão encerrada. Informe o token para voltar.");
 }
 
-$("#modo").addEventListener("click", abrirModos);
 // Menu do motor (card do aside): provedor, modelo, chave e raciocinio.
 $("#motor-provider").addEventListener("change", () => {
   carregarModelosDoMotor($("#motor-provider").value);
@@ -2785,6 +2828,12 @@ $("#auto-atualizar").addEventListener("click", () => {
   carregarCardsDoPerfil();
 });
 $("#automacoes").addEventListener("click", () => irParaTela("#automacoes"));
+$("#busca-card").addEventListener("click", (evento) => {
+  // Recolhido, clicar no cabecalho abre a busca (os resultados nao passam de
+  // um link; o campo e o que a pessoa quer). A seta ja trata o proprio clique.
+  if (evento.target.closest("button.seta")) return;
+  if (estado.cards.busca === false) alternarCard("busca");
+});
 $("#btn-sessoes").addEventListener("click", abrirSessoes);
 $("#nova-sessao").addEventListener("click", novaSessao);
 $("#btn-nova").addEventListener("click", novaSessao);
@@ -2900,6 +2949,7 @@ window.addEventListener("hashchange", pintarTelaAtual);
   await carregarInstancias();
   await carregarTelas();
   await carregarEngine();
+  pintarCardBusca();
   carregarVoz();
   carregarComandos();
   carregarAutomacoes();

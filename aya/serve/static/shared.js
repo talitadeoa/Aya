@@ -39,6 +39,27 @@
 
   const texto = (valor) => String(valor === null || valor === undefined ? "" : valor);
 
+  /**
+   * Seta do cabecalho de um cartao do aside: recolhe/expande o corpo.
+   *
+   * `stopPropagation` porque o cartao inteiro tambem e um botao (abre a tela
+   * ou o menu); sem isso recolher o card navegaria junto.
+   */
+  function seta(aberto, aoAlternar, rotulo = "") {
+    const botao = el("button", {
+      class: "seta",
+      type: "button",
+      "aria-expanded": aberto ? "true" : "false",
+      title: (aberto ? "recolher" : "expandir") + (rotulo ? " " + rotulo : ""),
+    }, aberto ? "▾" : "▸");
+    botao.addEventListener("click", (evento) => {
+      evento.preventDefault();
+      evento.stopPropagation();
+      aoAlternar();
+    });
+    return botao;
+  }
+
   /** Elemento com atributos, eventos e filhos (o mesmo helper do painel). */
   function el(tag, attrs = {}, ...filhos) {
     const no = document.createElement(tag);
@@ -360,27 +381,41 @@
      * O cartao e o botao: um clique abre o dialog `#motor-config` (provedor,
      * modelo, chave e nivel de raciocinio). Quem decide o que fazer com o
      * clique e a tela — aqui so o `<button>` e o conteudo.
+     *
+     * O cabecalho tem a seta de recolher (`opcoes.aberto` + `opcoes.aoAlternar`):
+     * recolhido, o cartao fica so com o titulo e o modelo, e o aside deixa de
+     * ser uma parede de texto.
      */
-    cartao(engine) {
+    cartao(engine, opcoes = {}) {
       const dados = engine || {};
+      const aberto = opcoes.aberto !== false;
       const linha = (rotulo, valor) =>
         el("div", { class: "linha-info" }, el("span", { class: "dica" }, rotulo), el("span", {}, valor || "—"));
       const nivel = THINKING.find((item) => item.key === (dados.thinking || "")) || THINKING[0];
-      return el(
+      const cabecalho = el(
         "div",
-        { class: "cartao-motor" },
-        el("div", { class: "dica" }, "motor · trocar"),
-        linha("modelo", dados.model),
-        linha("provedor", dados.provider_label || dados.provider),
-        linha("chave", dados.masked || (dados.has_key ? "(oculta)" : "sem chave")),
-        linha("raciocínio", nivel.key ? nivel.label : "padrão"),
-        linha("modo", dados.mode),
+        { class: "topo" },
+        seta(aberto, opcoes.aoAlternar || (() => {}), "o cartao do motor"),
+        el("span", { class: "nome dica" }, "motor · trocar"),
+        aberto ? null : el("span", { class: "resumo" }, dados.model || ""),
       );
+      const corpo = aberto
+        ? el(
+            "div",
+            { class: "corpo" },
+            linha("modelo", dados.model),
+            linha("provedor", dados.provider_label || dados.provider),
+            linha("chave", dados.masked || (dados.has_key ? "(oculta)" : "sem chave")),
+            linha("raciocínio", nivel.key ? nivel.label : "padrão"),
+            linha("modo", dados.mode),
+          )
+        : null;
+      return el("div", { class: "cartao-motor" + (aberto ? "" : " recolhido") }, cabecalho, corpo);
     },
 
     /** Lista de niveis de raciocinio (`[{key,label}]`), do padrao ao alto. */
     thinking: THINKING,
   };
 
-  window.Aya = { api, auth, el, header, instances, temas, texto };
+  window.Aya = { api, auth, el, header, instances, seta, temas, texto };
 })();
