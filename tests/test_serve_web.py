@@ -831,6 +831,21 @@ def test_raciocinio_tem_os_mesmos_niveis_do_servidor():
     assert 'key: ""' in trecho  # padrao do provedor
 
 
+def test_historico_redesenha_o_raciocinio_do_turno():
+    """Ao abrir/trocar de sessao, o raciocinio volta recolhido acima da resposta.
+
+    O servidor manda `reasoning` em cada turno (`GET /history`) e a tela usa o
+    mesmo bloco do turno ao vivo -- sem isso o pensamento sumia no F5.
+    """
+    texto, _ = _html()
+    trecho = texto.split("function desenharHistorico(")[1].split("async function abrirSessoes")[0]
+    assert "turno.reasoning" in trecho
+    assert "blocoRaciocinio(chat, raciocinio)" in trecho
+    # Um unico construtor do bloco: o turno ao vivo e o historico dividem.
+    assert texto.count("function blocoRaciocinio(") == 1
+    assert 'case "reasoning"' in texto
+
+
 def test_cartao_do_motor_mostra_rotulo_e_raciocinio():
     from aya.serve import web
 

@@ -237,6 +237,45 @@ async def test_submit_text_finishes_with_answer():
 
 
 @pytest.mark.asyncio
+async def test_card_da_resposta_traz_o_raciocinio_do_turno():
+    """O pensamento do turno fica no card da resposta, recolhido."""
+
+    async def _answer_com_raciocinio(text: str, sink) -> str:
+        sink.reasoning("pensando no pedido")
+        sink.token("pronto")
+        return "pronto"
+
+    app = AyaTextualApp(_answer_com_raciocinio)
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await app.submit_text("oi")
+        await pilot.pause()
+        cards = list(app._chat().query(".reasoning-card"))
+
+    assert cards, "o raciocinio deveria estar embutido no card da resposta"
+    assert cards[0].expanded is False
+
+
+@pytest.mark.asyncio
+async def test_historico_desenha_o_raciocinio_salvo():
+    """Ao redesenhar a sessao, o raciocinio do banco volta no card."""
+    app = AyaTextualApp(_answer)
+    voz = _FakeVoice()
+    voz.history = lambda: [  # type: ignore[method-assign]
+        {"role": "user", "text": "oi", "reasoning": ""},
+        {"role": "assistant", "text": "olá", "reasoning": "pensei antes"},
+    ]
+    app._voice = voz
+    async with app.run_test() as pilot:
+        await pilot.pause()
+        await app._render_history()
+        await pilot.pause()
+        cards = list(app._chat().query(".reasoning-card"))
+
+    assert cards and "pensei antes" in str(cards[0]._expanded_view.renderable)
+
+
+@pytest.mark.asyncio
 async def test_submit_text_reports_answer_errors():
     async def broken(text: str, sink) -> str:
         raise RuntimeError("boom")

@@ -935,10 +935,28 @@ class _Handler(BaseHTTPRequestHandler):
         return bool((saude or {}).get("chinese"))
 
     def _history(self) -> list[dict[str, Any]]:
+        """Turnos da sessao no formato do fio: role, text e reasoning.
+
+        O `reasoning` e sempre enviado (vazio quando o motor nao guarda): a
+        tela redesenha o bloco recolhido sem precisar de campo opcional.
+        """
         funcao = getattr(self.app.target, "history", None)
         if not callable(funcao):
             return []
-        return list(funcao())
+        turnos: list[dict[str, Any]] = []
+        for turno in list(funcao() or []):
+            if isinstance(turno, dict):
+                turnos.append(
+                    {
+                        "role": str(turno.get("role") or ""),
+                        "text": str(turno.get("text") or ""),
+                        "reasoning": str(turno.get("reasoning") or ""),
+                    }
+                )
+            else:  # motor antigo: (role, text)
+                role, text = turno
+                turnos.append({"role": role, "text": text, "reasoning": ""})
+        return turnos
 
     def _automacoes(self) -> None:
         centro = self.app.center

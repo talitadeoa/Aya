@@ -85,6 +85,8 @@ def _make_orchestrator(cfg) -> tuple[Orchestrator, FakeUI, FakeClient]:
     orch.session_id = "ses_abc"
     orch._stream_sink = None
     orch._answer_buffer = ""
+    orch._turn_reasoning = ""
+    orch._last_turn_reasoning = ""
     orch._speech_active = False
     orch._last_assistant_message_id = None
     return orch, ui, client
@@ -145,6 +147,51 @@ async def test_consume_events_falha_do_turno(cfg):
     with pytest.raises(AgentError, match="provedor fora do ar"):
         await orch._consume_events(queue)
     assert not ui.stream_started
+
+
+@pytest.mark.asyncio
+async def test_consume_events_guarda_o_raciocinio_do_turno(cfg):
+    """O raciocinio e conservado mesmo com a tela muda: vai para o historico."""
+    cfg.interface.show_reasoning = False
+    orch, ui, _client = _make_orchestrator(cfg)
+    queue: asyncio.Queue = asyncio.Queue()
+    for event in _events():
+        queue.put_nowait(event)
+
+    await orch._consume_events(queue)
+
+    assert ui.reasoning_text == []  # a tela continua muda
+    assert orch._turn_reasoning == "pensando"
+
+
+@pytest.mark.asyncio
+async def test_request_timeout_zero_nao_corta_o_turno(cfg):
+    """`request_timeout = 0` e o padrao: so o fim do turno encerra a espera."""
+    cfg.agent.request_timeout = 0.0
+    orch, ui, _client = _make_orchestrator(cfg)
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def alimentar() -> None:
+        await asyncio.sleep(0.7)  # mais que o antigo check de 0.5s
+        queue.put_nowait(TurnCompleted(session_id="ses_abc", message_id="m", text="ok"))
+
+    tarefa = asyncio.create_task(alimentar())
+    try:
+        assert await orch._consume_events(queue) == "ok"
+    finally:
+        await tarefa
+    assert ui.warnings == []
+
+
+@pytest.mark.asyncio
+async def test_request_timeout_estoura_e_avisa(cfg):
+    """Com teto, o estouro encerra a espera e avisa -- sem derrubar o processo."""
+    cfg.agent.request_timeout = 0.05
+    orch, ui, _client = _make_orchestrator(cfg)
+    queue: asyncio.Queue = asyncio.Queue()
+
+    assert await orch._consume_events(queue) == ""
+    assert any("tempo limite" in aviso for aviso in ui.warnings)
 
 
 @pytest.mark.asyncio

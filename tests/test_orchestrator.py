@@ -603,6 +603,24 @@ async def test_status_reports_state(orch):
     assert orch.ui.called("status")
 
 
+def test_history_devolve_raciocinio_do_turno(orch):
+    """O historico carrega o raciocinio: o web/TUI redesenham o pensamento."""
+    orch._prepare_conversation()
+    assert orch.conversation_id is not None
+    orch.store.add_turn(orch.conversation_id, "user", "oi")
+    orch.store.add_turn(
+        orch.conversation_id, "assistant", "olá", reasoning="pensei antes"
+    )
+    historico = orch.history()
+    assert [item["role"] for item in historico] == ["user", "assistant"]
+    assert historico[0]["reasoning"] == ""
+    assert historico[-1] == {
+        "role": "assistant",
+        "text": "olá",
+        "reasoning": "pensei antes",
+    }
+
+
 @pytest.mark.asyncio
 async def test_history_empty_conversation_informs(orch):
     orch._prepare_conversation()

@@ -90,7 +90,7 @@ class FakeTarget:
     def history(self) -> list[dict[str, Any]]:
         return [
             {"role": "user", "text": "oi"},
-            {"role": "assistant", "text": "olá"},
+            {"role": "assistant", "text": "olá", "reasoning": "pensei antes"},
         ]
 
 
@@ -386,7 +386,9 @@ def test_sessions_abre_e_cria(servidor):
     )
     assert status == 200
     assert alvo.abriu == [7]
-    assert corpo["history"][0] == {"role": "user", "text": "oi"}
+    assert corpo["history"][0] == {"role": "user", "text": "oi", "reasoning": ""}
+    # O raciocinio do turno vai no historico: o web redesenha recolhido.
+    assert corpo["history"][-1]["reasoning"] == "pensei antes"
 
     status, _, _ = _pedir(base, "POST", "/session/new", token="tok-chat", corpo={})
     assert status == 200

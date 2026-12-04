@@ -696,13 +696,41 @@ class AgentClient:
                 specs = [spec for spec in specs if spec.get("name") in allowed]
             reasoning_all: list[str] = []
             self._ensure_provider()
-            for step in range(self.cfg.agent.max_steps + 1):
+            # Sem teto de passos por padrao (`max_steps = 0`): o turno continua
+            # ate o modelo responder sem ferramentas. Com teto, o estouro nao
+            # perde o trabalho ja feito -- devolve o ultimo texto como resposta
+            # e avisa que a execucao foi cortada.
+            max_steps = max(0, int(self.cfg.agent.max_steps or 0))
+            step = 0
+            last_text = ""
+            while True:
                 if session.cancel.is_set():
                     raise AgentCancelled("turno interrompido")
-                if step >= self.cfg.agent.max_steps:
-                    raise AgentError(
-                        f"limite de {self.cfg.agent.max_steps} passos atingido"
+                if max_steps and step >= max_steps:
+                    aviso = (
+                        f"[limite de {max_steps} passos atingido — a execucao "
+                        "foi interrompida; o trabalho ja feito continua valendo]"
                     )
+                    texto = f"{last_text}\n\n{aviso}".strip() if last_text else aviso
+                    raciocinio = "".join(reasoning_all)
+                    self._logger.warning(
+                        "limite de %s passos atingido na sessao %s",
+                        max_steps,
+                        session.id,
+                    )
+                    emit(
+                        TurnCompleted(
+                            session_id=session.id,
+                            message_id=message_id,
+                            text=texto,
+                            reasoning=raciocinio,
+                            usage=turn_usage.to_dict(),
+                        )
+                    )
+                    return AssistantMessage(
+                        id=message_id, text=texto, reasoning=raciocinio
+                    )
+                step += 1
                 request = ChatRequest(
                     model=model.model_id if model else self.cfg.agent.model,
                     messages=list(session.messages),
@@ -759,6 +787,8 @@ class AgentClient:
                 reasoning = "".join(reasoning_parts)
                 if reasoning:
                     reasoning_all.append(reasoning)
+                if answer:
+                    last_text = answer
                 calls = self._tool_calls(pending)
                 session.messages.append(
                     ChatMessage(

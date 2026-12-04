@@ -250,6 +250,10 @@ class RemoteUI:
     def tool(self, name: str, detail: str = "") -> None:
         self.emit("tool", name=name, detail=detail, status="running")
 
+    # O web desenha o raciocinio mesmo com `interface.show_reasoning` off: o
+    # orquestrador entrega o evento a quem pedir, e a tela guarda no turno.
+    wants_reasoning = True
+
     def reasoning(self, text: str) -> None:
         self.emit("reasoning", text=text)
 

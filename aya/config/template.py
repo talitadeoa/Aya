@@ -26,9 +26,12 @@ base_url = ""
 directory = ""
 max_tokens = 4096
 temperature = 0.3
-max_steps = 32
+# Teto de passos por turno; 0 = sem teto (o turno termina quando o modelo
+# responde). Com teto, o estouro devolve o trabalho ja feito.
+max_steps = 0
 resume_session = true
-request_timeout = 900.0
+# Sem teto de duracao do turno (0 = sem limite; Ctrl+C continua parando).
+request_timeout = 0.0
 # Auto-aprovar ferramentas (perigoso; padrao false).
 auto_approve = false
 tools = true

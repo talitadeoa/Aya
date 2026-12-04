@@ -70,6 +70,9 @@ class MemoryStore:
                     conversation_id INTEGER NOT NULL,
                     role TEXT NOT NULL,
                     text TEXT NOT NULL,
+                    -- v12: raciocinio do modelo no turno (o que a tela mostra
+                    -- recolhido). Vazio em turnos antigos e nos do usuario.
+                    reasoning TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(conversation_id) REFERENCES conversations(id)
                 );
@@ -542,11 +545,15 @@ class MemoryStore:
             )
 
     # -------------------------------------------------------------------- turns
-    def add_turn(self, conversation_id: int, role: str, text: str) -> None:
+    def add_turn(
+        self, conversation_id: int, role: str, text: str, reasoning: str = ""
+    ) -> None:
+        """Grava um turno. ``reasoning`` e o raciocinio do modelo (opcional)."""
         with self._lock, self._conn:
             self._conn.execute(
-                "INSERT INTO turns (conversation_id, role, text, created_at) VALUES (?, ?, ?, ?)",
-                (conversation_id, role, text, _now()),
+                "INSERT INTO turns (conversation_id, role, text, reasoning, created_at)"
+                " VALUES (?, ?, ?, ?, ?)",
+                (conversation_id, role, text, reasoning or "", _now()),
             )
             self._conn.execute(
                 "UPDATE conversations SET updated_at = ? WHERE id = ?",

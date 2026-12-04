@@ -301,6 +301,69 @@ async def test_runtime_executa_ferramenta_e_responde(tmp_path, isolated_env):
         await client.aclose()
 
 
+async def test_runtime_sem_teto_de_passos_continua_ate_responder(
+    tmp_path, isolated_env
+):
+    """`max_steps = 0` (padrao) nao corta o turno no meio do trabalho."""
+    client = _client(tmp_path, isolated_env)
+    workspace = tmp_path / "proj"
+    workspace.mkdir()
+    (workspace / "a.txt").write_text("conteudo", encoding="utf-8")
+    client.cfg.agent.max_steps = 0
+    # 8 rodadas de ferramenta + a resposta: mais que o teto antigo (32? nao,
+    # o ponto e que o turno nao tem contador nenhum).
+    roteiro = [
+        [
+            ToolCallDelta(0, f"call_{n}", "read", '{"path": "a.txt"}'),
+            Finish("tool_calls"),
+        ]
+        for n in range(8)
+    ] + [[TextDelta("terminei"), Finish("stop")]]
+    provider = ScriptedProvider(roteiro)
+    client._provider = provider
+    session = await client.create_session("teste")
+    try:
+        mensagem = await client.prompt_sync(session.id, "leia varias vezes")
+        assert mensagem.text == "terminei"
+        assert len(provider.requests) == 9
+    finally:
+        await client.aclose()
+
+
+async def test_runtime_limite_de_passos_devolve_o_trabalho_feito(
+    tmp_path, isolated_env
+):
+    """Com teto, o estouro entrega o texto ja produzido em vez de derrubar."""
+    client = _client(tmp_path, isolated_env)
+    workspace = tmp_path / "proj"
+    workspace.mkdir()
+    (workspace / "a.txt").write_text("conteudo", encoding="utf-8")
+    client.cfg.agent.max_steps = 2
+    provider = ScriptedProvider(
+        [
+            [
+                TextDelta("vou ler o arquivo. "),
+                ToolCallDelta(0, "call_1", "read", '{"path": "a.txt"}'),
+                Finish("tool_calls"),
+            ],
+            [
+                TextDelta("vou ler de novo. "),
+                ToolCallDelta(0, "call_2", "read", '{"path": "a.txt"}'),
+                Finish("tool_calls"),
+            ],
+        ]
+    )
+    client._provider = provider
+    session = await client.create_session("teste")
+    try:
+        mensagem = await client.prompt_sync(session.id, "leia duas vezes")
+        assert "vou ler" in mensagem.text
+        assert "limite de 2 passos" in mensagem.text
+        assert len(provider.requests) == 2
+    finally:
+        await client.aclose()
+
+
 async def test_runtime_pede_permissao_para_escrita(tmp_path, isolated_env):
     client = _client(tmp_path, isolated_env)
     workspace = tmp_path / "proj"

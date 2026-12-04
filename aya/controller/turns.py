@@ -307,7 +307,12 @@ class TurnMixin(OrchestratorContract):
             await self._stop_speech_streaming()
             return ""
 
-        self.store.add_turn(conversation_id, "assistant", answer)
+        # O raciocinio do turno vai junto do turno: e ele que o historico
+        # (web/TUI) redesenha recolhido embaixo da resposta.
+        self.store.add_turn(
+            conversation_id, "assistant", answer, reasoning=self._turn_reasoning
+        )
+        self._last_turn_reasoning = self._turn_reasoning
         if streaming:
             self.ui.set_status("▶ falando…")
             await self._finish_speech_streaming(answer)
@@ -390,6 +395,9 @@ class TurnMixin(OrchestratorContract):
     ) -> str:
         assert self.conversation_id is not None
         sid = session_id or self.session_id
+        # Raciocinio deste turno: acumulado mesmo com `show_reasoning` off --
+        # a tela e a persistencia sao decisoes diferentes.
+        self._turn_reasoning = ""
 
         queue: asyncio.Queue[Any] = asyncio.Queue()
         stop = asyncio.Event()
@@ -454,7 +462,10 @@ class TurnMixin(OrchestratorContract):
         try:
             while True:
                 elapsed = time.monotonic() - started
-                if elapsed > self.cfg.agent.request_timeout:
+                limite = float(self.cfg.agent.request_timeout or 0)
+                # 0 = sem teto de duracao: quem para o turno e a pessoa
+                # (Ctrl+C) ou o `stall_timeout` (agente sem emitir evento).
+                if limite > 0 and elapsed > limite:
                     self.ui.warning("tempo limite da execução atingido")
                     break
 
@@ -482,6 +493,7 @@ class TurnMixin(OrchestratorContract):
                     emit_text(event.text)
                 elif isinstance(event, ReasoningDelta):
                     reasoning_text += event.text
+                    self._turn_reasoning = reasoning_text
                     if self.cfg.interface.show_reasoning:
                         self.ui.reasoning(reasoning_text)
                     sink = self._stream_sink

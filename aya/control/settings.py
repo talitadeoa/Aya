@@ -17,6 +17,7 @@ origem visivel na tela, e mais simples de auditar.
 from __future__ import annotations
 
 import ast
+import json
 import re
 import shutil
 import tomllib
@@ -439,8 +440,10 @@ def _validar_semantica(section: str, key: str, valor: Any, tipo: str) -> None:
         if int(valor) < 1:
             raise ValueError(f"{section}.{key} deve ser >= 1")
     if tipo == "int" and key in {"max_steps", "max_tokens", "max_items"}:
-        if int(valor) < 1:
-            raise ValueError(f"{section}.{key} deve ser >= 1")
+        # `max_steps = 0` e o "sem teto" do turno; o resto nao aceita zero.
+        minimo = 0 if key == "max_steps" else 1
+        if int(valor) < minimo:
+            raise ValueError(f"{section}.{key} deve ser >= {minimo}")
     if tipo in {"float", "int"} and key.endswith("_minutes"):
         if float(valor) < 0:
             raise ValueError(f"{section}.{key} nao pode ser negativo")

@@ -247,6 +247,8 @@ class AyaTextualApp(App):
         self._status_base = ""
         self._dot_phase = 0
         self._stream_widget: Static | None = None
+        # Sink do turno em curso: guarda o raciocinio para o card final.
+        self._reasoning_atual: TextualSink | None = None
         self._modebar: Static | None = None
         self._status_ref: Static | None = None
         self._input_ref: AyaInput | None = None
@@ -519,7 +521,9 @@ class AyaTextualApp(App):
         """Remove só as mensagens, preservando banner e painéis do topo."""
         self._stream_widget = None
         try:
-            for widget in list(self._chat().query(".msg")):
+            # `.reasoning-card` nao tem `.msg`: sem ele aqui, o raciocinio do
+            # turno antigo ficaria orfao ao trocar de sessao/modo.
+            for widget in list(self._chat().query(".msg, .reasoning-card")):
                 widget.remove()
         except Exception:
             self._chat().remove_children()
@@ -533,11 +537,19 @@ class AyaTextualApp(App):
             label = persona.name if persona else "novo modo"
             self._mount(Text(f"{label} · sem mensagens ainda. Pode falar.", style=MUTED))
             return
-        for role, text in turns[-60:]:
+        for turno in turns[-60:]:
+            # `history()` devolve dicts com `reasoning`; aceita a tupla antiga.
+            if isinstance(turno, dict):
+                role = str(turno.get("role") or "")
+                text = str(turno.get("text") or "")
+                raciocinio = str(turno.get("reasoning") or "")
+            else:
+                role, text = turno
+                raciocinio = ""
             if role == "user":
                 self._write_user(text)
             else:
-                self._write_aya(text)
+                self._write_aya(text, reasoning=raciocinio)
 
     def action_sessions(self) -> None:
         if self._voice is None or not hasattr(self._voice, "sessions"):
@@ -725,13 +737,14 @@ class AyaTextualApp(App):
         try:
             self._write_user(text)
             self._stream_widget = None
+            self._reasoning_atual = sink = TextualSink(self)
             self._set_status("◐ pensando")
-            sink = TextualSink(self)
             try:
                 answer = await self._answer(text, sink)
             except Exception as exc:  # pragma: no cover - depende do backend
                 answer = f"Erro: {exc}"
             self.finish_stream(answer or sink.buffer or "")
+            self._reasoning_atual = None
             if answer and self._voice_replies and self._voice is not None:
                 self._set_status("▶ falando")
                 delegated = True
@@ -1172,15 +1185,17 @@ class AyaTextualApp(App):
         self.call_after_refresh(self._scroll_chat)
 
     def finish_stream(self, answer: str) -> None:
+        raciocinio = self._raciocinio_do_turno()
         if self._stream_widget is None:
             if answer:
-                self._write_aya(answer)
+                self._write_aya(answer, reasoning=raciocinio)
             return
         self._stream_widget.update(
             card("✦ Aya", self._body(answer), ACCENT, AYA_BG)
         )
         self._stream_widget = None
         self.call_after_refresh(self._scroll_chat)
+        self._mount_raciocinio(raciocinio)
         if answer and self._voice is not None and self._voice.cfg.interface.chinese_echo:
             self.run_worker(self._echo_zh(answer), exclusive=False)
     def write_diff(self, filename: str, patch: str) -> None:
@@ -1220,8 +1235,41 @@ class AyaTextualApp(App):
         cfg = getattr(self._voice, "cfg", None)
         return user_name(cfg or {})
 
-    def _write_aya(self, text: str) -> None:
+    def _raciocinio_do_turno(self) -> str:
+        """Raciocinio que o turno passou ao sink (some depois do turno)."""
+        sink = self._reasoning_atual
+        if sink is not None:
+            return " ".join(str(getattr(sink, "raciocinio", "")).split())
+        voz = self._voice
+        if voz is None:
+            return ""
+        return " ".join(str(getattr(voz, "_last_turn_reasoning", "")).split())
+
+    def _write_aya(self, text: str, *, reasoning: str = "") -> None:
+        """Card da resposta; o raciocinio entra recolhido logo abaixo dele."""
         self._mount(card("✦ Aya", self._body(text), ACCENT, AYA_BG), message=True)
+        self._mount_raciocinio(reasoning)
+
+    def _mount_raciocinio(self, reasoning: str) -> None:
+        """Bloco recolhido com o que o modelo pensou neste turno.
+
+        Vem do banco igual a resposta: clicar expande e o texto continua no
+        historico -- nao e um status efemero da barra de baixo.
+        """
+        texto = " ".join((reasoning or "").split())
+        if not texto:
+            return
+        from rich.panel import Panel
+
+        self._chat().mount(
+            CollapsibleCard(
+                Panel(Text(texto), border_style=MUTED, padding=(0, 1)),
+                Text("✦ raciocínio recolhido", style=MUTED),
+                start_expanded=False,
+                classes="card reasoning-card",
+            )
+        )
+        self.call_after_refresh(self._scroll_chat)
 
     async def _echo_zh(self, text: str) -> None:
         """Linha do eco embaixo da mensagem (chines, ingles ou frances)."""

@@ -649,6 +649,20 @@ function corpoDe(bolha) {
   return div || (bolha ? bolha.lastElementChild : null);
 }
 
+/** Bloco recolhido do raciocinio. Devolve o `details`; o texto vai no
+ *  ultimo filho (um div), nao no summary. */
+function blocoRaciocinio(pai, conteudo = "") {
+  const bloco = document.createElement("details");
+  bloco.className = "reasoning";
+  const resumo = document.createElement("summary");
+  resumo.textContent = "raciocínio";
+  const corpo = document.createElement("div");
+  corpo.textContent = conteudo;
+  bloco.append(resumo, corpo);
+  pai.append(bloco);
+  return bloco;
+}
+
 function marcarConexao(rotulo, classe) {
   conexao.textContent = rotulo;
   conexao.className = "pill " + classe;
@@ -1479,14 +1493,9 @@ function tratarEvento(evento) {
       finalizar(evento.text);
       break;
     case "reasoning": {
-      if (!estado.raciocinio) {
-        estado.raciocinio = document.createElement("details");
-        estado.raciocinio.className = "reasoning";
-        const resumo = document.createElement("summary");
-        resumo.textContent = "raciocínio";
-        estado.raciocinio.append(resumo, document.createElement("div"));
-        chat.append(estado.raciocinio);
-      }
+      // Vem antes dos tokens: o bloco recolhido fica acima da resposta e
+      // `finalizar` o fecha junto com a bolha do turno.
+      if (!estado.raciocinio) estado.raciocinio = blocoRaciocinio(chat);
       estado.raciocinio.lastElementChild.textContent += texto(evento.text);
       rolar();
       break;
@@ -2653,9 +2662,15 @@ function desenharHistorico(historico) {
   for (const turno of historico || []) {
     const papel = texto(turno.role);
     const conteudo = texto(turno.text);
+    const raciocinio = texto(turno.reasoning).trim();
     if (!conteudo) continue;
-    if (papel === "user") bolha("user", conteudo, "você");
-    else bolha("say", conteudo, "aya");
+    if (papel === "user") {
+      bolha("user", conteudo, "você");
+      continue;
+    }
+    // O raciocinio vem antes da resposta, recolhido -- igual ao turno ao vivo.
+    if (raciocinio) blocoRaciocinio(chat, raciocinio);
+    bolha("say", conteudo, "aya");
   }
 }
 

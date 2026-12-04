@@ -20,6 +20,8 @@ class TextualSink:
     def __init__(self, app: _StreamHost):
         self.app = app
         self.buffer = ""
+        # Raciocinio acumulado do turno (vai para o card recolhido no fim).
+        self.raciocinio = ""
         self._last_update = 0.0
         self._last_reasoning = 0.0
 
@@ -31,6 +33,10 @@ class TextualSink:
             self.app.update_stream(self.buffer)
 
     def reasoning(self, text: str) -> None:
+        # O orquestrador manda o texto acumulado: guardar antes do throttle,
+        # senao o card final perde o comeco.
+        if text:
+            self.raciocinio = text
         snippet = " ".join((text or "").split())[-90:]
         if not snippet:
             return

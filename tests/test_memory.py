@@ -410,6 +410,48 @@ def test_schema_v7_cria_tabela_automations(tmp_path):
         store.close()
 
 
+def test_schema_v12_guarda_o_raciocinio_do_turno(tmp_path):
+    """v12: o raciocinio do modelo fica no turno (para o historico redesenhar)."""
+    store = MemoryStore(tmp_path / "aya.db")
+    try:
+        assert store.schema_version() >= 12
+        colunas = {
+            row["name"]
+            for row in store._conn.execute("PRAGMA table_info(turns)").fetchall()
+        }
+        assert "reasoning" in colunas
+        conv = store.get_or_create_conversation("/proj")
+        store.add_turn(int(conv["id"]), "assistant", "pronto", reasoning="pensei")
+        turnos = store.turns(int(conv["id"]))
+        assert turnos[-1]["reasoning"] == "pensei"
+        # Turno sem raciocinio continua valido (vazio, nunca NULL).
+        store.add_turn(int(conv["id"]), "user", "oi")
+        assert store.turns(int(conv["id"]))[-1]["reasoning"] == ""
+    finally:
+        store.close()
+
+
+def test_migracao_v11_para_v12_adiciona_reasoning(tmp_path):
+    path = tmp_path / "aya.db"
+    store = MemoryStore(path)
+    conv = store.get_or_create_conversation("/proj")
+    store.add_turn(int(conv["id"]), "assistant", "antigo")
+    # Simula um banco v11: sem a coluna e com a versao anterior.
+    store.set_meta("schema_version", "11")
+    with store._conn:
+        store._conn.execute("ALTER TABLE turns DROP COLUMN reasoning")
+    store.close()
+
+    store = MemoryStore(path)
+    try:
+        assert store.schema_version() == SCHEMA_VERSION
+        turnos = store.turns(int(conv["id"]))
+        assert turnos[-1]["text"] == "antigo"
+        assert turnos[-1]["reasoning"] == ""
+    finally:
+        store.close()
+
+
 def test_migracao_v6_para_v7_preserva_runs(tmp_path):
     path = tmp_path / "aya.db"
     store = MemoryStore(path)

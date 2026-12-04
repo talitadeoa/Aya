@@ -144,6 +144,9 @@ class OrchestratorContract(ABC):
     _speech_task: asyncio.Task[None] | None
     _speech_fed_chars: int
     _answer_buffer: str
+    # Raciocinio acumulado do turno atual e do ultimo turno concluido.
+    _turn_reasoning: str
+    _last_turn_reasoning: str
     _session_dirty: bool
     _last_assistant_message_id: str | None
     _transition_lock: asyncio.Lock

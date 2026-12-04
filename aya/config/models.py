@@ -60,9 +60,14 @@ class AgentConfig(BaseModel):
     directory: str = ""
     max_tokens: int = 4096
     temperature: float | None = 0.3
-    max_steps: int = 32
+    # Teto de passos (requisicoes + ferramentas) por turno. 0 = sem teto:
+    # o turno segue ate o modelo responder. Com teto, o estouro devolve o
+    # trabalho ja feito em vez de derrubar a resposta.
+    max_steps: int = 0
     resume_session: bool = True
-    request_timeout: float = 900.0
+    # Teto de duracao de um turno em segundos. 0 = sem teto: o turno vai
+    # ate acabar (o `stall_timeout` continua vigiando travamento).
+    request_timeout: float = 0.0
     # Sem nenhum evento nesse tempo (e ainda em execucao) => considera travado.
     stall_timeout: float = 90.0
     auto_approve: bool = False

@@ -413,8 +413,8 @@ sem shell — funciona no canal do Telegram mesmo com `shell_access = false`.
 tools = true
 auto_approve = false              # escrita e shell pedem confirmação
 allow_outside_project = true      # necessário para alcançar o Second Brain
-max_steps = 32
-request_timeout = 900
+max_steps = 0                     # 0 = sem teto de passos no turno
+request_timeout = 0               # 0 = turno sem teto de duracao
 stall_timeout = 90
 ```
 

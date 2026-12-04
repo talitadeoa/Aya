@@ -44,7 +44,9 @@ class OpenAICompatibleProvider:
             self._headers.update(headers)
         self._client = httpx.AsyncClient(
             headers=self._headers,
-            timeout=httpx.Timeout(timeout, connect=15.0),
+            # 0 vira `None` (sem teto): quem vigia travamento e o
+            # `stall_timeout` do orquestrador, nao um relogio de parede.
+            timeout=httpx.Timeout(timeout or None, connect=15.0),
         )
 
     # ------------------------------------------------------------- serializacao

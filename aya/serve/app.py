@@ -412,15 +412,33 @@ class OrchestratorTarget:
             )
 
     def history(self) -> list[dict[str, Any]]:
-        """Turnos da conversa ativa (para o web redesenhar ao trocar de sessao)."""
+        """Turnos da conversa ativa (para o web redesenhar ao trocar de sessao).
+
+        Cada resposta leva o `reasoning` do turno: a tela desenha recolhido,
+        igual ao que ela viu ao vivo.
+        """
         ler = getattr(self.orch, "history", None)
         if not callable(ler):
             return []
         try:
-            return [{"role": role, "text": text} for role, text in ler()]
+            turnos = ler()
         except Exception as exc:  # historico nao derruba a rota
             logger.warning("historico falhou: %s", exc)
             return []
+        saida: list[dict[str, Any]] = []
+        for turno in turnos:
+            if isinstance(turno, dict):
+                saida.append(
+                    {
+                        "role": str(turno.get("role") or ""),
+                        "text": str(turno.get("text") or ""),
+                        "reasoning": str(turno.get("reasoning") or ""),
+                    }
+                )
+            else:  # motor antigo: (role, text)
+                role, text = turno
+                saida.append({"role": role, "text": text, "reasoning": ""})
+        return saida
 
     def _mode_key(self) -> str:
         chave = getattr(self.orch, "mode_key", "")

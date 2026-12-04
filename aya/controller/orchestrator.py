@@ -154,6 +154,8 @@ class Orchestrator(
         self._speech_task: asyncio.Task | None = None
         self._speech_fed_chars = 0
         self._answer_buffer = ""
+        self._turn_reasoning = ""
+        self._last_turn_reasoning = ""
         self._session_dirty = False
         self._last_assistant_message_id: str | None = None
         # Serializa troca de modo/conversa/sessao. Sem isso, dois workers do TUI
@@ -740,13 +742,29 @@ class Orchestrator(
             )
         return result
 
-    def history(self) -> list[tuple[str, str]]:
+    def history(self) -> list[dict[str, Any]]:
+        """Turnos da conversa ativa, com o raciocinio de cada resposta.
+
+        O raciocinio fica no banco (schema v12) para a tela redesenhar o
+        historico -- nao so o turno que acabou de rodar.
+        """
         if self.conversation_id is None:
             return []
-        return [
-            (row["role"], row["text"])
-            for row in self.store.turns(self.conversation_id, limit=200)
-        ]
+        turnos: list[dict[str, Any]] = []
+        for row in self.store.turns(self.conversation_id, limit=200):
+            raciocinio = ""
+            try:
+                raciocinio = str(row["reasoning"] or "")
+            except (IndexError, KeyError):
+                raciocinio = ""
+            turnos.append(
+                {
+                    "role": row["role"],
+                    "text": row["text"],
+                    "reasoning": raciocinio,
+                }
+            )
+        return turnos
 
     async def select_mode(self, key: str) -> None:
         persona = get_persona(key, self.cfg)
