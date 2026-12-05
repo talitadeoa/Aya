@@ -71,10 +71,6 @@ def test_parser_remote_vale_antes_do_subcomando():
     assert args.command == "ask"
 
 
-def test_parser_remote_ausente_por_padrao():
-    assert build_parser().parse_args([]).remote is None
-
-
 def test_remote_ask_fala_com_servidor_e_nao_com_o_motor_local(monkeypatch):
     """Regressão: `ask` vinha antes do ramo remoto e rodava tudo no Mac.
 

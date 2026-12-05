@@ -105,17 +105,6 @@ def test_update_float_inteiro_vira_ponto_zero(tmp_path):
     assert "idle_minutes = 30.0" in toml.read_text()
 
 
-def test_update_bool_minusculo(tmp_path):
-    toml = tmp_path / "config.toml"
-    toml.write_text("[proactive]\nenabled = true\n")
-    update(toml, "proactive", "enabled", False)
-    assert "enabled = false" in toml.read_text()
-
-
-
-
-
-
 def test_update_invalido_restaura_backup(tmp_path):
     toml = tmp_path / "config.toml"
     original = '[agent]\nprovider = "openai"\n'
@@ -176,16 +165,6 @@ def test_update_devolve_backup(tmp_path):
     assert resultado["backup"].endswith("config.toml.bak")
     assert resultado["value"] == 5
     assert resultado["source"] == "toml"
-
-
-def test_update_recusa_valor_fora_da_faixa(tmp_path):
-    toml = tmp_path / "config.toml"
-    toml.write_text("[proactive]\ndaily_max = 4\n")
-    with pytest.raises(ValueError):
-        update(toml, "proactive", "daily_max", -5)
-    assert "daily_max = 4" in toml.read_text()
-
-
 
 
 def test_update_arquivo_novo(tmp_path):

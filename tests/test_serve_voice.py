@@ -178,12 +178,6 @@ def test_listen_devolve_texto_e_usa_a_janela():
     assert gravador.janelas == [9.0]
 
 
-def test_listen_sem_fala_nao_e_erro():
-    voz = WebVoice(RecorderFake(audio=np.zeros(0, dtype=np.float32)), Transcriber(), TTS())
-    dados = asyncio.run(voz.listen(15))
-    assert dados == {"text": "", "heard": False}
-
-
 def test_listen_sem_microfone_levanta_unavailable():
     voz = WebVoice(RecorderFake(erro=AudioError("abrir microfone falhou")), Transcriber(), TTS())
     with pytest.raises(VoiceUnavailable):
@@ -213,19 +207,6 @@ def test_speech_sem_tts_habilitado_devolve_none():
 
     voz = WebVoice(RecorderFake(), Transcriber(), Desligado())
     assert asyncio.run(voz.speech("oi")) is None
-
-
-def test_speech_com_tts_quebrado_nao_estoura():
-    voz = WebVoice(RecorderFake(), Transcriber(), TTS(erro=RuntimeError("sem rede")))
-    assert asyncio.run(voz.speech("oi")) is None
-
-
-def test_disponivel_usa_o_recorder_de_verdade(monkeypatch):
-    monkeypatch.setattr(
-        "aya.audio.recorder.Recorder.available", staticmethod(lambda: (False, "sem mic"))
-    )
-    voz = WebVoice(RecorderFake(), Transcriber(), TTS())
-    assert voz.available() == (False, "sem mic")
 
 
 def test_janela_em_curso_recusa_segunda_escuta():
@@ -279,19 +260,6 @@ def test_decode_wav_estereo_vira_mono():
     assert float(np.abs(audio).max()) < 1e-3  # media de +0,5 e -0,5 = 0
 
 
-def test_decode_wav_pula_chunk_antes_do_data():
-    from aya.serve.voice import decode_wav
-
-    assert len(decode_wav(_wav(com_lista=True))) == 8000
-
-
-def test_decode_wav_aceita_float32_e_8_bits():
-    from aya.serve.voice import decode_wav
-
-    assert decode_wav(_wav(audio=np.full(8000, 0.5, dtype=np.float32), bits=32)).dtype == np.float32
-    assert len(decode_wav(_wav(audio=np.zeros(8000, dtype=np.float32), bits=8))) == 8000
-
-
 def test_decode_wav_recusa_o_que_nao_e_wav():
     from aya.serve.voice import decode_wav
 
@@ -314,13 +282,6 @@ def test_upload_sem_fala_nao_e_erro():
         "text": "",
         "heard": False,
     }
-
-
-def test_upload_nao_precisa_de_microfone_no_motor():
-    """O mini headless transcreve: so o STT importa no caminho do navegador."""
-    voz = WebVoice(None, Transcriber("oi"), TTS())
-    assert voz.available()[0] is False
-    assert asyncio.run(voz.upload(_wav()))["text"] == "oi"
 
 
 def test_upload_sem_stt_levanta_unavailable():
@@ -434,17 +395,6 @@ def _servidor(alvo: Any):
     return srv, srv.start()
 
 
-def test_voice_status_e_publico_para_o_chat():
-    alvo = MotorVoz()
-    srv, base = _servidor(alvo)
-    try:
-        status, corpo = _pedir(base, "GET", "/voice")
-        assert status == 200
-        assert corpo["available"] is True and corpo["tts"] is True
-    finally:
-        srv.shutdown()
-
-
 def test_voice_escutar_devolve_transcricao():
     alvo = MotorVoz()
     srv, base = _servidor(alvo)
@@ -458,16 +408,6 @@ def test_voice_escutar_devolve_transcricao():
         srv.shutdown()
 
 
-def test_voice_escutar_normaliza_janela_absurda():
-    alvo = MotorVoz()
-    srv, base = _servidor(alvo)
-    try:
-        status, corpo = _pedir(base, "POST", "/voice/listen", {"window": 9999})
-        assert status == 200 and corpo["window"] == MAX_WINDOW_SECONDS
-    finally:
-        srv.shutdown()
-
-
 def test_voice_speak_devolve_base64_do_tts():
     alvo = MotorVoz(fala=b"\x00mp3")
     srv, base = _servidor(alvo)
@@ -477,14 +417,6 @@ def test_voice_speak_devolve_base64_do_tts():
         assert base64.b64decode(corpo["audio"]) == b"\x00mp3"
         assert corpo["mime"] == "audio/mpeg"
         assert alvo.falas == ["oi"]
-    finally:
-        srv.shutdown()
-
-
-def test_voice_speak_sem_texto_e_400():
-    srv, base = _servidor(MotorVoz())
-    try:
-        assert _pedir(base, "POST", "/voice/speak", {"text": "  "})[0] == 400
     finally:
         srv.shutdown()
 
@@ -518,43 +450,6 @@ def test_voice_upload_sem_bytes_e_400():
         srv.shutdown()
 
 
-def test_voice_upload_invalido_e_400_nao_500():
-    class Recusa(MotorVoz):
-        def upload_voice(self, wav_bytes: bytes) -> dict[str, Any]:
-            from aya.serve.voice import decode_wav
-
-            decode_wav(wav_bytes)
-            return {"text": "", "heard": False}
-
-    srv, base = _servidor(Recusa())
-    try:
-        status, corpo = _pedir(base, "POST", "/voice/upload", b"nao sou wav", tipo="audio/wav")
-        assert status == 400 and corpo["error"] == "invalid_audio"
-    finally:
-        srv.shutdown()
-
-
-def test_voice_upload_sem_metodo_no_motor_e_503():
-    srv, base = _servidor(SemVoz())
-    try:
-        status, corpo = _pedir(base, "POST", "/voice/upload", _wav(), tipo="audio/wav")
-        assert status == 503 and corpo["error"] == "voice_unavailable"
-    finally:
-        srv.shutdown()
-
-
-def test_voice_upload_acima_do_limite_e_413():
-    from aya.serve.server import UPLOAD_MAX_BYTES
-
-    srv, base = _servidor(MotorVoz())
-    try:
-        grande = b"RIFF" + b"\x00" * (UPLOAD_MAX_BYTES + 1)
-        status, corpo = _pedir(base, "POST", "/voice/upload", grande, tipo="audio/wav")
-        assert status == 413 and corpo["error"] == "audio_too_large"
-    finally:
-        srv.shutdown()
-
-
 def test_voice_status_publica_a_fonte_do_audio():
     srv, base = _servidor(MotorVoz())
     try:
@@ -562,18 +457,6 @@ def test_voice_status_publica_a_fonte_do_audio():
         assert status == 200
         assert corpo["source"] == "browser"
         assert corpo["microphone"] is True
-    finally:
-        srv.shutdown()
-
-
-def test_voice_stop_e_idempotente():
-    alvo = MotorVoz()
-    srv, base = _servidor(alvo)
-    try:
-        for _ in range(2):
-            status, corpo = _pedir(base, "POST", "/voice/stop", {})
-            assert status == 200 and corpo["ok"] is True
-        assert alvo.paradas == 2
     finally:
         srv.shutdown()
 

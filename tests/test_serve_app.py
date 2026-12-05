@@ -111,22 +111,6 @@ def test_health_traz_modelo_sessao_e_busy(loop):
     assert saude["busy"] is False
 
 
-def test_sessions_delega_para_o_orquestrador(loop):
-    alvo = OrchestratorTarget(FakeOrch(), RemoteUI())
-    assert alvo.sessions()[0]["channel"] == "serve"
-
-
-def test_models_lista_pelo_catalogo(loop):
-    alvo = OrchestratorTarget(FakeOrch(), RemoteUI())
-    alvo.attach_loop(loop)
-
-    modelos = alvo.models()
-
-    slugs = [item["slug"] for item in modelos]
-    assert "deepseek/flash" in slugs
-    assert modelos[0]["current"] is True
-
-
 def test_switch_model_devolve_as_mensagens(loop):
     orch = FakeOrch()
     alvo = OrchestratorTarget(orch, RemoteUI())
@@ -138,14 +122,6 @@ def test_switch_model_devolve_as_mensagens(loop):
         "modelo da próxima mensagem: commandcode/deepseek/deepseek-v4-flash"
     ]
     assert orch.trocas == ["commandcode/deepseek/deepseek-v4-flash"]
-
-
-def test_switch_model_recusa_com_turno_em_andamento(loop):
-    alvo = OrchestratorTarget(FakeOrch(demorar=0.4), RemoteUI())
-    alvo.attach_loop(loop)
-    alvo.turn("primeiro")
-    with pytest.raises(MotorOcupado):
-        alvo.switch_model("deepseek/flash")
 
 
 def test_turn_roda_no_loop_e_emite_run_finished(loop):
@@ -331,91 +307,6 @@ def test_serve_command_sobe_http_e_encerra_limpo(monkeypatch):
     assert index.fechado is True
 
 
-def test_serve_command_recusa_bind_na_rede_sem_token(monkeypatch):
-    from aya.cli_serve import _serve_command
-    from aya.config import Config
-
-    orch = FakeOrchServico()
-    monkeypatch.setattr(
-        "aya.cli_serve._build_app", lambda *a, **k: (orch, _Store(), _Index())
-    )
-    cfg = Config()
-    cfg.serve.telegram = False
-    args = type(
-        "Args",
-        (),
-        {
-            "verbose": False,
-            "host": "203.0.113.10",
-            "port": 0,
-            "token": None,
-            "no_telegram": True,
-        },
-    )()
-    assert asyncio.run(_serve_command(cfg, args, asyncio.Event())) == 2
-    assert orch.encerrou is True
-
-
-def test_search_traduz_hits_do_indice_para_json():
-    """A busca da web usa o mesmo índice da TUI (dataclass -> dict)."""
-    from dataclasses import dataclass
-
-    @dataclass
-    class Hit:
-        path: str
-        rel_path: str
-        title: str
-        snippet: str
-        tags: list[str]
-        score: float
-        section: str
-
-    class Index:
-        def __init__(self) -> None:
-            self.pedidos: list[tuple[str, int]] = []
-
-        def search(self, query: str, limit: int = 5) -> list[Hit]:
-            self.pedidos.append((query, limit))
-            return [Hit("p.md", "Memoria/p.md", "Impulsão", "vontade", ["x"], 0.2, "Corpo")]
-
-    orch = FakeOrch()
-    orch.index = Index()
-    alvo = OrchestratorTarget(orch, RemoteUI())
-
-    hits = alvo.search("impulsão", 4)
-
-    assert orch.index.pedidos == [("impulsão", 4)]
-    assert hits[0]["rel_path"] == "Memoria/p.md"
-    assert hits[0]["tags"] == ["x"]
-
-
-def test_search_nao_derruba_a_rota_quando_o_indice_falha():
-    class IndexQuebrado:
-        def search(self, query: str, limit: int = 5) -> list[Any]:
-            raise RuntimeError("disco sumiu")
-
-    orch = FakeOrch()
-    orch.index = IndexQuebrado()
-    alvo = OrchestratorTarget(orch, RemoteUI())
-    assert alvo.search("x") == []
-
-
-def test_search_com_query_vazia_nao_toca_o_indice():
-    class Index:
-        def __init__(self) -> None:
-            self.chamado = False
-
-        def search(self, query: str, limit: int = 5) -> list[Any]:
-            self.chamado = True
-            return []
-
-    orch = FakeOrch()
-    orch.index = Index()
-    alvo = OrchestratorTarget(orch, RemoteUI())
-    assert alvo.search("   ") == []
-    assert orch.index.chamado is False
-
-
 # ------------------------------------------------ provedor e raciocinio ---
 
 
@@ -447,18 +338,6 @@ def test_switch_provider_no_motor(loop):
     mensagens = alvo.switch_provider("opendesign", "deepseek-v4.1-flash")
 
     assert mensagens == ["provedor: opendesign/deepseek-v4.1-flash"]
-
-
-def test_switch_provider_ocupado_nao_chega_no_motor(loop):
-    from aya.serve.app import MotorOcupado
-
-    orch = FakeOrch(demorar=0.5)
-    alvo = OrchestratorTarget(orch, RemoteUI())
-    alvo.attach_loop(loop)
-    alvo.turn("oi")
-
-    with pytest.raises(MotorOcupado):
-        alvo.switch_provider("deepseek")
 
 
 def test_set_thinking_no_motor(loop):

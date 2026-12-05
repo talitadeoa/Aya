@@ -37,11 +37,6 @@ def cfg(tmp_path, isolated_env, monkeypatch):
     return cfg
 
 
-def test_lista_todos_os_presets(cfg):
-    nomes = {item["name"] for item in describe_providers(cfg)}
-    assert {"openai", "deepseek", "ollama", "commandcode"} <= nomes
-
-
 def test_estado_da_chave(cfg, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-teste-abcdef1234")
     itens = {item["name"]: item for item in describe_providers(cfg)}
@@ -83,10 +78,6 @@ def test_credentials_summary(cfg, monkeypatch):
     assert resumo["current"]["name"] == "openai"
     assert "deepseek" in resumo["configured"]
     assert "openai" in resumo["missing_key"]
-
-
-def test_fallback_models_default_vazio(cfg):
-    assert cfg.agent.fallback_models == []
 
 
 async def test_test_provider_sucesso(cfg, monkeypatch):

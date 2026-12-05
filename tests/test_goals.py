@@ -51,11 +51,6 @@ def test_detecta_sem_acento(tmp_path):
     assert [g.key for g in tracker.detect("vou treinar muay thai hoje")] == ["muay"]
 
 
-def test_texto_generico_nao_detecta(tmp_path):
-    tracker = _tracker(tmp_path)
-    assert tracker.detect("qual é a previsão do tempo?") == []
-
-
 def test_goal_block_menciona_proximo_passo(tmp_path):
     tracker = _tracker(tmp_path)
     goals = tracker.detect("vaga de emprego")

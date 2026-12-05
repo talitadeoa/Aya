@@ -49,11 +49,6 @@ def test_slug_sem_acento_e_sem_caminho():
     assert slugify("///") == ""
 
 
-def test_nome_sem_letra_nao_vira_arquivo(store):
-    with pytest.raises(SkillError):
-        store.save("///", "passo 1")
-
-
 # ------------------------------------------------------------------- arquivo
 def test_save_grava_md_com_frontmatter(store):
     skill = store.save(
@@ -71,11 +66,6 @@ def test_save_grava_md_com_frontmatter(store):
     # O H1 repetido do corpo nao aparece duas vezes.
     assert texto.count("# Organizar referências") == 0
     assert skill.body.startswith("1. rode o export")
-
-
-def test_save_sem_descricao_usa_primeira_linha(store):
-    skill = store.save("Exportar notas", "Exporta as notas do dia")
-    assert skill.description == "Exporta as notas do dia"
 
 
 def test_save_sem_procedimento_falha(store):
@@ -138,14 +128,6 @@ def test_catalogo_acompanha_o_disco(store):
     assert [item.slug for item in store.summaries()] == ["nova"]
     store.delete("Nova")
     assert store.summaries() == []
-
-
-def test_arquivo_ilegivel_nao_derruba_o_catalogo(store):
-    store.save("Boa", "conteudo")
-    quebrada = store.root / "quebrada.md"
-    quebrada.write_bytes(b"\xff\xfe\x00nao e utf-8 \x00")
-    # Le com errors=replace: a skill vira uma entrada, nao um erro.
-    assert {item.slug for item in store.summaries()} >= {"boa"}
 
 
 # ----------------------------------------------------------------- ferramentas

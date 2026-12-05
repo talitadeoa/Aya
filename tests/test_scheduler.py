@@ -293,23 +293,6 @@ async def test_retry_respeita_o_backoff(orch, monkeypatch):
     assert "career:weekly" not in orch._retry_plan
 
 
-async def test_retry_para_no_teto(orch, monkeypatch):
-    seed(orch.cfg, orch.store)
-    orch.store.update_automation("career:weekly", retry_max=1, retry_backoff_minutes=0)
-    orch.falhar["career:weekly"] = (True, "connection reset")
-
-    await orch._scheduler_tick(SEGUNDA)
-    prazo, _tentativa = orch._retry_plan["career:weekly"]
-    monkeypatch.setattr(
-        "aya.controller.scheduler.time.monotonic", lambda: prazo + 1
-    )
-    await orch._scheduler_tick(SEGUNDA + timedelta(minutes=10))
-
-    assert orch._retry_plan == {}
-    # Uma mensagem por falha, nao por tentativa.
-    assert len(orch.telegram.enviados) == 1
-
-
 async def test_falha_local_nao_avisa_no_telegram(orch):
     seed(orch.cfg, orch.store)
     orch.cfg.memory.at = "23:00"

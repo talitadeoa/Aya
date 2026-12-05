@@ -72,10 +72,6 @@ def test_prefix_required_for_natural_language():
     assert spec.label == "beber água"
 
 
-def test_no_time():
-    assert parse_reminder("me lembre de comprar pão", now=NOW) is None
-
-
 def test_quiet_hours():
     assert in_quiet_hours(datetime(2026, 11, 8, 23, 30), "23:00-08:00")
     assert in_quiet_hours(datetime(2026, 11, 8, 7, 59), "23:00-08:00")

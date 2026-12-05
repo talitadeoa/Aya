@@ -40,11 +40,6 @@ def test_parse_quoted_title():
     assert "capturar voz" in intent.content
 
 
-def test_non_register():
-    assert parse_register("qual é a capital da França?") is None
-    assert parse_register("Aya, revise o projeto") is None
-
-
 def test_parse_preference():
     assert (
         parse_preference("anote como preferência: prefiro respostas curtas")

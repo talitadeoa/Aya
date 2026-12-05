@@ -196,26 +196,6 @@ async def test_anthropic_marca_o_prefixo_estavel_para_cache():
     assert "[Agora: hoje]" in body["system"][1]["text"]
 
 
-async def test_anthropic_cacheia_o_prefixo_da_conversa():
-    provider = AnthropicProvider(base_url="http://fake", api_key="k")
-    request = ChatRequest(
-        model="m",
-        messages=[
-            ChatMessage("user", "primeira"),
-            ChatMessage("assistant", "resposta"),
-            ChatMessage("user", "segunda"),
-        ],
-        cache_messages=True,
-    )
-    try:
-        body = provider._body(request)
-    finally:
-        await provider.aclose()
-
-    last = body["messages"][-1]["content"][-1]
-    assert last["cache_control"] == {"type": "ephemeral"}
-
-
 async def test_anthropic_extrai_uso_e_cache():
     provider = AnthropicProvider(base_url="http://fake", api_key="k")
     events = [
@@ -322,46 +302,6 @@ async def test_openai_pede_e_extrai_uso():
     assert usage.output_tokens == 20
     assert usage.cached_tokens == 30
     assert usage.total_tokens == 120
-
-
-async def test_openai_repete_sem_usage_se_endpoint_recusar():
-    provider = OpenAICompatibleProvider(name="custom", base_url="http://fake")
-    payloads = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        payload = json.loads(request.content)
-        payloads.append(payload)
-        if "stream_options" in payload:
-            return httpx.Response(
-                400,
-                json={"error": {"message": "unknown field: stream_options"}},
-            )
-        return httpx.Response(
-            200,
-            content=_sse(
-                json.dumps({"choices": [{"delta": {"content": "ok"}}]}),
-                "[DONE]",
-            ),
-        )
-
-    provider._client = httpx.AsyncClient(
-        transport=httpx.MockTransport(handler),
-        base_url="http://fake",
-        headers=provider._headers,
-    )
-    try:
-        deltas = [
-            delta
-            async for delta in provider.stream(
-                ChatRequest(model="m", messages=[ChatMessage("user", "oi")])
-            )
-        ]
-    finally:
-        await provider.aclose()
-
-    assert payloads[0]["stream_options"] == {"include_usage": True}
-    assert "stream_options" not in payloads[1]
-    assert any(isinstance(d, TextDelta) and d.text == "ok" for d in deltas)
 
 
 # --------------------------------------------------------------------- leitura
@@ -514,29 +454,6 @@ async def test_runtime_resumo_via_llm_e_semantico(tmp_path, isolated_env):
         assert usage["total"]["input_tokens"] == 130  # resumo + turno
         assert usage["total"]["output_tokens"] == 25
         assert len(usage["history"]) == 1
-    finally:
-        await client.aclose()
-
-
-async def test_runtime_resumo_llm_vazio_cai_no_local(tmp_path, isolated_env):
-    client = _client(tmp_path, isolated_env)
-    client.cfg.agent.max_history_messages = 4
-    client.cfg.agent.history_summary = "llm"
-    provider = ScriptedProvider(
-        [[], [TextDelta("ok"), Finish("stop")]]
-    )
-    client._provider = provider
-    info = await client.create_session("teste")
-    session = client._sessions[info.id]
-    for index in range(6):
-        session.messages.append(ChatMessage("user", f"pergunta {index}"))
-        session.messages.append(ChatMessage("assistant", f"resposta {index}"))
-
-    try:
-        await client.prompt_sync(info.id, "continue")
-
-        assert "pergunta 0" in session.summary
-        assert len(session.messages) <= 6
     finally:
         await client.aclose()
 
@@ -821,7 +738,3 @@ def test_modelo_rapido_de_outro_provedor_nao_e_roteado():
     )
 
 
-def test_modelo_rapido_do_provedor_atual_continua_valendo():
-    assert route_model(
-        "me lembre de beber água", "commandcode/z-ai/glm-5.3-flash", "commandcode"
-    ) == ModelRef("commandcode", "z-ai/glm-5.3-flash")

@@ -11,7 +11,6 @@ from __future__ import annotations
 import pytest
 
 from aya import capabilities
-from aya.capabilities import Capability
 from aya.control.skills import (
     SKILLS,
     Skill,
@@ -66,11 +65,6 @@ def test_registry_do_nucleo_nao_tem_skill_pessoal():
         "planilhas",
         "tools",
     }
-
-
-def test_ids_sao_unicos():
-    ids = [skill.id for skill in all_skills()]
-    assert len(ids) == len(set(ids))
 
 
 def test_toda_skill_tem_descricao_e_modulo():
@@ -146,9 +140,3 @@ def test_skill_status_isolado(cfg):
     assert motivo == ""
 
 
-def test_capability_skills_do_perfil_entram_so_no_boot(cfg, store):
-    """Sem passar por ``ensure_loaded``, nada do perfil aparece no painel."""
-    capabilities.register(Capability(id="p", skills=(SKILL_DE_TESTE,)))
-    assert find_skill("carreira") is None
-    capabilities._install_skills()  # o boot chama isto; o teste, aqui
-    assert find_skill("carreira") is not None

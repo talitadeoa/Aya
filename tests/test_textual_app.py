@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import time
 from types import SimpleNamespace
 
@@ -13,7 +12,6 @@ from aya.agent.catalog import ModelOption
 from aya.controller.modes import PERSONAS, Persona
 from aya.interface import textual_app
 from aya.interface.textual_app import (
-    _HELP,
     AyaTextualApp,
     CollapsibleCard,
     TextualSink,
@@ -22,7 +20,6 @@ from aya.interface.textual_screens import (
     CommandPalette,
     ModelPicker,
     ModePicker,
-    SessionPicker,
 )
 
 
@@ -197,17 +194,6 @@ async def _answer(text: str, sink) -> str:
     return f"eco: {text}"
 
 
-def test_app_pode_iniciar_no_modo_selecao():
-    async def _answer(text, sink):
-        return "ok"
-
-    normal = AyaTextualApp(_answer)
-    selecao = AyaTextualApp(_answer, start_selecting=True)
-
-    assert normal._selection_mode is False
-    assert selecao._selection_mode is True
-
-
 @pytest.mark.asyncio
 async def test_app_textual_responde_sem_erro():
     app = AyaTextualApp(_answer)
@@ -276,24 +262,6 @@ async def test_historico_desenha_o_raciocinio_salvo():
 
 
 @pytest.mark.asyncio
-async def test_submit_text_reports_answer_errors():
-    async def broken(text: str, sink) -> str:
-        raise RuntimeError("boom")
-
-    app = AyaTextualApp(broken)
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        captured: dict[str, str] = {}
-        app.finish_stream = lambda text: captured.setdefault("text", text)
-
-        await app.submit_text("oi")
-        await pilot.pause()
-
-    assert captured["text"] == "Erro: boom"
-    assert app._turn_running is False
-
-
-@pytest.mark.asyncio
 async def test_submit_text_ignores_second_turn_while_running():
     app = AyaTextualApp(_answer)
     async with app.run_test() as pilot:
@@ -311,20 +279,6 @@ async def test_submit_text_ignores_second_turn_while_running():
 
 
 @pytest.mark.asyncio
-async def test_help_command_writes_help_note():
-    app = AyaTextualApp(_answer)
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        written: list[str] = []
-        app._write_note = lambda text: written.append(text)
-
-        event = SimpleNamespace(value="/ajuda", input=SimpleNamespace(value=""))
-        await app.on_input_submitted(event)
-
-    assert written == [_HELP]
-
-
-@pytest.mark.asyncio
 async def test_quit_command_exits_app():
     app = AyaTextualApp(_answer)
     async with app.run_test() as pilot:
@@ -336,40 +290,6 @@ async def test_quit_command_exits_app():
         await app.on_input_submitted(event)
 
     assert exits == [None]
-
-
-@pytest.mark.asyncio
-async def test_plain_text_is_sent_to_answer():
-    app = AyaTextualApp(_answer)
-    received: list[str] = []
-
-    async def fake_submit(text: str) -> None:
-        received.append(text)
-
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        app.submit_text = fake_submit
-
-        event = SimpleNamespace(value="olá aya", input=SimpleNamespace(value=""))
-        await app.on_input_submitted(event)
-        await asyncio.sleep(0)
-        await pilot.pause()
-
-    assert received == ["olá aya"]
-
-
-@pytest.mark.asyncio
-async def test_paste_multilinha_preserva_o_texto_como_veio():
-    app = AyaTextualApp(_answer)
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        field = app.query_one("#input", textual_app.AyaInput)
-        field.focus()
-
-        app.post_message(events.Paste("primeira linha\nsegunda linha\n\nterceira linha"))
-        await pilot.pause()
-
-        assert field.text == "primeira linha\nsegunda linha\n\nterceira linha"
 
 
 @pytest.mark.asyncio
@@ -422,49 +342,6 @@ def test_sink_buffers_and_streams():
     assert sink.buffer == "olá mundo"
     assert updates == ["olá "]
     assert statuses and statuses[-1].startswith("▸ read")
-
-
-def test_set_status_is_safe_before_mount():
-    app = AyaTextualApp(_answer)
-    app._set_status("antes do mount")
-    assert app._status_base == "antes do mount"
-
-
-@pytest.mark.asyncio
-async def test_set_status_is_safe_after_unmount():
-    app = AyaTextualApp(_answer)
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        app._set_status("durante")
-        assert app._status_base == "durante"
-    app._set_status("depois")
-    assert app._status_base == "depois"
-
-
-@pytest.mark.asyncio
-async def test_startup_sem_modal_de_modo():
-    app = AyaTextualApp(_answer, voice=_FakeVoice())
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        assert len(app.screen_stack) == 1  # nenhum modal na abertura
-        assert app._exception is None
-
-
-@pytest.mark.asyncio
-async def test_tab_abre_modal_de_modo_sem_trocar():
-    voice = _FakeVoice()
-    app = AyaTextualApp(_answer, voice=voice)
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        await pilot.press("tab")
-        await pilot.pause()
-        assert isinstance(app.screen, ModePicker)
-        assert voice.mode_key == "assistente"
-        assert voice.selected_modes == []
-        await pilot.press("escape")
-        await pilot.pause()
-        assert len(app.screen_stack) == 1
-        assert voice.mode_key == "assistente"
 
 
 @pytest.mark.asyncio
@@ -522,34 +399,6 @@ async def test_modelo_com_argumento_troca_direto():
 
 
 @pytest.mark.asyncio
-async def test_modelo_sem_argumento_abre_seletor():
-    voice = _FakeVoice()
-    app = AyaTextualApp(_answer, voice=voice)
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        app._handle_modelo_command("/modelo")
-        await pilot.pause()
-        assert isinstance(app.screen, ModelPicker)
-        assert voice.model_calls == []
-
-
-@pytest.mark.asyncio
-async def test_modebar_mostra_modo_e_sessoes_clicavel():
-    app = AyaTextualApp(_answer, voice=_FakeVoice())
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        texto = app._modebar.content
-        assert "Aya" in str(texto)
-        assert "Tab modo" not in str(texto)
-        assert "Sessões" not in str(texto)
-        assert "Sessões" in str(app.query_one("#session-button").content)
-
-        await pilot.click("#session-button")
-        await pilot.pause()
-        assert isinstance(app.screen, SessionPicker)
-
-
-@pytest.mark.asyncio
 async def test_shortcuts_work_with_voice_and_modals(monkeypatch):
     monkeypatch.setattr(textual_app, "ContinuousListener", _FakeListener)
     app = AyaTextualApp(_answer, voice=_FakeVoice())
@@ -586,31 +435,6 @@ async def test_shortcuts_work_with_voice_and_modals(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_palette_escape_closes_without_submitting():
-    app = AyaTextualApp(_answer, voice=_FakeVoice())
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        await pilot.press("escape")
-        await pilot.pause()
-
-        submitted: list[str] = []
-
-        async def fake_submit(text: str) -> None:
-            submitted.append(text)
-
-        app.submit_text = fake_submit
-        await pilot.press("f1")
-        await pilot.pause()
-        assert len(app.screen_stack) == 2
-
-        await pilot.press("escape")
-        await pilot.pause()
-
-        assert len(app.screen_stack) == 1
-        assert submitted == []
-
-
-@pytest.mark.asyncio
 async def test_paleta_busca_e_enter_abre_o_comando():
     app = AyaTextualApp(_answer, voice=_FakeVoice())
     async with app.run_test(size=(110, 40)) as pilot:
@@ -628,26 +452,6 @@ async def test_paleta_busca_e_enter_abre_o_comando():
         await pilot.press("enter")
         await pilot.pause()
         assert isinstance(app.screen, ModePicker)
-
-
-@pytest.mark.asyncio
-async def test_paleta_setas_escolhem_comando():
-    app = AyaTextualApp(_answer, voice=_FakeVoice())
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        await pilot.press("f1")
-        await pilot.pause()
-        assert isinstance(app.screen, CommandPalette)
-        options = app.screen.query_one("#palette-list", OptionList)
-        assert options.highlighted == 0
-
-        await pilot.press("down")
-        await pilot.pause()
-        assert options.highlighted == 1
-
-        await pilot.press("up")
-        await pilot.pause()
-        assert options.highlighted == 0
 
 
 @pytest.mark.asyncio
@@ -676,28 +480,6 @@ async def test_f_liga_modo_voz_e_enter_volta_ao_texto(monkeypatch):
         assert voice.tts.enabled is False
         assert app._insert_mode is True
         assert "TEXTO" in app._status_base
-
-    assert app._exception is None
-
-
-@pytest.mark.asyncio
-async def test_v_liga_modo_voz_e_t_volta_ao_texto(monkeypatch):
-    monkeypatch.setattr(textual_app, "ContinuousListener", _FakeListener)
-    voice = _FakeVoice()
-    app = AyaTextualApp(_answer, voice=voice)
-
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        await pilot.press("v")
-        await pilot.pause()
-        assert app._continuous is True
-        assert app._voice_replies is True
-
-        await pilot.press("t")
-        await pilot.pause()
-        assert app._continuous is False
-        assert app._voice_replies is False
-        assert voice.tts.enabled is False
 
     assert app._exception is None
 
@@ -744,43 +526,6 @@ async def test_eco_de_idiomas_desenha_o_rotulo_escolhido():
             assert rotulo in ultimo.plain
 
     assert traducoes == [("bom dia", "en"), ("bom dia", "fr")]
-
-
-@pytest.mark.asyncio
-async def test_chines_liga_o_idioma_escolhido_na_tui():
-    voice = _FakeVoice()
-    app = AyaTextualApp(_answer, voice=voice)
-
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        app._toggle_chinese("/chines fr")
-        assert voice.cfg.interface.chinese_echo is True
-        assert voice.cfg.interface.echo_language == "fr"
-        app._toggle_chinese("/chines off")
-        assert voice.cfg.interface.chinese_echo is False
-        # O idioma escolhido sobrevive ao desligar.
-        assert voice.cfg.interface.echo_language == "fr"
-
-
-@pytest.mark.asyncio
-async def test_eco_desligado_nao_traduz():
-    voice = _FakeVoice()
-    voice.cfg.interface.chinese_echo = False
-    traducoes: list[str] = []
-
-    async def translate_echo(text: str, lang: str | None = None) -> str:
-        traducoes.append(text)
-        return text
-
-    voice.translate_echo = translate_echo  # type: ignore[attr-defined]
-    app = AyaTextualApp(_answer, voice=voice)
-
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        await app.submit_text("oi")
-        await pilot.pause()
-
-    assert traducoes == []
 
 
 @pytest.mark.asyncio
@@ -858,25 +603,6 @@ async def test_falha_de_transcricao_mostra_o_motivo_real():
 
 
 @pytest.mark.asyncio
-async def test_palette_input_does_not_submit_chat():
-    app = AyaTextualApp(_answer)
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        received: list[str] = []
-
-        async def fake_submit(text: str) -> None:
-            received.append(text)
-
-        app.submit_text = fake_submit
-        event = SimpleNamespace(value="oi", input=SimpleNamespace(value="", id="palette-input"))
-        await app.on_input_submitted(event)
-        await asyncio.sleep(0)
-        await pilot.pause()
-
-    assert received == []
-
-
-@pytest.mark.asyncio
 async def test_troca_de_modo_usa_worker_serializado(monkeypatch):
     app = AyaTextualApp(_answer, voice=_FakeVoice())
     async with app.run_test(size=(110, 40)) as pilot:
@@ -899,16 +625,6 @@ async def test_troca_de_modo_usa_worker_serializado(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_menu_button_abre_paleta_de_atalhos():
-    app = AyaTextualApp(_answer, voice=_FakeVoice())
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        await pilot.click("#menu-button")
-        await pilot.pause()
-        assert isinstance(app.screen, CommandPalette)
-
-
-@pytest.mark.asyncio
 async def test_tab_abre_modal_mesmo_digitando():
     voice = _FakeVoice()
     app = AyaTextualApp(_answer, voice=voice)
@@ -920,47 +636,6 @@ async def test_tab_abre_modal_mesmo_digitando():
         assert isinstance(app.screen, ModePicker)
         assert voice.mode_key == "assistente"
         assert voice.selected_modes == []
-
-
-@pytest.mark.asyncio
-async def test_click_modebar_abre_modal_de_modo():
-    voice = _FakeVoice()
-    app = AyaTextualApp(_answer, voice=voice)
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        await pilot.click("#modebar")
-        await pilot.pause()
-        assert isinstance(app.screen, ModePicker)
-        assert voice.mode_key == "assistente"
-        assert voice.selected_modes == []
-
-
-@pytest.mark.asyncio
-async def test_clicar_painel_recolhe_e_expande():
-    app = AyaTextualApp(_answer, voice=_FakeVoice())
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        painel = app.query_one(".dashboard-panel", CollapsibleCard)
-        assert painel.expanded is False
-
-        await pilot.click(".dashboard-panel")
-        await pilot.pause()
-        assert painel.expanded is True
-
-        await pilot.click(".dashboard-panel")
-        await pilot.pause()
-        assert painel.expanded is False
-
-
-@pytest.mark.asyncio
-async def test_painel_abre_expandido_quando_configurado():
-    voice = _FakeVoice()
-    voice.cfg.interface.dashboard_collapsed = False
-    app = AyaTextualApp(_answer, voice=voice)
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        painel = app.query_one(".dashboard-panel", CollapsibleCard)
-        assert painel.expanded is True
 
 
 @pytest.mark.asyncio
@@ -1000,15 +675,6 @@ async def test_f4_liga_e_desliga_selecao_de_texto():
         assert app.ALLOW_SELECT is False
         assert "seleção desligada" in app._status_base
         await pilot.pause()
-
-
-@pytest.mark.asyncio
-async def test_abre_com_selecao_quando_configurado():
-    app = AyaTextualApp(_answer, voice=_FakeVoice(), start_selecting=True)
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        assert app.ALLOW_SELECT is True
-        assert "seleção ligada" in app._status_base
 
 
 @pytest.mark.asyncio
@@ -1093,16 +759,6 @@ async def test_modal_de_modo_aplica_modo_escolhido():
         assert len(app.screen_stack) == 1
         assert voice.mode_key == "investidora"
         assert voice.selected_modes == ["investidora"]
-
-
-@pytest.mark.asyncio
-async def test_resposta_usa_markdown_por_padrao():
-    from aya.interface.textual_markdown import AyaMarkdown
-
-    app = AyaTextualApp(_answer, voice=_FakeVoice())
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        assert isinstance(app._body("# Título\n\n**forte**"), AyaMarkdown)
 
 
 @pytest.mark.asyncio

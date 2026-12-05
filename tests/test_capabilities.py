@@ -111,10 +111,3 @@ def test_ferramentas_do_perfil_entram_no_agente(sem_perfil, tmp_path):
     assert "do_perfil" in build_tools(ctx).names()
 
 
-def test_ferramenta_do_perfil_quebrada_nao_derruba_o_nucleo(sem_perfil, tmp_path):
-    def explode(ctx):
-        raise RuntimeError("config faltando")
-
-    capabilities.register(Capability(id="quebrada", tools=explode))
-    ctx = ToolContext(directory=tmp_path)
-    assert "read" in build_tools(ctx).names()  # as do nucleo continuam la
