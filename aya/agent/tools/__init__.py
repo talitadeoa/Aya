@@ -18,6 +18,7 @@ from aya.agent.tools.filesystem import (
 )
 from aya.agent.tools.pi import build_pi_tools
 from aya.agent.tools.planilhas import build_planilha_tools
+from aya.agent.tools.reacoes import build_reaction_tools
 from aya.agent.tools.shell import BASH_TOOL
 from aya.agent.tools.skills import build_skill_tools
 
@@ -46,6 +47,9 @@ def build_tools(ctx: ToolContext) -> ToolSet:
     # `automations` (sem store ela nao teria onde criar nada).
     if ctx.cfg is not None and ctx.store is not None:
         tools.add(*build_automation_tools())
+    # Reacoes: so quando o canal sabe reagir (Telegram, com a mensagem em maos).
+    if ctx.reaction_watch is not None:
+        tools.add(*build_reaction_tools())
     # Skills aprendidas na conversa: so com o store da secao `[skills]` ligada.
     if ctx.skills is not None:
         tools.add(*build_skill_tools())

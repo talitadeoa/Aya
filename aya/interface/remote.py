@@ -52,6 +52,7 @@ RENDER_METHODS = (
     "print_user",
     "proactive",
     "prompt",
+    "reaction",
     "reasoning",
     "reminders",
     "search_results",
@@ -222,6 +223,14 @@ class RemoteUI:
 
     def proactive(self, text: str) -> None:
         self.emit("proactive", text=text)
+
+    def reaction(self, emoji: str) -> None:
+        """Reacao da Aya na mensagem da pessoa (o web cola na bolha).
+
+        O alvo e implicito, igual ao Telegram: a mensagem que acabou de
+        chegar. Quem decide o que fazer com o evento e a tela.
+        """
+        self.emit("reaction", emoji=emoji)
 
     # ------------------------------------------------------------------ stream
     def begin_stream(self) -> None:

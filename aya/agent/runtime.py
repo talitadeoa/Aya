@@ -117,6 +117,24 @@ class AgentClient:
         """Canal entrega o MP3: callback(task, job) quando a narracao termina."""
         self._tool_context.audiobook_watch = callback
 
+    def set_reaction_watch(self, callback: Any) -> None:
+        """Canal reage a mensagem recebida: callback(emoji) ou None para sair.
+
+        Igual ao audiobook, quem sabe reagir e o canal: o Telegram passa o
+        callback enquanto responde uma mensagem e tira (`set_reaction_watch(
+        None)`) no `finally` do turno, senao uma reacao atrasada marcaria a
+        mensagem errada. A ferramenta `reagir` entra e sai do ToolSet junto,
+        para o modelo nao ver uma ferramenta que nao funciona.
+        """
+        self._tool_context.reaction_watch = callback
+        if callback is None:
+            self.tools.tools.pop("reagir", None)
+            return
+        if self.cfg.agent.tools and "reagir" not in self.tools.names():
+            from aya.agent.tools.reacoes import build_reaction_tools
+
+            self.tools.add(*build_reaction_tools())
+
     def skill_catalog(self, limit: int | None = None) -> str:
         """Catalogo curto das skills aprendidas, para o prompt.
 

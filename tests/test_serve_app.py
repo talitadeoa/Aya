@@ -503,3 +503,55 @@ def test_set_provider_key_de_provedor_local_falha(loop):
 
     with pytest.raises(ValueError):
         alvo.set_provider_key("ollama", "x")
+
+
+class ReacaoOrch(FakeOrch):
+    """Chama `reagir` como o modelo faria, pelo gancho que o alvo liga."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.client = self
+        self._watch = None
+        self.visto_no_turno: list[bool] = []
+
+    def set_reaction_watch(self, callback) -> None:
+        self._watch = callback
+
+    async def answer_once(self, text: str, **kwargs: Any) -> str:
+        self.visto_no_turno.append(callable(self._watch))
+        if self._watch is not None:
+            self._watch("😂")
+        return await super().answer_once(text, **kwargs)
+
+
+def test_reagir_vira_evento_e_some_no_fim_do_turno(loop):
+    from aya.interface.remote import RemoteUI
+
+    ui = RemoteUI()
+    orch = ReacaoOrch()
+    alvo = OrchestratorTarget(orch, ui)
+    alvo.attach_loop(loop)
+
+    alvo.turn("que história é essa")
+    fim = _esperar(ui, "run_finished")
+
+    # `_esperar` consome a fila ate o `run_finished`: a reacao veio antes dele.
+    assert fim["ok"] is True
+    assert any(
+        evento["type"] == "reaction" and evento["emoji"] == "😂"
+        for evento in ui.history
+    )
+    reacao = next(e for e in ui.history if e["type"] == "reaction")
+    # O evento pertence a corrida do turno: a tela sabe onde colar o selo.
+    assert reacao["run"] == alvo._run
+    assert orch.visto_no_turno == [True]
+    # Janela fechada: reacao de outro turno nao marca a mensagem errada.
+    assert orch._watch is None
+
+
+def test_motor_sem_reaction_watch_nao_quebra_o_turno(loop):
+    ui = RemoteUI()
+    alvo = OrchestratorTarget(FakeOrch(), ui)
+    alvo.attach_loop(loop)
+    alvo.turn("oi")
+    assert _esperar(ui, "run_finished")["ok"] is True

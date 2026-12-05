@@ -43,6 +43,9 @@ class ToolContext:
     audiobook: Any = None
     # Callback(task, job) do canal: entrega o MP3 quando a narracao termina.
     audiobook_watch: Any = None
+    # Callback(emoji) do canal: habilita `reagir` (hoje so o Telegram, que tem
+    # mensagem para marcar). Sem ele a ferramenta nao entra no ToolSet.
+    reaction_watch: Any = None
     # Secao `[estudos]` do perfil: habilita as ferramentas de progresso.
     estudos: Any = None
     # PiConfig | None: habilita a ferramenta `pi` (harness de codigo externo).

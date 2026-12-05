@@ -176,8 +176,19 @@
     background: var(--panel); border: 1px solid var(--line);
     white-space: pre-wrap; overflow-wrap: anywhere;
   }
+  /* Reacao: um emoji so, colado no canto da bolha, como num app de
+     mensagens. Nao e um texto novo no chat -- e um selo na mensagem. */
+  .msg { position: relative; }
   .msg.user { align-self: flex-end; background: var(--user); }
   .msg.say { border-left: 3px solid var(--accent); }
+  .msg .reacao {
+    position: absolute; right: -6px; bottom: -10px;
+    font-size: 15px; line-height: 1;
+    background: var(--panel2); border: 1px solid var(--line);
+    border-radius: 999px; padding: 2px 5px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+    pointer-events: none;
+  }
   .msg .title {
     font-size: var(--fs-xs); color: var(--dim); margin-bottom: 4px;
     text-transform: uppercase; letter-spacing: .05em;
@@ -754,6 +765,22 @@ function bolha(classe, conteudo, titulo) {
   div.append(corpo);
   chat.append(div); rolar();
   return div;
+}
+
+/** Reacao da Aya: um emoji so, colado na ultima mensagem do usuario.
+ *  O alvo e a bolha da propria corrida (`estado.userLocal`) ou, no F5, a
+ *  ultima bolha do usuario no chat. Reagir de novo troca o emoji. */
+function reagirNaBolha(emoji) {
+  const alvo = estado.userLocal || [...chat.querySelectorAll(".msg.user")].pop();
+  if (!alvo) return;
+  let selo = alvo.querySelector(".reacao");
+  if (!selo) {
+    selo = document.createElement("span");
+    selo.className = "reacao";
+    alvo.append(selo);
+  }
+  selo.textContent = texto(emoji);
+  selo.title = "reagiu com " + texto(emoji);
 }
 
 /** Corpo da bolha. Nome de classe, nao `div:last-child`: com a linha 中文
@@ -1629,6 +1656,9 @@ function tratarEvento(evento) {
         break;
       }
       bolha("user", evento.text, "você");
+      break;
+    case "reaction":
+      reagirNaBolha(evento.emoji);
       break;
     case "say":
       bolha("say", evento.text, evento.title || "aya");

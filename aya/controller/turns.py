@@ -63,6 +63,7 @@ TOOL_LABELS = {
     "ler_skill": "lendo skill",
     "listar_skills": "listando skills",
     "criar_automacao": "criando automação",
+    "reagir": "reagindo",
 }
 
 

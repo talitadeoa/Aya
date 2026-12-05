@@ -107,6 +107,26 @@ class TelegramClient:
         target = self._resolve_chat(chat_id)
         return await self._post("sendChatAction", json={"chat_id": target, "action": action})
 
+    async def set_reaction(
+        self,
+        message_id: int,
+        emoji: str = "",
+        chat_id: str | int | None = None,
+    ) -> Any:
+        """Reage (ou tira a reacao, com ``emoji`` vazio) a uma mensagem.
+
+        O Telegram so aceita a lista fechada de reacoes do chat (👍 ❤️ 🔥 ...);
+        emoji fora dela volta 400 e quem chama decide o que fazer com o erro.
+        """
+        target = self._resolve_chat(chat_id)
+        reaction: list[dict[str, str]] = (
+            [{"type": "emoji", "emoji": emoji}] if emoji else []
+        )
+        return await self._post(
+            "setMessageReaction",
+            json={"chat_id": target, "message_id": message_id, "reaction": reaction},
+        )
+
     async def edit_message_text(
         self, message_id: int, text: str, chat_id: str | int | None = None
     ) -> dict[str, Any]:

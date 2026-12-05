@@ -837,3 +837,118 @@ async def test_varredura_de_audiobook_respeita_a_pausa(tmp_path, monkeypatch):
         assert chamadas == ["varreu"]
     finally:
         store.close()
+
+
+# ------------------------------------------------------------------ reacoes
+@pytest.mark.asyncio
+async def test_set_reaction_usa_setmessagereaction():
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        return httpx.Response(200, json={"ok": True, "result": True})
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = TelegramClient(_cfg(), http=http)
+    await client.set_reaction(7, "🔥")
+    await client.set_reaction(7, "")
+    await http.aclose()
+
+    assert captured[0].url.path == "/bot123:abc/setMessageReaction"
+    primeiro = json.loads(captured[0].content)
+    assert primeiro["chat_id"] == "42"
+    assert primeiro["message_id"] == 7
+    assert primeiro["reaction"] == [{"type": "emoji", "emoji": "🔥"}]
+    # Emoji vazio remove a reacao (lista vazia, nao omissao do campo).
+    assert json.loads(captured[1].content)["reaction"] == []
+
+
+class _ReactionOrchestrator:
+    """Responde chamando `reagir` como o modelo faria, pelo gancho do canal."""
+
+    last_error = ""
+
+    def __init__(self) -> None:
+        self.emoji: str | None = None
+        self.client = self
+        self._watch = None
+        self.visto_no_turno: list[bool] = []
+
+    def set_reaction_watch(self, callback) -> None:
+        self._watch = callback
+
+    async def answer_once(self, text, speak=False, close=False):
+        self.visto_no_turno.append(callable(self._watch))
+        if self._watch is not None:
+            self._watch("🔥")
+        return "resposta"
+
+
+class _ReactionTelegramClient(_FakeTelegramClient):
+    def __init__(self) -> None:
+        super().__init__()
+        self.reactions: list[tuple[int, str]] = []
+
+    async def set_reaction(self, message_id, emoji="", chat_id=None) -> None:
+        self.reactions.append((message_id, emoji))
+
+
+@pytest.mark.asyncio
+async def test_reagir_marca_a_mensagem_do_turno():
+    import logging
+
+    cfg = Config()
+    cfg.telegram.allowed_chat_id = "42"
+    tg = _ReactionTelegramClient()
+    orch = _ReactionOrchestrator()
+    service = TelegramService(cfg, orch, tg, None, TerminalUI(quiet=True), logging.getLogger("t"))
+
+    await service._handle_update(
+        {"message": {"chat": {"id": 42}, "message_id": 99, "text": "que noticia boa!"}}
+    )
+    await asyncio.sleep(0)
+
+    assert orch.visto_no_turno == [True]
+    assert tg.reactions == [(99, "🔥")]
+    # Fora do turno o gancho fica desligado: reacao atrasada nao marca errado.
+    assert orch._watch is None
+
+
+@pytest.mark.asyncio
+async def test_reacao_recusada_nao_derruba_o_turno():
+    import logging
+
+    class _Recusa(_ReactionTelegramClient):
+        async def set_reaction(self, message_id, emoji="", chat_id=None) -> None:
+            raise TelegramError("erro do Telegram: REACTION_INVALID", 400)
+
+    cfg = Config()
+    cfg.telegram.allowed_chat_id = "42"
+    tg = _Recusa()
+    service = TelegramService(
+        cfg, _ReactionOrchestrator(), tg, None, TerminalUI(quiet=True), logging.getLogger("t")
+    )
+
+    await service._handle_update(
+        {"message": {"chat": {"id": 42}, "message_id": 99, "text": "oi"}}
+    )
+    await asyncio.sleep(0)
+
+    assert tg.sent[-1] == "resposta"
+
+
+@pytest.mark.asyncio
+async def test_mensagem_sem_id_nao_liga_o_gancho():
+    import logging
+
+    cfg = Config()
+    cfg.telegram.allowed_chat_id = "42"
+    tg = _ReactionTelegramClient()
+    orch = _ReactionOrchestrator()
+    service = TelegramService(cfg, orch, tg, None, TerminalUI(quiet=True), logging.getLogger("t"))
+
+    await service._handle_update({"message": {"chat": {"id": 42}, "text": "oi"}})
+    await asyncio.sleep(0)
+
+    assert orch.visto_no_turno == [False]
+    assert tg.reactions == []

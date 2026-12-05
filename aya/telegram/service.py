@@ -110,12 +110,14 @@ class TelegramService:
         self.ui = ui
         self.logger = logger
         self._chat_id: str | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
         self._background: set[asyncio.Task] = set()
         setter = getattr(getattr(orchestrator, "client", None), "set_audiobook_watch", None)
         if callable(setter):
             setter(self._watch_audiobook)
 
     async def run(self) -> None:
+        self._loop = asyncio.get_running_loop()
         username = "?"
         try:
             me = await self.client.get_me()
@@ -270,6 +272,10 @@ class TelegramService:
             if self.cfg.telegram.show_reasoning
             else None
         )
+        # `reagir` vale so enquanto este turno responde a esta mensagem: o
+        # gancho e ligado aqui e desligado no finally, senao uma reacao de
+        # outro turno marcaria a mensagem errada.
+        self._bind_reaction(message.get("message_id"), chat_id)
         try:
             stream = getattr(self.orchestrator, "answer_stream", None)
             if sink is not None and callable(stream):
@@ -280,6 +286,7 @@ class TelegramService:
             self.logger.exception("falha no agente")
             answer = f"Deu erro aqui: {exc}"
         finally:
+            self._bind_reaction(None, None)
             if sink is not None:
                 await sink.aclose()
 
@@ -293,6 +300,49 @@ class TelegramService:
             )
         else:
             await self.client.send_message("Concluído.", chat_id=chat_id)
+
+    def _bind_reaction(self, message_id: Any, chat_id: Any) -> None:
+        """Liga/desliga o gancho da ferramenta `reagir` para este turno.
+
+        `None` desliga e tira a ferramenta do ToolSet; o Telegram manda emoji
+        sem passar pelo agente quando reage a mensagem alheia (update
+        `message_reaction`), entao o unico alvo possivel e a mensagem que a
+        Aya esta respondendo agora.
+        """
+        client = getattr(self.orchestrator, "client", None)
+        setter = getattr(client, "set_reaction_watch", None)
+        if not callable(setter):
+            return
+        if message_id is None or chat_id is None:
+            setter(None)
+            return
+        # A ferramenta roda em thread (`asyncio.to_thread`) e la nao existe
+        # loop para criar tarefa; quando o chamador ja esta no loop (testes,
+        # callback sincrono) cria direto.
+        def react(emoji: str) -> None:
+            def schedule() -> None:
+                task = asyncio.create_task(self._react(int(message_id), emoji, chat_id))
+                self._background.add(task)
+                task.add_done_callback(self._background.discard)
+
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                loop = self._loop
+                if loop is None:
+                    return
+                loop.call_soon_threadsafe(schedule)
+            else:
+                schedule()
+
+        setter(react)
+
+    async def _react(self, message_id: int, emoji: str, chat_id: Any) -> None:
+        """Reage em segundo plano: emoji invalido vira aviso discreto no log."""
+        try:
+            await self.client.set_reaction(message_id, emoji, chat_id=chat_id)
+        except TelegramError as exc:
+            self.logger.info("reacao %s recusada pelo Telegram: %s", emoji, exc)
 
     async def _start_new_session(self, chat_id: Any) -> None:
         """`/novo` no Telegram = mesma coisa que `/novo` no terminal."""

@@ -356,6 +356,10 @@ class TerminalUI:
             )
         )
 
+    def reaction(self, emoji: str) -> None:
+        """Reacao da Aya: no terminal sai como linha curta, ao lado da resposta."""
+        self._print(f"{escape(emoji)}  [dim]reagiu a sua mensagem[/]")
+
     def reminders(self, rows) -> None:
         if not rows:
             self.info("nenhum lembrete pendente")

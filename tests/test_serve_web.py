@@ -1056,3 +1056,31 @@ def test_painel_tem_seletor_de_provedor_chave_e_raciocinio():
     # O nivel vem do servidor (opcoes + atual), nao de constante local.
     assert "thinking.options" in texto
     assert "dados.providers.thinking" in texto
+
+
+def test_reacao_da_aya_vira_selo_na_bolha_da_pessoa():
+    """Reagir no web e um emoji colado na mensagem, nao uma bolha nova.
+
+    O evento `reaction` chega pelo SSE no meio do turno; a tela tem de achar a
+    mensagem do usuario (a da corrida atual ou a ultima do chat) e desenhar o
+    selo ali, trocando o emoji se ela reagir de novo.
+    """
+    texto, _ = _html()
+    assert 'case "reaction"' in texto
+    assert "reagirNaBolha(evento.emoji)" in texto
+    trecho = texto.split("function reagirNaBolha(")[1].split("/** Corpo da bolha")[0]
+    # Alvo: a bolha local do envio, com fallback para a ultima do usuario.
+    assert "estado.userLocal" in trecho
+    assert '.msg.user' in trecho
+    # Selo unico por bolha: reagir de novo troca o emoji, nao empilha.
+    assert 'alvo.querySelector(".reacao")' in trecho
+    assert "selo.textContent = texto(emoji)" in trecho
+    # A reacao nao cria bolha: nada de `bolha(` dentro do helper.
+    assert "bolha(" not in trecho
+
+
+def test_reacao_nao_quebra_o_historico_redesenhado():
+    """O selo e filho da bolha, entao `corpoDe` continua achando o texto."""
+    texto, _ = _html()
+    trecho = texto.split("function corpoDe(")[1].split("}")[0]
+    assert 'querySelector(".corpo")' in trecho

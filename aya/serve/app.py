@@ -453,10 +453,33 @@ class OrchestratorTarget:
         self.ui.run = self._run
         self.ui.emit("run_started", text=text)
         self.echo_chinese("user", text)
+        # `reagir` vale so neste turno: a tela cola o emoji na bolha da pessoa
+        # que acabou de escrever. Ligado aqui e desligado no fim da execucao.
+        self._bind_reaction()
         self._tarefa = asyncio.run_coroutine_threadsafe(
             self._executar(text), self._loop
         )
         return self._run
+
+    def _bind_reaction(self) -> None:
+        """Liga o gancho da ferramenta `reagir` enquanto este turno roda."""
+        agent = getattr(self.orch, "client", None)
+        setter = getattr(agent, "set_reaction_watch", None)
+        if not callable(setter):
+            return
+
+        def react(emoji: str) -> None:
+            # Roda em thread (`asyncio.to_thread`) e o `RemoteUI` e thread-safe
+            # por fila: da para emitir direto, sem voltar ao loop.
+            self.ui.reaction(emoji)
+
+        setter(react)
+
+    def _unbind_reaction(self) -> None:
+        agent = getattr(self.orch, "client", None)
+        setter = getattr(agent, "set_reaction_watch", None)
+        if callable(setter):
+            setter(None)
 
     def decide(self, request_id: str, decision: str) -> None:
         """Gancho do alvo depois que o transporte destravou o `RemoteUI`.
@@ -631,6 +654,10 @@ class OrchestratorTarget:
             logger.warning("turno remoto falhou: %s", exc, exc_info=True)
             self.ui.emit("run_finished", ok=False, error=str(exc))
             return
+        finally:
+            # Fim do turno = fim da janela da reacao: senao um turno seguinte
+            # marcaria a mensagem errada (ou uma mensagem que ja saiu da tela).
+            self._unbind_reaction()
         self.ui.emit("run_finished", ok=True, text=resposta or "")
         if resposta:
             self.echo_chinese("aya", resposta)
