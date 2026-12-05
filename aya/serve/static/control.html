@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" href="/static/icon.png">
 <title>Aya — Control Center</title>
 <link rel="stylesheet" href="/static/themes.css">
+<link rel="stylesheet" href="/static/ui.css">
 <link rel="stylesheet" href="/control/static/control.css">
 <script>
 /* Aplica o tema antes do primeiro paint (o mesmo storage do chat). A logica
@@ -34,14 +35,14 @@
   <button id="btn-refresh" class="pill" type="button">atualizar</button>
 </header>
 
-<nav id="abas">
-  <button data-tab="overview" class="active" type="button">Overview</button>
-  <button data-tab="models" type="button">Models &amp; Providers</button>
-  <button data-tab="skills" type="button">Skills</button>
-  <button data-tab="automations" type="button">Automations</button>
-  <button data-tab="activity" type="button">Activity</button>
-  <button data-tab="errors" type="button">Error Center</button>
-  <button data-tab="settings" type="button">System Settings</button>
+<nav id="abas" role="tablist" aria-label="seções do painel">
+  <button data-tab="overview" class="active" type="button" role="tab" aria-selected="true">Overview</button>
+  <button data-tab="models" type="button" role="tab" aria-selected="false">Models &amp; Providers</button>
+  <button data-tab="skills" type="button" role="tab" aria-selected="false">Skills</button>
+  <button data-tab="automations" type="button" role="tab" aria-selected="false">Automations</button>
+  <button data-tab="activity" type="button" role="tab" aria-selected="false">Activity</button>
+  <button data-tab="errors" type="button" role="tab" aria-selected="false">Error Center</button>
+  <button data-tab="settings" type="button" role="tab" aria-selected="false">System Settings</button>
 </nav>
 
 <main>

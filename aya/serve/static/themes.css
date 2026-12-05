@@ -46,6 +46,13 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   /* Texto sobre `--accent` (botao primario, badges). */
   --sobre-accent: #06110b;
+  /* `--accent` tem dois papeis: PREENCHIMENTO (botao primario, borda de foco,
+     barra lateral) e TEXTO (`.pill.ok`, `.tag.ok`, link do PR). Nos temas
+     escuros o mesmo valor serve para os dois; nos claros nao — um dourado
+     `#eab308` sobre branco da 1.75:1. `--accent-txt` e o tom de texto e sai
+     igual ao accent onde o accent ja passa (contraste medido em
+     `tests/test_serve_web.py::test_contraste_dos_temas`). */
+  --accent-txt: #7cc7a0;
   --sombra: rgba(0, 0, 0, 0.6);
   --sombra-forte: rgba(0, 0, 0, 0.35);
 }
@@ -63,6 +70,7 @@
     --err: #b3261e;
     --user: #dfe9f3;
     --sobre-accent: #ffffff;
+    --accent-txt: #1b6a4a;
     --sombra: rgba(15, 23, 42, 0.28);
     --sombra-forte: rgba(15, 23, 42, 0.16);
   }
@@ -78,11 +86,12 @@
   --panel2: #dce0e8;
   --line: #ccd0da;
   --fg: #4c4f69;
-  --dim: #6c6f85;
+  --dim: #5f6174;
   --accent: #8839ef;
-  --warn: #df8e1d;
-  --err: #d20f39;
-  --user: #acb0be;
+  --accent-txt: #7e35dd;
+  --warn: #895712;
+  --err: #c30e35;
+  --user: #d5d8e2;
   --sobre-accent: #eff1f5;
   --sombra: rgba(76, 79, 105, 0.26);
   --sombra-forte: rgba(76, 79, 105, 0.14);
@@ -97,9 +106,12 @@
   --line: #e9e2ff;
   --fg: #282a36;
   --dim: #4f5368;
-  --accent: #8b5cf6;
+  /* Preenchimento escurecido o minimo para o branco do `--sobre-accent` passar
+     (branco sobre #8b5cf6 dava 4.23:1 no botao primario). */
+  --accent: #7d53dd;
+  --accent-txt: #7d52dc;
   --warn: #0e7490;
-  --err: #dc2626;
+  --err: #d42525;
   --user: #ede4ff;
   --sobre-accent: #ffffff;
   --sombra: rgba(40, 42, 54, 0.22);
@@ -116,7 +128,8 @@
   --fg: #6b2737;
   --dim: #6b5416;
   --accent: #eab308;
-  --warn: #ca8a04;
+  --accent-txt: #8b6a05;
+  --warn: #956503;
   --err: #be123c;
   --user: #fbe6d2;
   --sobre-accent: #3b2a06;
@@ -136,6 +149,7 @@
   --fg: #cdd6f4;
   --dim: #bac2de;
   --accent: #cba6f7;
+  --accent-txt: #cba6f7;
   --warn: #f9e2af;
   --err: #f38ba8;
   --user: #45395e;
@@ -154,6 +168,7 @@
   --fg: #f5f3ee;
   --dim: #d0c8b9;
   --accent: #ff7a1a;
+  --accent-txt: #ff7a1a;
   --warn: #ffc247;
   --err: #ff5757;
   --user: #26303a;
@@ -172,6 +187,7 @@
   --fg: #f8f8f2;
   --dim: #d7d4c8;
   --accent: #ff79c6;
+  --accent-txt: #ff79c6;
   --warn: #f1fa8c;
   --err: #ff5555;
   --user: #343746;
@@ -190,6 +206,7 @@
   --fg: #e2e8f7;
   --dim: #9fb1d7;
   --accent: #22d3ee;
+  --accent-txt: #22d3ee;
   --warn: #fbbf24;
   --err: #f87171;
   --user: #22304d;

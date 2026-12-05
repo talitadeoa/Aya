@@ -94,7 +94,12 @@
   function trocarAba(nome) {
     estado.aba = nome;
     document.querySelectorAll("nav button").forEach((b) => {
-      b.classList.toggle("active", b.dataset.tab === nome);
+      // `aria-selected` e o que o CSS pinta e o que o leitor de tela anuncia:
+      // uma classe so `active` deixava a aba semantica (e o teste de acessi-
+      // bilidade nao teria como ver a aba atual).
+      const atual = b.dataset.tab === nome;
+      b.classList.toggle("active", atual);
+      b.setAttribute("aria-selected", atual ? "true" : "false");
     });
     document.querySelectorAll(".tab").forEach((s) => {
       s.classList.toggle("active", s.id === `tab-${nome}`);

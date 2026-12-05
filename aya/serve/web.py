@@ -29,7 +29,14 @@ ICON_SVG_PATH = STATIC_DIR / "icon.svg"
 # O icone tem duas versoes do MESMO desenho: ``icon.svg`` (fonte, nitida em
 # qualquer tamanho) e ``icon.png`` (fallback para navegador sem SVG e para o
 # ``/favicon.ico``).
-STATIC_ASSETS = ("shared.js", "themes.css", "icon.png", "icon.svg", "star.png")
+STATIC_ASSETS = (
+    "shared.js",
+    "themes.css",
+    "ui.css",
+    "icon.png",
+    "icon.svg",
+    "star.png",
+)
 # Arquivos do painel que podem ser servidos.
 CONTROL_ASSETS = (
     "control.html",
@@ -37,6 +44,7 @@ CONTROL_ASSETS = (
     "control.js",
     "shared.js",
     "themes.css",
+    "ui.css",
     "icon.png",
     "icon.svg",
     "star.png",

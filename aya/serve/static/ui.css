@@ -1,0 +1,372 @@
+/* Forma, tipografia e componentes comuns do web do `aya serve`.
+ *
+ * Divisao de responsabilidade:
+ *
+ *   themes.css  -> COR. Um bloco `[data-theme]` por tema redefine a paleta.
+ *   ui.css      -> FORMA. Raio, espaco, escala de fonte e os componentes que as
+ *                  duas telas (chat em `index.html`, painel em `control.css`)
+ *                  desenham igual: pilula, etiqueta, cartao, botao de acao,
+ *                  campo e o anel de foco.
+ *   <pagina>    -> o que e daquela tela (grid do chat, abas do painel).
+ *
+ * Antes disto o chat tinha um `<style>` com `.pill`/`.tag`/`dialog` e o painel
+ * tinha outro com `.acao`/`.tag`: as duas copias divergiram (raio 8 vs 9, fonte
+ * 12 vs 12.5, padding 4/10 vs 8/14). Componente que as duas telas usam mora
+ * aqui; o que e de uma tela fica na pagina dela.
+ *
+ * Sem build e sem framework, como o resto: `web.py` serve este arquivo da
+ * allowlist e editar o CSS e so recarregar a pagina.
+ */
+
+:root {
+  /* Raio. Tres degraus: peca pequena, cartao, caixa grande. */
+  --raio-p: 8px;
+  --raio: 10px;
+  --raio-g: 14px;
+  --raio-total: 999px;
+  /* Espaco. */
+  --gap: 8px;
+  --gap-m: 10px;
+  --gap-g: 14px;
+  /* Escala de fonte: cinco degraus. O texto corrido e 15px (`body`). */
+  --fs-xs: 12px;
+  --fs-s: 13px;
+  --fs-m: 15px;
+  --fs-l: 17px;
+  --fs-xl: 20px;
+  /* Fonte mono dos dados tecnicos (modelo, chave, caminho, id). */
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* Altura unica dos controles do cabecalho (pilula, seletor, botao). Sem
+     isto a mesma linha misturava 24px, 26px e 34px — o "serrilhado" que se ve
+     no topo das duas telas. */
+  --altura-controle: 26px;
+}
+
+/* Anel de foco igual nas duas telas: quem navega por teclado ve onde esta. */
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ pilulas */
+/* O controle do header (estado, sessao, tema, instancia). Nao e botao de
+ * acao: e etiqueta clicavel, por isso a borda fina e o texto curto. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  height: var(--altura-controle);
+  box-sizing: border-box;
+  font: inherit;
+  font-size: var(--fs-xs);
+  color: var(--dim);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--raio-total);
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.pill.ok {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.pill.busy,
+.pill.warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+}
+.pill.off {
+  color: var(--err);
+}
+.pill.err {
+  color: var(--err);
+  border-color: color-mix(in srgb, var(--err) 40%, var(--line));
+}
+.pill.mono {
+  font-family: var(--mono);
+  max-width: 34ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.pill,
+select.pill,
+a.pill {
+  cursor: pointer;
+  text-decoration: none;
+}
+button.pill:hover,
+select.pill:hover,
+a.pill:hover {
+  color: var(--fg);
+  border-color: var(--accent);
+}
+select.pill {
+  color: var(--fg);
+  font-size: var(--fs-xs);
+}
+
+/* ------------------------------------------------------------------ etiquetas */
+.tag {
+  font-size: var(--fs-xs);
+  border: 1px solid var(--line);
+  border-radius: var(--raio-total);
+  padding: 1px 8px;
+  white-space: nowrap;
+  color: var(--dim);
+}
+.tag.ok {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.tag.warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 40%, var(--line));
+}
+.tag.err {
+  color: var(--err);
+  border-color: color-mix(in srgb, var(--err) 40%, var(--line));
+}
+.tag.off {
+  color: var(--dim);
+}
+
+/* -------------------------------------------------------------------- texto */
+/* Apoio: legenda, resumo, "consultando...". Nunca e o texto principal. */
+.dica {
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+.mono {
+  font-family: var(--mono);
+  font-size: var(--fs-s);
+}
+code {
+  font-family: var(--mono);
+  font-size: var(--fs-s);
+  background: var(--panel2);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+/* -------------------------------------------------------------------- acoes */
+/* Botao de acao (o "rodar agora", o "salvar" do painel). O `<button>` sem
+ * classe continua sendo o do chat (`index.html`), que tem o proprio desenho. */
+button.acao,
+.btn {
+  font: inherit;
+  font-size: var(--fs-s);
+  color: var(--fg);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: var(--raio-p);
+  padding: 5px 11px;
+  cursor: pointer;
+}
+button.acao:hover,
+.btn:hover {
+  border-color: var(--accent);
+}
+button.acao:disabled,
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+button.acao.primary,
+.btn.primario {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+/* Acao destrutiva: mesma forma, cor de erro (o "parar" do chat). */
+button.acao.perigo,
+.btn.perigo {
+  color: var(--err);
+}
+
+/* ------------------------------------------------------------------ cartoes */
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--raio-g);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.card h3 {
+  margin: 0;
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--dim);
+}
+.card .big {
+  font-size: var(--fs-xl);
+  font-weight: 600;
+}
+.card .sub {
+  font-size: var(--fs-xs);
+  color: var(--dim);
+}
+
+/* ------------------------------------------------------- card do aside --- */
+/* UM primitivo para os cards da coluna lateral (motor, automacoes, Second
+ * Brain, backlog). Antes cada um tinha o proprio nome de classe e o proprio
+ * desenho: `cartao-motor` (10px de raio, 10px de padding, fundo `--bg`),
+ * `backlog-card` (12px/12px, fundo `--panel`) e `auto-card` na tela. Na mesma
+ * coluna isso dava bordas e recuos que nao alinhavam.
+ *
+ * O cabecalho e `.topo` (seta + titulo + resumo/ferramentas) e o corpo e
+ * `.corpo`. Card recolhido ganha `.recolhido` (so o cabecalho, menos padding).
+ * A tela NAO usa esta classe: ela tem `.auto-card`, que e outro objeto.
+ */
+.cartao {
+  border: 1px solid var(--line);
+  border-radius: var(--raio);
+  padding: var(--gap-m);
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cartao.recolhido { padding: var(--gap) var(--gap-m); }
+.cartao .topo { display: flex; align-items: center; gap: var(--gap); }
+/* Titulo: um degrau so na coluna inteira. Ele NAO estica (`flex: 1` fazia o
+ * titulo ceder a largura para o resumo e virar "B..." no backlog); quem estica
+ * e o vao, e o resumo encosta na direita. */
+.cartao .topo .titulo {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--fs-s);
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Resumo/contagem: mono, cinza, corta com reticencias em vez de empurrar. */
+.cartao .topo .resumo {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  color: var(--dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 55%;
+}
+.cartao .corpo { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+/* Cabecalho que tambem e botao (abre a tela): herda o desenho de texto. */
+.cartao button.topo.abrir {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cartao button.topo.abrir:hover { color: var(--fg); }
+.cartao button.topo.abrir .seta-nav { color: var(--dim); font-size: var(--fs-xs); }
+/* Seta de recolher do cabecalho (`Aya.seta`). */
+.seta {
+  flex-shrink: 0;
+  min-width: 18px;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  color: var(--dim);
+  font: inherit;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  cursor: pointer;
+}
+.seta:hover,
+.seta:focus-visible {
+  color: var(--accent);
+}
+
+/* ------------------------------------------------------------------ campos */
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: var(--gap-m);
+}
+.campo label {
+  font-size: var(--fs-xs);
+  color: var(--dim);
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.campo input,
+.campo select {
+  width: 100%;
+  max-width: 320px;
+  background: var(--panel2);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: var(--raio-p);
+  padding: 6px 9px;
+  font: inherit;
+  font-size: var(--fs-s);
+}
+.campo input:disabled {
+  opacity: 0.6;
+}
+
+/* ------------------------------------------------------------------ dialogos */
+/* Chat e painel pedem segredo do mesmo jeito; o desenho e um so. */
+dialog {
+  border: 1px solid var(--line);
+  border-radius: var(--raio-g);
+  background: var(--panel);
+  color: var(--fg);
+  padding: 20px;
+  max-width: 480px;
+  width: calc(100% - 40px);
+}
+dialog::backdrop {
+  background: var(--sombra);
+}
+dialog h2 {
+  margin: 0 0 6px;
+  font-size: var(--fs-l);
+}
+dialog p {
+  color: var(--dim);
+  font-size: var(--fs-s);
+  margin: 0 0 12px;
+}
+dialog input:not([type="checkbox"]) {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--raio-p);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-family: var(--mono);
+  margin-bottom: 12px;
+}
+dialog label.check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: var(--fs-s);
+  color: var(--dim);
+  margin-bottom: 12px;
+  cursor: pointer;
+}
+dialog label.check input {
+  margin-top: 3px;
+}
+.linha {
+  display: flex;
+  gap: var(--gap);
+  justify-content: flex-end;
+}

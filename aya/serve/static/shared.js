@@ -340,6 +340,79 @@
     },
   };
 
+  /* ------------------------------------------------------ card do aside --- */
+  /**
+   * Card da coluna lateral. UM padrao para os quatro (motor, automacoes,
+   * Second Brain, backlog).
+   *
+   * O desenho vinha se repetindo com quatro variacoes: a seta aparecia em
+   * posicoes diferentes, o "abrir a tela" era um botao no backlog e o card
+   * inteiro nos outros, o Second Brain nao tinha cabecalho nenhum (a seta era
+   * injetada depois, num `<span>` vazio), e so o backlog tinha um `pill` de
+   * acao. O resultado era uma coluna sem linguagem comum.
+   *
+   * Contrato (tudo opcional menos `titulo`):
+   *
+   *   titulo     texto do cabecalho
+   *   resumo     contagem/estado, mono e encostado na direita
+   *   aberto     estado do recolher (default: aberto)
+   *   aoAlternar clique na seta (sem ele, o card nao recolhe)
+   *   aoAbrir    clique no titulo/Enter (sem ele, o cabecalho nao navega)
+   *   rotuloAbrir  "abrir o backlog na tela inteira" (title do alvo)
+   *   acoes      lista de `<button>` a direita, depois do resumo
+   *   corpo      o conteudo (omitido quando recolhido)
+   *
+   * Ordem fixa do cabecalho: `seta · titulo · resumo · acoes`. A seta e sempre
+   * a primeira; a acao de abrir e o titulo (`role=button` + teclado), nunca um
+   * segundo controle concorrente.
+   */
+  function cartao(opcoes = {}) {
+    const {
+      titulo, resumo, aberto = true, aoAlternar, aoAbrir, rotuloAbrir,
+      acoes = [], corpo, id,
+    } = opcoes;
+    const cabecalho = el("div", { class: "topo" });
+
+    if (typeof aoAlternar === "function") {
+      cabecalho.append(seta(aberto, aoAlternar, titulo));
+    }
+
+    const alvo = el("span", { class: "titulo" }, titulo || "");
+    if (typeof aoAbrir === "function") {
+      // O cabecalho que navega e um alvo de verdade: teclado (Enter/Espaco) e
+      // leitor de tela (role=button), nao um `onclick` solto no `<span>`.
+      alvo.classList.add("abrir");
+      alvo.setAttribute("role", "button");
+      alvo.setAttribute("tabindex", "0");
+      if (rotuloAbrir) alvo.title = rotuloAbrir;
+      alvo.addEventListener("click", aoAbrir);
+      alvo.addEventListener("keydown", (evento) => {
+        if (evento.key !== "Enter" && evento.key !== " ") return;
+        evento.preventDefault();
+        aoAbrir();
+      });
+    }
+    cabecalho.append(alvo);
+
+    if (resumo) {
+      cabecalho.append(el("span", { class: "resumo", title: texto(resumo) }, resumo));
+    }
+    for (const acao of acoes.flat(Infinity)) {
+      if (acao) cabecalho.append(acao);
+    }
+
+    const classes = ["cartao"];
+    if (!aberto) classes.push("recolhido");
+    return el(
+      "div",
+      // `id` e atributo (o `id` do DOM), nao classe: o backlog e a busca
+      // precisam achar o card depois (`#backlog-card`, `#busca-card`).
+      { class: classes.join(" "), id: id || null },
+      cabecalho,
+      aberto && corpo ? el("div", { class: "corpo" }, corpo) : null,
+    );
+  }
+
   /* ------------------------------------------------------------------- header */
   // Rotulo do nivel de raciocinio (`agent.thinking`). "" = padrao do provedor:
   // nao mandar `reasoning_effort`/`budget_tokens` nenhum e o que faz o gateway
@@ -392,30 +465,31 @@
       const linha = (rotulo, valor) =>
         el("div", { class: "linha-info" }, el("span", { class: "dica" }, rotulo), el("span", {}, valor || "—"));
       const nivel = THINKING.find((item) => item.key === (dados.thinking || "")) || THINKING[0];
-      const cabecalho = el(
-        "div",
-        { class: "topo" },
-        seta(aberto, opcoes.aoAlternar || (() => {}), "o cartao do motor"),
-        el("span", { class: "nome dica" }, "motor · trocar"),
-        aberto ? null : el("span", { class: "resumo" }, dados.model || ""),
-      );
-      const corpo = aberto
-        ? el(
-            "div",
-            { class: "corpo" },
-            linha("modelo", dados.model),
-            linha("provedor", dados.provider_label || dados.provider),
-            linha("chave", dados.masked || (dados.has_key ? "(oculta)" : "sem chave")),
-            linha("raciocínio", nivel.key ? nivel.label : "padrão"),
-            linha("modo", dados.mode),
-          )
-        : null;
-      return el("div", { class: "cartao-motor" + (aberto ? "" : " recolhido") }, cabecalho, corpo);
+      // Mesmo primitivo dos outros cards (`cartao`): seta, titulo, resumo e
+      // corpo na mesma ordem. O clique que abre o menu fica no titulo
+      // (`opcoes.aoAbrir`), nao no card inteiro — igual ao "abrir a tela" do
+      // backlog.
+      return cartao({
+        titulo: "motor",
+        // Recolhido, o resumo e o modelo (o card fica com uma linha util).
+        resumo: aberto ? "" : dados.model || "",
+        aberto,
+        aoAlternar: opcoes.aoAlternar,
+        aoAbrir: opcoes.aoAbrir,
+        rotuloAbrir: opcoes.rotuloAbrir || "provedor, modelo, chave e raciocínio",
+        corpo: [
+          linha("modelo", dados.model),
+          linha("provedor", dados.provider_label || dados.provider),
+          linha("chave", dados.masked || (dados.has_key ? "(oculta)" : "sem chave")),
+          linha("raciocínio", nivel.key ? nivel.label : "padrão"),
+          linha("modo", dados.mode),
+        ],
+      });
     },
 
     /** Lista de niveis de raciocinio (`[{key,label}]`), do padrao ao alto. */
     thinking: THINKING,
   };
 
-  window.Aya = { api, auth, el, header, instances, seta, temas, texto };
+  window.Aya = { api, auth, cartao, el, header, instances, seta, temas, texto };
 })();

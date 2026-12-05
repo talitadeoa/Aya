@@ -1,136 +1,122 @@
-/* Control Center — mesmas variaveis de cor do chat (`/static/themes.css`). */
-:root {
-  /* As cores vem de `/static/themes.css`; o seletor do header e o mesmo do
-     chat (`Aya.temas`), entao trocar de tema vale para as duas telas. */
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-}
+/* Control Center — a camada DESTA tela.
+ *
+ * Cor: `themes.css` (o mesmo seletor de tema do chat). Forma, tipografia e os
+ * componentes que o chat tambem usa (`.pill`, `.tag`, `code`, `.card`,
+ * `.campo`, `.seta`, `dialog`, `.linha`): `ui.css`. Aqui fica so o que e do
+ * painel — abas, tabelas, paineis com cabecalho e o modal do token.
+ */
 * { box-sizing: border-box; }
 html, body { margin: 0; min-height: 100%; }
 body {
   background: var(--bg); color: var(--fg);
-  font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: var(--fs-m)/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   display: flex; flex-direction: column; min-height: 100dvh;
 }
-code, .mono { font-family: var(--mono); font-size: 13px; }
-code { background: var(--panel2); padding: 1px 5px; border-radius: 5px; }
 
 header {
-  display: flex; align-items: center; gap: 10px; padding: 10px 16px;
+  display: flex; align-items: center; gap: var(--gap) var(--gap-g); padding: 8px 16px;
   border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap;
 }
-header h1 { font-size: 16px; margin: 0; letter-spacing: .04em; }
-#status { flex: 1; color: var(--dim); font-size: 13px; min-width: 120px; }
+header h1 { font-size: var(--fs-l); margin: 0; letter-spacing: .04em; }
+#status { flex: 1 1 12ch; color: var(--dim); font-size: var(--fs-s); min-width: 12ch; }
 
-.pill {
-  font-size: 12px; color: var(--dim); border: 1px solid var(--line);
-  border-radius: 999px; padding: 2px 10px; white-space: nowrap;
-  background: transparent; cursor: pointer; font-family: inherit;
+/* Abas: a ativa e a que tem `aria-selected`, nao uma classe que o JS pode
+ * esquecer de limpar em outra aba. */
+nav {
+  display: flex; gap: 2px; padding: var(--gap) 16px 0; background: var(--panel);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap;
 }
-.pill.ok { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
-.pill.err { color: var(--err); border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
-.pill.off { color: var(--dim); }
-button.pill:hover { color: var(--fg); border-color: var(--accent); }
-
-nav { display: flex; gap: 4px; padding: 8px 16px 0; background: var(--panel);
-      border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 nav button {
   background: transparent; color: var(--dim); border: 1px solid transparent;
-  border-bottom: none; padding: 7px 12px; cursor: pointer; font: inherit; font-size: 13.5px;
-  border-radius: 8px 8px 0 0;
+  border-bottom: none; padding: 7px 12px; cursor: pointer; font: inherit;
+  font-size: var(--fs-s); border-radius: var(--raio-p) var(--raio-p) 0 0;
 }
 nav button:hover { color: var(--fg); background: var(--panel2); }
-nav button.active { color: var(--fg); background: var(--bg); border-color: var(--line); }
+nav button[aria-selected="true"] {
+  color: var(--fg); background: var(--bg); border-color: var(--line);
+}
 
 main { flex: 1; padding: 16px; overflow-y: auto; }
-.tab { display: none; flex-direction: column; gap: 14px; }
+.tab { display: none; flex-direction: column; gap: var(--gap-g); }
 .tab.active { display: flex; }
 
 .cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-.card {
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
-  padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
-}
-.card h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); }
-.card .big { font-size: 20px; font-weight: 600; }
-.card .sub { font-size: 12.5px; color: var(--dim); }
 
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table { width: 100%; border-collapse: collapse; font-size: var(--fs-s); }
 th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--dim); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+th {
+  color: var(--dim); font-weight: 500; font-size: var(--fs-xs);
+  text-transform: uppercase; letter-spacing: .05em;
+}
 tr:hover td { background: var(--panel2); }
-td.mono { font-family: var(--mono); font-size: 12.5px; }
+td.mono { font-family: var(--mono); font-size: var(--fs-xs); }
 
-.tag { font-size: 11.5px; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line); white-space: nowrap; }
-.tag.ok { color: var(--accent); }
-.tag.warn { color: var(--warn); }
-.tag.err { color: var(--err); }
-.tag.off { color: var(--dim); }
-
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.panel > header { background: var(--panel2); border-bottom: 1px solid var(--line); padding: 9px 12px; display: flex; gap: 10px; align-items: center; }
-.panel > header h2 { margin: 0; font-size: 13.5px; }
+.panel {
+  background: var(--panel); border: 1px solid var(--line);
+  border-radius: var(--raio-g); overflow: hidden;
+}
+.panel > header {
+  background: var(--panel2); border-bottom: 1px solid var(--line);
+  padding: 9px 12px; display: flex; gap: var(--gap-m); align-items: center;
+}
+.panel > header h2 { margin: 0; font-size: var(--fs-s); }
 .panel > header .dim { margin-left: auto; }
 .panel-body { padding: 12px; }
-.dim { color: var(--dim); font-size: 12.5px; }
+.dim { color: var(--dim); font-size: var(--fs-xs); }
 .erro { color: var(--err); }
 .aviso { color: var(--warn); }
-.ok { color: var(--accent); }
+.ok { color: var(--accent-txt); }
 
-.filtros { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.filtros { display: flex; gap: var(--gap); flex-wrap: wrap; align-items: center; }
 .filtros select, .filtros input {
   background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
-  border-radius: 8px; padding: 5px 8px; font: inherit; font-size: 13px;
+  border-radius: var(--raio-p); padding: 5px 8px; font: inherit; font-size: var(--fs-s);
 }
 
-button.acao {
-  background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
-  border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 12.5px; cursor: pointer;
-}
-button.acao:hover { border-color: var(--accent); }
-button.acao:disabled { opacity: .45; cursor: not-allowed; }
-button.acao.primary { border-color: var(--accent); color: var(--accent); }
-
-.campo { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; }
-.campo label { font-size: 12px; color: var(--dim); display: flex; gap: 6px; align-items: center; }
-.campo input, .campo select {
-  background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
-  border-radius: 8px; padding: 6px 9px; font: inherit; font-size: 13px; max-width: 320px;
-}
-.campo input:disabled { opacity: .6; }
-.campo .origem { font-size: 11.5px; color: var(--dim); }
+.campo .origem { font-size: var(--fs-xs); color: var(--dim); }
 .campo .origem.env { color: var(--warn); }
 .linha-campos { display: grid; gap: 0 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 
-details > summary { cursor: pointer; color: var(--dim); font-size: 12.5px; }
+details > summary { cursor: pointer; color: var(--dim); font-size: var(--fs-xs); }
 details pre {
-  font-family: var(--mono); font-size: 12px; background: var(--panel2);
-  padding: 8px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap;
+  font-family: var(--mono); font-size: var(--fs-xs); background: var(--panel2);
+  padding: var(--gap); border-radius: var(--raio-p); overflow-x: auto; white-space: pre-wrap;
 }
 
-.modal { position: fixed; inset: 0; background: var(--sombra); display: grid; place-items: center; padding: 18px; z-index: 20; }
+/* Modal do token do painel. Nao e `<dialog>` (a rota e anterior ao elemento),
+ * entao mantem o desenho do dialog para as duas telas parecerem uma so. */
+.modal {
+  position: fixed; inset: 0; background: var(--sombra); display: grid;
+  place-items: center; padding: 18px; z-index: 20;
+}
 .modal[hidden] { display: none; }
-.modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; max-width: 520px; width: 100%; }
-.modal-box h2 { margin: 0 0 8px; font-size: 16px; }
-.modal-box input { width: 100%; margin: 10px 0; background: var(--panel2); color: var(--fg);
-  border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: inherit; }
-.modal-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.modal-actions button { background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
-  border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
-.modal-actions button.primary { border-color: var(--accent); color: var(--accent); }
+.modal-box {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--raio-g);
+  padding: 18px; max-width: 520px; width: 100%;
+}
+.modal-box h2 { margin: 0 0 var(--gap); font-size: var(--fs-l); }
+.modal-box input {
+  width: 100%; margin: 10px 0; background: var(--panel2); color: var(--fg);
+  border: 1px solid var(--line); border-radius: var(--raio-p); padding: 8px 10px; font: inherit;
+}
+.modal-actions { display: flex; gap: var(--gap); flex-wrap: wrap; }
+.modal-actions button {
+  background: var(--panel2); color: var(--fg); border: 1px solid var(--line);
+  border-radius: var(--raio-p); padding: 6px 12px; font: inherit; font-size: var(--fs-s); cursor: pointer;
+}
+.modal-actions button:hover { border-color: var(--accent); }
+.modal-actions button.primary { border-color: var(--accent); color: var(--accent-txt); }
+.modal-box label.check {
+  display: flex; gap: var(--gap); align-items: flex-start;
+  font-size: var(--fs-xs); color: var(--dim); margin: 0 0 12px; cursor: pointer;
+}
+.modal-box label.check input { width: auto; margin: 3px 0 0; }
 
-.vazio { color: var(--dim); font-size: 13px; padding: 10px 2px; }
+.vazio { color: var(--dim); font-size: var(--fs-s); padding: 10px 2px; }
 
-/* Instancias e sessao: o mesmo componente do chat (shared.js). */
-a.pill { text-decoration: none; }
-select.pill { color: var(--fg); background: var(--panel2); font: inherit; font-size: 12px;
-              border-radius: 999px; padding: 2px 8px; }
-select.pill:hover { border-color: var(--accent); }
+/* Instancias e sessao: o mesmo componente do chat (`shared.js`). */
+select.pill { color: var(--fg); background: var(--panel2); }
 .instancia { display: inline-flex; align-items: center; gap: 6px; }
-.instancia-status { color: var(--warn); font-size: 11.5px; }
+.instancia-status { color: var(--warn); font-size: var(--fs-xs); }
 .instancia-status:empty { display: none; }
 #pill-key:empty, #pill-provider:empty { display: none; }
-
-.modal-box label.check { display: flex; gap: 8px; align-items: flex-start;
-  font-size: 12.5px; color: var(--dim); margin: 0 0 12px; cursor: pointer; }
-.modal-box label.check input { width: auto; margin: 3px 0 0; }

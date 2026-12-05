@@ -80,6 +80,84 @@ def test_botoes_novos_do_header():
     assert 'id="btn-chines"' not in texto
 
 
+
+
+def test_camada_de_forma_compartilhada():
+    """`ui.css` e o lugar unico de forma/tipografia das DUAS telas.
+
+    O que estava duplicado (`.pill`, `.tag`, `.card`, `.campo`, `dialog`,
+    `.seta`) divergiu em silencio: raio 8 vs 9, fonte 12 vs 12.5. O contrato:
+    o arquivo existe, e servido nas duas allowlists, linkado nas duas paginas
+    DEPOIS do `themes.css` (cor primeiro, forma depois) e traz os tokens.
+    """
+    from aya.serve import web
+
+    assert "ui.css" in web.STATIC_ASSETS
+    assert "ui.css" in web.CONTROL_ASSETS
+    for pagina in (INDEX, RAIZ / "aya" / "serve" / "static" / "control.html"):
+        texto = pagina.read_text(encoding="utf-8")
+        assert 'href="/static/ui.css"' in texto
+        assert texto.index("themes.css") < texto.index("ui.css")
+    bruto, tipo = web.static_asset("ui.css")  # type: ignore[misc]
+    css = bruto.decode("utf-8")
+    assert tipo.startswith("text/css")
+    for token in ("--raio:", "--raio-p:", "--gap:", "--fs-xs:", "--altura-controle:"):
+        assert token in css, token
+    # Os componentes que as duas telas usam moram AQUI, nao na pagina.
+    for componente in (".pill {", ".tag {", "dialog {", ".seta {", ".campo {"):
+        assert componente in css, componente
+    # A pagina nao redefine o que a camada compartilhada ja define (era a
+    # duplicacao que fez as duas telas divergirem).
+    texto, _ = _html()
+    assert ".pill.ok {" not in texto.split("</style>")[0]
+    assert "dialog::backdrop" not in texto.split("</style>")[0]
+
+
+def test_controle_do_header_tem_uma_altura_so():
+    """Pilula, seletor e botoes do header alinham por `--altura-controle`.
+
+    Em 1280px a mesma linha misturava 24px (`.pill`), 26px (nav) e 34px
+    (`parar`/`token`): o topo parecia serrilhado.
+    """
+    from aya.serve import web
+
+    bruto, _ = web.static_asset("ui.css")  # type: ignore[misc]
+    css = bruto.decode("utf-8")
+    assert "--altura-controle: 26px;" in css
+    assert "height: var(--altura-controle)" in css
+
+    texto, _ = _html()
+    estilo = texto.split("</style>")[0]
+    assert "header .acoes > button {" in estilo
+    assert "height: var(--altura-controle)" in estilo
+
+
+def test_barra_de_telas_so_no_celular():
+    """A nav de telas existe SO quando o aside some (`<= 820px`).
+
+    No desktop ela era um chip no vao entre a instancia e as acoes: enchia
+    espaco com o que os cards do aside ja fazem. No celular e o unico caminho
+    para `#automacoes` e para as telas do perfil — por isso nao pode sumir.
+    """
+    texto, coletor = _html()
+    assert "telas" in coletor.ids
+    assert 'id="telas"' in texto
+    assert 'aria-label="telas"' in texto
+    estilo = texto.split("</style>")[0]
+    # Escondida por padrao, visivel no breakpoint do aside.
+    assert "#telas { display: none;" in estilo
+    assert "#telas { display: flex; order: 10;" in estilo
+    # O botao do chat e a tela atual saem do JS (nao ha markup fixo por tela).
+    assert "function pintarTelas()" in texto
+    assert 'aria-current", "page"' in texto
+    for tela in ('rotulo: "chat"', 'rotulo: "automações"'):
+        assert tela in texto, tela
+    # O botao "voltar ao chat" da tela de automacoes saiu: a nav assume.
+    assert 'id="btn-chat"' not in texto
+
+
+
+
 def test_tela_de_automacoes_no_html():
     """O card do aside ABRE a tela propria (`#automacoes`), sem dialog.
 
@@ -274,6 +352,7 @@ VARS = (
     "--fg",
     "--dim",
     "--accent",
+    "--accent-txt",
     "--warn",
     "--err",
     "--user",
@@ -329,6 +408,56 @@ def test_cada_tema_tem_todas_as_cores():
     raiz = _bloco(css, ":root")
     for var in VARS:
         assert f"{var}:" in raiz, f"padrao sem {var}"
+
+
+def _luminancia(hexa: str) -> float:
+    """Luminancia relativa (WCAG 2.x) de uma cor `#rrggbb`."""
+    canais = [int(hexa[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in canais]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contraste(a: str, b: str) -> float:
+    la, lb = _luminancia(a), _luminancia(b)
+    alto, baixo = max(la, lb), min(la, lb)
+    return (alto + 0.05) / (baixo + 0.05)
+
+
+def _cores_do_bloco(css: str) -> dict[str, str]:
+    return dict(re.findall(r"--([\w-]+):\s*(#[0-9a-fA-F]{6})", css))
+
+
+def test_contraste_dos_temas():
+    """Todo texto dos temas passa 4.5:1 no pior fundo do proprio tema (AA).
+
+    O bug que originou o teste: `golden-hour` usava `--accent` #eab308 como
+    texto de `.pill.ok`/`.tag.ok` sobre fundo branco — **1.75:1**, ilegivel.
+    A correcao separou os papeis da cor: `--accent` (preenchimento) e
+    `--accent-txt` (texto). Um tema novo que so defina `--accent` cai aqui.
+    """
+    css = _temas_css()
+    blocos = {f'[data-theme="{tema}"]': tema for tema in TEMAS}
+    blocos[":root"] = "sistema escuro"
+    falhas: list[str] = []
+    for seletor, nome in blocos.items():
+        cores = _cores_do_bloco(_bloco(css, seletor))
+        if "bg" not in cores:
+            continue
+        fundos = [cores["bg"], cores["panel"], cores["panel2"]]
+        for chave in ("fg", "dim", "accent-txt", "warn", "err"):
+            assert chave in cores, f"{nome} sem --{chave}"
+            pior = min(_contraste(cores[chave], fundo) for fundo in fundos)
+            if pior < 4.5:
+                falhas.append(f"{nome}/--{chave}: {pior:.2f}:1")
+        # Texto sobre o preenchimento (botao primario, badge da etiqueta).
+        pior = _contraste(cores["sobre-accent"], cores["accent"])
+        if pior < 4.5:
+            falhas.append(f"{nome}/--sobre-accent sobre --accent: {pior:.2f}:1")
+        # A bolha do usuario tambem e texto sobre cor.
+        pior = _contraste(cores["fg"], cores["user"])
+        if pior < 4.5:
+            falhas.append(f"{nome}/--fg sobre --user: {pior:.2f}:1")
+    assert falhas == [], "contraste abaixo de 4.5:1 -> " + ", ".join(falhas)
 
 
 def test_seletor_de_tema_em_shared_js():
@@ -793,6 +922,8 @@ def test_card_do_motor_abre_o_menu():
     O header ficou sem `modelo`, `provedor`, `chave` (poluiam a linha); quem
     oferece o seletor e o card "motor" do aside, via dialog `#motor-config`.
     """
+    from aya.serve import web
+
     texto, coletor = _html()
     for removido in ("#modelo", "#provedor", "#chave"):
         assert f'id="{removido[1:]}"' not in texto
@@ -800,11 +931,13 @@ def test_card_do_motor_abre_o_menu():
     # Os quatro controles do menu.
     for alvo in ("motor-provider", "motor-model", "motor-chave", "motor-thinking"):
         assert alvo in coletor.ids, alvo
-    # O clique no cartao chama `abrirMotor` (nao `showModal` solto).
-    assert "cartao.addEventListener(\"click\", abrirMotor)" in texto
-    # Teclado: o cartao e role=button e responde a Enter/Espaco.
-    assert 'setAttribute("role", "button")' in texto
-    assert 'evento.key === "Enter"' in texto
+    # O menu abre pelo TITULO (o construtor deixa o alvo clicavel por teclado);
+    # o card inteiro deixou de ser botao, para nao roubar o clique da seta.
+    assert "aoAbrir: abrirMotor" in texto
+    js, _ = web.static_asset("shared.js")
+    js = js.decode("utf-8")
+    assert 'alvo.setAttribute("role", "button")' in js
+    assert 'evento.key !== "Enter"' in js
     # As rotas do motor existem como chamadas na tela.
     for rota in ('"/switching"', '"/provider"', '"/provider/key/"', '"/thinking"'):
         assert rota in texto, rota
@@ -858,10 +991,15 @@ def test_cartao_do_motor_mostra_rotulo_e_raciocinio():
     trecho = texto.split("cartao(engine, opcoes = {})")[1].split("thinking: THINKING")[0]
     assert "dados.provider_label" in trecho
     assert "raciocínio" in trecho
-    assert "motor · trocar" in trecho
-    # O cartao recolhe pela seta (`opcoes.aberto`), sem perder o clique do menu.
+    # Titulo e resumo vem do construtor comum (`cartao({...})`), nao de um
+    # cabecalho proprio: antes era "nome dica" aqui e "nome" 14px no backlog.
+    assert "return cartao({" in trecho
+    assert 'titulo: "motor"' in trecho
+    assert "motor · trocar" not in trecho
+    # O cartao recolhe pela seta (`opcoes.aberto`), sem perder o clique do
+    # menu: quem desenha a seta e o construtor comum.
     assert "opcoes.aberto" in trecho
-    assert "seta(aberto" in trecho
+    assert "aoAlternar: opcoes.aoAlternar" in trecho
 
 
 def test_cards_do_aside_tem_seta_de_recolher():
@@ -878,7 +1016,7 @@ def test_cards_do_aside_tem_seta_de_recolher():
     assert "function seta(aberto, aoAlternar, rotulo = \"\")" in texto_js
     assert '"aria-expanded": aberto ? "true" : "false"' in texto_js
     assert "evento.stopPropagation()" in texto_js
-    assert "window.Aya = { api, auth, el, header, instances, seta, temas, texto };" in texto_js
+    assert "window.Aya = { api, auth, cartao, el, header, instances, seta, temas, texto };" in texto_js
 
     texto, coletor = _html()
     assert "cards: { motor: true, automacoes: true, busca: true }" in texto
@@ -887,10 +1025,13 @@ def test_cards_do_aside_tem_seta_de_recolher():
     assert 'estado.cards.motor !== false' in texto
     assert 'estado.cards.automacoes !== false' in texto
     assert "function pintarCardAutomacoes()" in texto
-    # O card de busca tambem recolhe (o input nao e recriado: so o hidden).
-    assert "busca-card" in coletor.ids and "busca-seta" in coletor.ids
-    assert "busca-corpo" in coletor.ids
+    # O card de busca tambem recolhe, pelo mesmo construtor. O corpo vive num
+    # `<template>` (o input nao e recriado a cada redesenho: recriar perdia o
+    # texto digitado e o foco no meio da busca).
+    assert "busca-card" in coletor.ids and "busca-modelo" in coletor.ids
     assert "function pintarCardBusca()" in texto
+    assert "function corpoBusca()" in texto
+    assert 'document.getElementById("busca-modelo")' in texto
     # A seta e um <button> dentro do cabecalho: clique nela nao navega.
     assert 'evento.target.closest("button.seta")' in texto
 
