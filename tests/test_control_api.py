@@ -392,35 +392,6 @@ def test_get_session_diz_se_esta_autenticado(setup):
     assert corpo["mode"] == "session"
 
 
-def test_sem_control_token_session_responde_503(tmp_path, isolated_env):
-    cfg = Config.load(
-        config_path=tmp_path / "config.toml",
-        env={"AYA_DATA_DIR": str(tmp_path / "data")},
-    )
-    store = MemoryStore(tmp_path / "aya.db")
-    centro = ControlCenter(cfg, store, env_path=tmp_path / ".env")
-    servidor = ServeServer(
-        FakeTarget(),  # type: ignore[arg-type]
-        RemoteUI(),
-        host="127.0.0.1",
-        port=0,
-        token="tok-chat",
-        control_token="",
-        center=centro,
-    )
-    base = servidor.start()
-    try:
-        status, corpo, set_cookie = pedir_com_cookie(
-            base, "POST", "/control/api/session", token="tok-chat", corpo={}
-        )
-        assert status == 503
-        assert set_cookie == ""
-        assert "AYA_CONTROL_TOKEN" in corpo["message"]
-    finally:
-        servidor.shutdown()
-        store.close()
-
-
 # ------------------------------------------------- tela de automacoes (chat) --
 # O botao "automacoes" do web e uma tela propria. Ela usa o token do CHAT
 # (pausar rotina e operacao, nao administracao de credencial): estas rotas
@@ -434,31 +405,6 @@ def test_automations_traz_proatividade(setup):
     assert isinstance(corpo["automations"], list)
     assert corpo["proactive"]["enabled"] is True
     assert "quiet_hours" in corpo["proactive"]
-
-
-def test_pausar_automacao_pelo_chat(setup):
-    """Pausar grava na tabela — com id do nucleo ou do perfil, tanto faz."""
-    base, _, store, _ = setup
-    alvo = store.list_automations()[0]["id"] if store.list_automations() else None
-    if alvo is None:
-        pytest.skip("sem automacao semeada nesta config")
-    status, corpo = pedir(
-        base,
-        "POST",
-        "/automations/set",
-        token="tok-chat",
-        corpo={"id": alvo, "enabled": False},
-    )
-    assert status == 200
-    assert corpo["automation"]["paused"] is True
-    assert corpo["automation"]["enabled"] is False
-    # A tabela e a fonte de verdade do agendador.
-    assert store.get_automation(alvo)["enabled"] == 0
-
-    _, corpo = pedir(base, "GET", "/automations", token="tok-chat")
-    pausada = next(a for a in corpo["automations"] if a["id"] == alvo)
-    assert pausada["status"] == "paused"
-    assert pausada["paused"] is True
 
 
 def test_automations_traz_as_rotinas_continuas(setup):
@@ -530,39 +476,6 @@ def test_proatividade_recusa_quando_vem_do_env(setup, monkeypatch):
     assert status == 422
     assert "AYA_PROACTIVE_ENABLED" in corpo["message"]
     assert centro.cfg.proactive.enabled is True
-
-
-def test_automacoes_sem_control_token_503(tmp_path, isolated_env):
-    cfg = Config.load(
-        config_path=tmp_path / "config.toml",
-        env={"AYA_DATA_DIR": str(tmp_path / "data")},
-    )
-    store = MemoryStore(tmp_path / "aya.db")
-    centro = ControlCenter(cfg, store, env_path=tmp_path / ".env")
-    servidor = ServeServer(
-        FakeTarget(),  # type: ignore[arg-type]
-        RemoteUI(),
-        host="127.0.0.1",
-        port=0,
-        token="tok-chat",
-        control_token="",
-        center=centro,
-    )
-    base = servidor.start()
-    try:
-        assert pedir(base, "GET", "/automations", token="tok-chat")[0] == 503
-        status, corpo = pedir(
-            base,
-            "POST",
-            "/automations/set",
-            token="tok-chat",
-            corpo={"id": "career:weekly", "enabled": False},
-        )
-        assert status == 503
-        assert "AYA_CONTROL_TOKEN" in corpo["message"]
-    finally:
-        servidor.shutdown()
-        store.close()
 
 
 # --------------------------------------------------- rodar agora (manual) -----

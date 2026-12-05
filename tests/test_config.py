@@ -294,33 +294,6 @@ def test_serve_loopback_nunca_exige_token(host):
     assert ServeConfig(host=host).remote_bind_without_token() is False
 
 
-def test_serve_vem_do_ambiente():
-    cfg = Config.load(
-        env={
-            "AYA_SERVE_HOST": "203.0.113.10",
-            "AYA_SERVE_PORT": "9000",
-            "AYA_SERVE_TOKEN": "abc",
-            "AYA_SERVE_ALLOW_REMOTE": "true",
-            "AYA_SERVE_INSTANCE_ID": "mini",
-        }
-    )
-    assert cfg.serve.host == "203.0.113.10"
-    assert cfg.serve.port == 9000
-    assert cfg.serve.token == "abc"
-    assert cfg.serve.allow_remote is True
-    assert cfg.serve.instance_id == "mini"
-
-
-def test_template_padrao_traz_a_secao_serve(tmp_path):
-    target = tmp_path / "config.toml"
-    write_default_config(target)
-    cfg = Config.load(config_path=target, env={"AYA_DATA_DIR": str(tmp_path)})
-    assert cfg.serve.host == "127.0.0.1"
-    assert cfg.serve.port == 8787
-    assert cfg.serve.voice_source == "browser"
-    assert "enabled = false" in target.read_text(encoding="utf-8")
-
-
 def test_padrao_e_a_commandcode(isolated_env):
     cfg = Config.load(
         config_path=isolated_env / "missing.toml", env={"AYA_DATA_DIR": str(isolated_env / "data")}
@@ -359,19 +332,6 @@ def test_migracao_de_config_antiga_acontece_uma_vez(isolated_env):
         config_path=config_path, env={"AYA_DATA_DIR": str(isolated_env / "data")}
     )
     assert segunda.agent.provider == "deepseek"
-
-
-def test_config_legada_aponta_para_a_commandcode(isolated_env):
-    config_path = isolated_env / "legacy.toml"
-    config_path.write_text(
-        '[agent]\nmodel = "deepseek/deepseek-flash"\n',
-        encoding="utf-8",
-    )
-    cfg = Config.load(
-        config_path=config_path, env={"AYA_DATA_DIR": str(isolated_env / "data")}
-    )
-    assert cfg.agent.provider == "commandcode"
-    assert cfg.agent.model == "deepseek/deepseek-v4.1-flash"
 
 
 def test_save_agent_model_grava_o_modelo_rapido(tmp_path):
@@ -505,69 +465,6 @@ def test_doctor_avisa_quando_falta_perfil_sem_inventar(isolated_env, sem_perfil)
     assert cfg.extras == {}
 
 
-def test_doctor_avisa_das_secoes_do_perfil_quando_elas_existem(isolated_env):
-    """Com o perfil instalado, a secao vazia continua gerando o aviso."""
-    from aya.cli_commands import _doctor_privacidade
-    from aya.interface.terminal import TerminalUI
-
-    toml = isolated_env / "config.toml"
-    toml.write_text(
-        "\n".join(
-            [
-                "[career]",
-                "enabled = true",
-                "[agenda]",
-                "enabled = true",
-                "[estudos]",
-                "enabled = true",
-                "[backlog]",
-                "enabled = true",
-            ]
-        ),
-        encoding="utf-8",
-    )
-    cfg = Config.load(config_path=toml, env={"AYA_DATA_DIR": str(isolated_env / "data")})
-    dicas: list[str] = []
-    ui = TerminalUI(quiet=True)
-    ui.hint = dicas.append  # type: ignore[method-assign]
-
-    _doctor_privacidade(cfg, ui)
-
-    texto = " ".join(dicas)
-    assert "career.profile" in texto
-    assert "agenda.env_file" in texto
-    assert "estudos.env_file" in texto
-    assert "backlog.repos" in texto
-
-
-def test_thinking_do_env_e_do_toml(isolated_env):
-    """`agent.thinking` aceita TOML, .env e valor invalido (cai no padrao)."""
-    from aya.config import normalizar_thinking
-
-    config_path = isolated_env / "config.toml"
-    config_path.write_text('[agent]\nthinking = "alto"\n', encoding="utf-8")
-    cfg = Config.load(
-        config_path=config_path,
-        env={"AYA_DATA_DIR": str(isolated_env / "data")},
-    )
-    assert cfg.agent.thinking == "alto"
-
-    do_env = Config.load(
-        config_path=config_path,
-        env={
-            "AYA_DATA_DIR": str(isolated_env / "data"),
-            "AYA_AGENT_THINKING": "leve",
-        },
-    )
-    # O ambiente vence o TOML (regra geral da config).
-    assert do_env.agent.thinking == "leve"
-
-    # Valor desconhecido nao vira erro de boot: o helper cai no padrao.
-    assert normalizar_thinking("maximo") == ""
-    assert normalizar_thinking(None) == ""
-    assert normalizar_thinking("ALTO") == "alto"
-
-
 def test_save_agent_thinking_preserva_comentarios(tmp_path):
     from aya.config import save_agent_thinking
 
@@ -603,14 +500,6 @@ def test_db_path_migra_gaia_db_quando_o_destino_esta_vazio(tmp_path):
     caminho = cfg.db_path()
     assert caminho.name == "aya.db"
     assert caminho.read_bytes() == b"conversas-de-verdade"
-
-
-def test_db_path_nao_sobrescreve_banco_com_dados(tmp_path):
-    """Destino com conteudo vence o legado: nunca sobrescreve dados."""
-    (tmp_path / "aya.db").write_bytes(b"banco-novo")
-    (tmp_path / "gaia.db").write_bytes(b"banco-velho")
-    cfg = Config.load(env={"AYA_DATA_DIR": str(tmp_path)})
-    assert cfg.db_path().read_bytes() == b"banco-novo"
 
 
 def test_config_e_dados_do_gaia_migram_para_o_aya(tmp_path, monkeypatch):

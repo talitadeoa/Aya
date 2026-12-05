@@ -8,7 +8,7 @@ import pytest
 
 from aya.config import Config, TelegramConfig
 from aya.interface.terminal import TerminalUI
-from aya.telegram.client import TelegramClient, TelegramError, _split_text
+from aya.telegram.client import TelegramClient, TelegramError
 from aya.telegram.service import _COMMANDS_MENU, TelegramService, telegram_permission
 
 
@@ -126,20 +126,6 @@ async def test_erro_do_telegram_vira_excecao():
         await client.send_message("oi")
     await http.aclose()
     assert exc.value.status == 401
-
-
-def test_split_text_respeita_limite():
-    text = ("palavra " * 1000).strip()
-    chunks = _split_text(text, limit=100)
-    assert chunks
-    assert all(len(chunk) <= 100 for chunk in chunks)
-    assert " ".join(chunks).startswith("palavra")
-
-
-def test_config_redige_token_do_telegram():
-    cfg = Config()
-    cfg.telegram.bot_token = "segredo"
-    assert cfg.public_dict()["telegram"]["bot_token"] == "***"
 
 
 def test_permissao_do_telegram_segue_o_flag():

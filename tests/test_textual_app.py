@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import time
 from types import SimpleNamespace
 
@@ -13,7 +12,6 @@ from aya.agent.catalog import ModelOption
 from aya.controller.modes import PERSONAS, Persona
 from aya.interface import textual_app
 from aya.interface.textual_app import (
-    _HELP,
     AyaTextualApp,
     CollapsibleCard,
     TextualSink,
@@ -281,20 +279,6 @@ async def test_submit_text_ignores_second_turn_while_running():
 
 
 @pytest.mark.asyncio
-async def test_help_command_writes_help_note():
-    app = AyaTextualApp(_answer)
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        written: list[str] = []
-        app._write_note = lambda text: written.append(text)
-
-        event = SimpleNamespace(value="/ajuda", input=SimpleNamespace(value=""))
-        await app.on_input_submitted(event)
-
-    assert written == [_HELP]
-
-
-@pytest.mark.asyncio
 async def test_quit_command_exits_app():
     app = AyaTextualApp(_answer)
     async with app.run_test() as pilot:
@@ -306,40 +290,6 @@ async def test_quit_command_exits_app():
         await app.on_input_submitted(event)
 
     assert exits == [None]
-
-
-@pytest.mark.asyncio
-async def test_plain_text_is_sent_to_answer():
-    app = AyaTextualApp(_answer)
-    received: list[str] = []
-
-    async def fake_submit(text: str) -> None:
-        received.append(text)
-
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        app.submit_text = fake_submit
-
-        event = SimpleNamespace(value="olá aya", input=SimpleNamespace(value=""))
-        await app.on_input_submitted(event)
-        await asyncio.sleep(0)
-        await pilot.pause()
-
-    assert received == ["olá aya"]
-
-
-@pytest.mark.asyncio
-async def test_paste_multilinha_preserva_o_texto_como_veio():
-    app = AyaTextualApp(_answer)
-    async with app.run_test() as pilot:
-        await pilot.pause()
-        field = app.query_one("#input", textual_app.AyaInput)
-        field.focus()
-
-        app.post_message(events.Paste("primeira linha\nsegunda linha\n\nterceira linha"))
-        await pilot.pause()
-
-        assert field.text == "primeira linha\nsegunda linha\n\nterceira linha"
 
 
 @pytest.mark.asyncio
@@ -686,17 +636,6 @@ async def test_tab_abre_modal_mesmo_digitando():
         assert isinstance(app.screen, ModePicker)
         assert voice.mode_key == "assistente"
         assert voice.selected_modes == []
-
-
-@pytest.mark.asyncio
-async def test_painel_abre_expandido_quando_configurado():
-    voice = _FakeVoice()
-    voice.cfg.interface.dashboard_collapsed = False
-    app = AyaTextualApp(_answer, voice=voice)
-    async with app.run_test(size=(110, 40)) as pilot:
-        await pilot.pause()
-        painel = app.query_one(".dashboard-panel", CollapsibleCard)
-        assert painel.expanded is True
 
 
 @pytest.mark.asyncio

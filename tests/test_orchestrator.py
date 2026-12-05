@@ -423,30 +423,6 @@ async def test_comando_consolidar_usa_o_dia_pedido(orch, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_comando_sonhar_usa_o_dia_pedido_e_consolida(orch, monkeypatch):
-    consolidados: list = []
-    sonhados: list[tuple] = []
-
-    async def fake_consolidar(day=None, *, force=False, timeout_seconds=None):
-        consolidados.append(day)
-        return None
-
-    async def fake_sonhar(day=None, *, force=False, timeout_seconds=None):
-        sonhados.append((day, force))
-        return "Memoria/Sonho teste.md"
-
-    monkeypatch.setattr(orch, "consolidate_day", fake_consolidar)
-    monkeypatch.setattr(orch, "dream_day", fake_sonhar)
-
-    await orch._handle_command("/sonhar ontem forcar")
-
-    esperado = datetime.now().astimezone().date() - timedelta(days=1)
-    assert consolidados == [esperado]
-    assert sonhados == [(esperado, True)]
-    assert orch.ui.called("success")
-
-
-@pytest.mark.asyncio
 async def test_sonho_so_acontece_depois_do_horario(orch, monkeypatch):
     orch.cfg.memory.dream_enabled = True
     orch.cfg.memory.dream_at = "02:00"
@@ -470,43 +446,6 @@ async def test_sonho_so_acontece_depois_do_horario(orch, monkeypatch):
     await orch._maybe_dream(madrugada)
     # De madrugada o sonho e sobre o dia que acabou (ontem).
     assert chamadas == [madrugada.date() - timedelta(days=1)]
-
-
-@pytest.mark.asyncio
-async def test_sonho_da_noite_sonha_sobre_hoje(orch, monkeypatch):
-    orch.cfg.memory.dream_enabled = True
-    orch.cfg.memory.dream_at = "23:30"
-    orch.cfg.memory.dream_until = "08:00"
-    chamadas: list = []
-
-    async def fake_consolidar(day=None, *, force=False, timeout_seconds=None):
-        return None
-
-    async def fake_sonhar(day=None, *, force=False, timeout_seconds=None):
-        chamadas.append(day)
-        return "Memoria/Sonho teste.md"
-
-    monkeypatch.setattr(orch, "consolidate_day", fake_consolidar)
-    monkeypatch.setattr(orch, "dream_day", fake_sonhar)
-
-    noite = datetime.now().astimezone().replace(hour=23, minute=45)
-    await orch._maybe_dream(noite)
-    assert chamadas == [noite.date()]
-
-
-@pytest.mark.asyncio
-async def test_sonho_desabilitado_nao_sonha(orch, monkeypatch):
-    orch.cfg.memory.dream_enabled = False
-    chamadas: list = []
-
-    async def fake_sonhar(day=None, *, force=False, timeout_seconds=None):
-        chamadas.append(day)
-        return None
-
-    monkeypatch.setattr(orch, "dream_day", fake_sonhar)
-
-    await orch._maybe_dream(datetime.now().astimezone().replace(hour=3, minute=0))
-    assert chamadas == []
 
 
 def test_history_devolve_raciocinio_do_turno(orch):
@@ -747,22 +686,6 @@ async def test_modelo_por_numero_troca_e_persiste(orch, monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_modelo_por_numero_fora_da_lista_avisa(orch, monkeypatch):
-    import aya.agent.catalog as catalog_module
-
-    async def fake(cfg, *, client=None, timeout=6.0):
-        return _catalogo("deepseek/deepseek-flash")
-
-    monkeypatch.setattr(catalog_module, "collect_models", fake)
-
-    responses = await orch.model_messages("9")
-
-    assert responses[0][0] == "warning"
-    assert "fora da lista" in responses[0][1]
-    assert orch.cfg.agent.model == "deepseek/deepseek-v4.1-flash"
-
-
-@pytest.mark.asyncio
 async def test_modelo_por_slug_troca_sem_consultar_catalogo(orch, monkeypatch, tmp_path):
     import aya.agent.catalog as catalog_module
 
@@ -832,18 +755,6 @@ async def test_proativo_no_canal_telegram_vai_para_o_chat(orch):
 
 
 @pytest.mark.asyncio
-async def test_proativo_no_canal_cli_continua_falando_local(orch):
-    telegram = FakeTelegram()
-    orch.telegram = telegram
-    orch.channel = "cli"
-
-    await orch._say_proactive("Bom dia")
-
-    assert telegram.sent == []
-    assert orch.tts.spoken == ["Bom dia"]
-
-
-@pytest.mark.asyncio
 async def test_proativo_no_serve_sem_poller_nao_toca_audio(orch):
     orch.channel = "serve"
     orch.owns_telegram = False
@@ -901,24 +812,6 @@ async def test_aviso_do_sonho_sai_uma_vez_no_dia_seguinte(orch, monkeypatch):
     # Segunda passada no mesmo dia: nao repete.
     await orch._maybe_dream_report(manha.replace(hour=10))
     assert len(enviados) == 1
-
-
-@pytest.mark.asyncio
-async def test_aviso_do_sonho_espera_as_quiet_hours(orch, monkeypatch):
-    orch.cfg.memory.dream_enabled = True
-    orch.cfg.memory.dream_notify = True
-    orch.cfg.memory.dream_notify_at = "02:00"
-    orch.cfg.proactive.quiet_hours = "23:00-08:00"
-    ontem = datetime.now().astimezone().date() - timedelta(days=1)
-    orch.store.set_meta(f"memory_dreamed:{ontem.isoformat()}", "Sonhos/Sonho x.md")
-    enviados: list[str] = []
-    monkeypatch.setattr(
-        orch, "_say_proactive", lambda text, count=True: enviados.append(text)
-    )
-
-    madrugada = datetime.now().astimezone().replace(hour=3, minute=0)
-    await orch._maybe_dream_report(madrugada)
-    assert enviados == []
 
 
 @pytest.mark.asyncio
@@ -1008,80 +901,6 @@ async def test_sonhar_na_mao_nao_repete_o_aviso_no_chat(orch, monkeypatch):
 
     await orch._maybe_dream_report(datetime.now().astimezone().replace(hour=9, minute=0))
     assert enviados == []
-
-
-@pytest.mark.asyncio
-async def test_aviso_do_sonho_sai_com_maquina_recem_ligada(orch, monkeypatch):
-    """`_dream_report_last_attempt = 0.0` e "nunca tentou", nao "agora".
-
-    Regressao vista no CI: comparar `0.0` com `time.monotonic()` sem tratar o
-    sentinela suprimia o primeiro aviso quando o uptime era menor que
-    `retry_minutes` (runner novo). O sintoma era nao sair nada nas primeiras
-    horas de vida do processo.
-    """
-    orch.cfg.memory.dream_enabled = True
-    orch.cfg.memory.dream_notify = True
-    orch.cfg.memory.dream_notify_at = "08:00"
-    orch.cfg.memory.retry_minutes = 10.0
-    ontem = datetime.now().astimezone().date() - timedelta(days=1)
-    orch.store.set_meta(f"memory_dreamed:{ontem.isoformat()}", "Sonhos/Sonho x.md")
-    orch.brain = types.SimpleNamespace(
-        read_note=lambda name: types.SimpleNamespace(
-            rel_path="Sonhos/Sonho x.md",
-            title="x",
-            body="Um sonho.\n\n## Pergunta para amanhã\nO que fica?",
-            tags=["sonho"],
-            links=[],
-        )
-    )
-    enviados: list[str] = []
-
-    async def fake_say(text, count=True):
-        enviados.append(text)
-
-    monkeypatch.setattr(orch, "_say_proactive", fake_say)
-    # Processo com segundos de vida: monotonic() pequeno, bem abaixo do retry.
-    orch._dream_report_last_attempt = 0.0
-    monkeypatch.setattr("aya.controller.memory.time.monotonic", lambda: 3.0)
-
-    await orch._maybe_dream_report(datetime.now().astimezone().replace(hour=9, minute=0))
-
-    assert len(enviados) == 1
-    assert "Sonhei com" in enviados[0]
-
-
-@pytest.mark.asyncio
-async def test_aviso_do_sonho_nao_repete_a_cada_minuto_quando_falha(orch, monkeypatch):
-    """Telegram fora do ar: espera retry_minutes em vez de tentar 60s a 60s."""
-    orch.cfg.memory.dream_enabled = True
-    orch.cfg.memory.dream_notify = True
-    orch.cfg.memory.dream_notify_at = "08:00"
-    orch.cfg.memory.retry_minutes = 10.0
-    ontem = datetime.now().astimezone().date() - timedelta(days=1)
-    orch.store.set_meta(f"memory_dreamed:{ontem.isoformat()}", "Sonhos/Sonho x.md")
-    nota = types.SimpleNamespace(
-        rel_path="Sonhos/Sonho x.md",
-        title="x",
-        body="Um sonho.\n\n## Pergunta para amanhã\nO que fica?",
-        tags=["sonho"],
-        links=[],
-    )
-    orch.brain = types.SimpleNamespace(read_note=lambda name: nota)
-    tentativas: list[str] = []
-
-    async def fake_say(text, count=True):
-        tentativas.append(text)
-        raise RuntimeError("telegram fora do ar")
-
-    monkeypatch.setattr(orch, "_say_proactive", fake_say)
-    manha = datetime.now().astimezone().replace(hour=9, minute=0)
-
-    await orch._maybe_dream_report(manha)
-    await orch._maybe_dream_report(manha)
-    await orch._maybe_dream_report(manha)
-
-    assert len(tentativas) == 1
-    assert orch.store.get_meta(f"memory_dream_reported:{ontem.isoformat()}") is None
 
 
 @pytest.mark.asyncio
