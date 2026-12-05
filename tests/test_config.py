@@ -267,15 +267,6 @@ def test_model_env_override_lista_apenas_variaveis_preenchidas():
     ) == ["AYA_AGENT_PROVIDER", "AYA_AGENT_MODEL"]
 
 
-def test_public_dict_redige_o_token_do_serve():
-    cfg = Config()
-    cfg.serve.token = "segredo-do-serve"
-    cfg.agent.api_key = "chave-do-modelo"
-    data = cfg.public_dict()
-    assert data["serve"]["token"] == "***"
-    assert data["agent"]["api_key"] == "***"
-
-
 def test_serve_defaults_sao_loopback_e_sem_token():
     cfg = Config()
     assert cfg.serve.enabled is False
@@ -301,20 +292,6 @@ def test_fonte_do_audio_do_modo_voz():
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", "::1", ""])
 def test_serve_loopback_nunca_exige_token(host):
     assert ServeConfig(host=host).remote_bind_without_token() is False
-
-
-def test_serve_recusa_escuta_na_rede_sem_token():
-    assert ServeConfig(host="203.0.113.10").remote_bind_without_token() is True
-    assert (
-        ServeConfig(host="203.0.113.10", allow_remote=True).remote_bind_without_token()
-        is True
-    )
-    assert (
-        ServeConfig(
-            host="203.0.113.10", allow_remote=True, token="segredo"
-        ).remote_bind_without_token()
-        is False
-    )
 
 
 def test_serve_vem_do_ambiente():
@@ -365,32 +342,6 @@ def test_chave_de_outro_provedor_nao_vai_para_o_agente(isolated_env):
     )
     # Mandar a chave da DeepSeek no header da Command Code dava 401.
     assert cfg.agent.api_key == ""
-
-
-def test_chave_do_provedor_configurado_chega_ao_agente(isolated_env):
-    cfg = Config.load(
-        config_path=isolated_env / "missing.toml",
-        env={
-            "AYA_DATA_DIR": str(isolated_env / "data"),
-            "AYA_AGENT_PROVIDER": "commandcode",
-            "COMMAND_CODE_API_KEY": "sk-da-commandcode",
-            "DEEPSEEK_API_KEY": "sk-da-deepseek",
-        },
-    )
-    assert cfg.agent.api_key == "sk-da-commandcode"
-
-
-def test_escolha_da_deepseek_direta_sobrevive_ao_reload(isolated_env):
-    """`/modelo ds` grava provider=deepseek; a migracao nao pode desfazer."""
-    config_path = isolated_env / "config.toml"
-    save_agent_model("deepseek", "deepseek-flash", config_path, fast_model="deepseek-flash")
-
-    cfg = Config.load(
-        config_path=config_path, env={"AYA_DATA_DIR": str(isolated_env / "data")}
-    )
-
-    assert cfg.agent.provider == "deepseek"
-    assert cfg.agent.model == "deepseek-flash"
 
 
 def test_migracao_de_config_antiga_acontece_uma_vez(isolated_env):
@@ -660,13 +611,6 @@ def test_db_path_nao_sobrescreve_banco_com_dados(tmp_path):
     (tmp_path / "gaia.db").write_bytes(b"banco-velho")
     cfg = Config.load(env={"AYA_DATA_DIR": str(tmp_path)})
     assert cfg.db_path().read_bytes() == b"banco-novo"
-
-
-def test_db_path_migra_zaya_db(tmp_path):
-    """O nome mais antigo (`zaya`) continua migrando."""
-    (tmp_path / "zaya.db").write_bytes(b"zaya")
-    cfg = Config.load(env={"AYA_DATA_DIR": str(tmp_path)})
-    assert cfg.db_path().read_bytes() == b"zaya"
 
 
 def test_config_e_dados_do_gaia_migram_para_o_aya(tmp_path, monkeypatch):

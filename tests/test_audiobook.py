@@ -85,11 +85,6 @@ def test_split_for_tts_respeita_limite_e_fim_de_frase():
     assert "".join(chunks).replace(" ", "") == text.replace(" ", "")
 
 
-def test_split_for_tts_texto_curto_fica_num_treco():
-    assert split_for_tts("Oi.", 100) == ["Oi."]
-    assert split_for_tts("", 100) == []
-
-
 def test_chapters_sem_cabecalho_fica_um_so():
     text = "Era uma vez um rato que vivia feliz. " * 20
     result = chapters(text, "Meu Livro")

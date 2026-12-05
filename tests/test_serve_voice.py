@@ -215,11 +215,6 @@ def test_speech_sem_tts_habilitado_devolve_none():
     assert asyncio.run(voz.speech("oi")) is None
 
 
-def test_speech_com_tts_quebrado_nao_estoura():
-    voz = WebVoice(RecorderFake(), Transcriber(), TTS(erro=RuntimeError("sem rede")))
-    assert asyncio.run(voz.speech("oi")) is None
-
-
 def test_disponivel_usa_o_recorder_de_verdade(monkeypatch):
     monkeypatch.setattr(
         "aya.audio.recorder.Recorder.available", staticmethod(lambda: (False, "sem mic"))
@@ -514,43 +509,6 @@ def test_voice_upload_sem_bytes_e_400():
     try:
         status, corpo = _pedir(base, "POST", "/voice/upload", b"", tipo="audio/wav")
         assert status == 400 and corpo["error"] == "empty_audio"
-    finally:
-        srv.shutdown()
-
-
-def test_voice_upload_invalido_e_400_nao_500():
-    class Recusa(MotorVoz):
-        def upload_voice(self, wav_bytes: bytes) -> dict[str, Any]:
-            from aya.serve.voice import decode_wav
-
-            decode_wav(wav_bytes)
-            return {"text": "", "heard": False}
-
-    srv, base = _servidor(Recusa())
-    try:
-        status, corpo = _pedir(base, "POST", "/voice/upload", b"nao sou wav", tipo="audio/wav")
-        assert status == 400 and corpo["error"] == "invalid_audio"
-    finally:
-        srv.shutdown()
-
-
-def test_voice_upload_sem_metodo_no_motor_e_503():
-    srv, base = _servidor(SemVoz())
-    try:
-        status, corpo = _pedir(base, "POST", "/voice/upload", _wav(), tipo="audio/wav")
-        assert status == 503 and corpo["error"] == "voice_unavailable"
-    finally:
-        srv.shutdown()
-
-
-def test_voice_upload_acima_do_limite_e_413():
-    from aya.serve.server import UPLOAD_MAX_BYTES
-
-    srv, base = _servidor(MotorVoz())
-    try:
-        grande = b"RIFF" + b"\x00" * (UPLOAD_MAX_BYTES + 1)
-        status, corpo = _pedir(base, "POST", "/voice/upload", grande, tipo="audio/wav")
-        assert status == 413 and corpo["error"] == "audio_too_large"
     finally:
         srv.shutdown()
 

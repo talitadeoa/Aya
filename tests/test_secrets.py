@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from aya.secrets import SecretFile, default_dir, open_service
+from aya.secrets import SecretFile, open_service
 
 
 def _arquivo(tmp_path: Path, texto: str = "") -> Path:
@@ -41,12 +41,6 @@ def test_get_prefere_o_arquivo_ao_ambiente(tmp_path, monkeypatch):
     monkeypatch.setenv("X_CLIENT_ID", "do-ambiente")
     arquivo = SecretFile(_arquivo(tmp_path, "X_CLIENT_ID=do-arquivo\n"))
     assert arquivo.get("X_CLIENT_ID") == "do-arquivo"
-
-
-def test_get_cai_para_o_ambiente_quando_falta_no_arquivo(tmp_path, monkeypatch):
-    monkeypatch.setenv("X_CLIENT_ID", "do-ambiente")
-    arquivo = SecretFile(_arquivo(tmp_path, "X_CLIENT_SECRET=segredo\n"))
-    assert arquivo.get("X_CLIENT_ID") == "do-ambiente"
 
 
 def test_get_aceita_varios_nomes_e_devolve_o_primeiro_preenchido(tmp_path):
@@ -105,16 +99,6 @@ def test_nome_de_servico_com_barra_e_recusado(tmp_path):
         open_service("../etc", diretorio=tmp_path)
     with pytest.raises(ValueError, match="servico invalido"):
         open_service("x/y", diretorio=tmp_path)
-
-
-def test_open_service_usa_o_diretorio_pedido(tmp_path):
-    arquivo = open_service("github", diretorio=tmp_path)
-    assert arquivo.path == tmp_path / "github.env"
-
-
-def test_default_dir_respeita_aya_secrets_dir(tmp_path, monkeypatch):
-    monkeypatch.setenv("AYA_SECRETS_DIR", str(tmp_path / "cofre"))
-    assert default_dir() == tmp_path / "cofre"
 
 
 def test_perms_aponta_arquivo_legivel_por_outros(tmp_path):

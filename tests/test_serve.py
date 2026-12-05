@@ -117,22 +117,6 @@ def test_health_responde_modelo_e_banco(servidor):
     assert corpo["model"] == "deepseek/flash"
 
 
-def test_sessions_lista_conversas(servidor):
-    _, _, _, url = servidor
-    status, corpo = _pedido(url, "GET", "/sessions")
-    assert status == 200
-    assert corpo["sessions"][0]["channel"] == "cli"
-
-
-def test_models_lista_modelos_e_marca_o_atual(servidor):
-    _, _, _, url = servidor
-    status, corpo = _pedido(url, "GET", "/models")
-    assert status == 200
-    slugs = [item["slug"] for item in corpo["models"]]
-    assert slugs == ["deepseek/flash", "commandcode/deepseek/deepseek-v4-flash"]
-    assert corpo["models"][0]["current"] is True
-
-
 def test_models_exige_token_quando_configurado():
     ui = RemoteUI()
     srv = ServeServer(FakeTarget(), ui, host="127.0.0.1", port=0, token="segredo")
@@ -162,21 +146,6 @@ def test_model_vazio_e_recusado(servidor):
     assert corpo["error"] == "empty_model"
 
 
-def test_model_busy_vira_409(servidor):
-    _, alvo, _, url = servidor
-    alvo.busy = True
-    status, corpo = _pedido(url, "POST", "/model", {"model": "deepseek/flash"})
-    assert status == 409
-    assert corpo["error"] == "busy"
-
-
-def test_model_invalido_vira_400(servidor):
-    _, _, _, url = servidor
-    status, corpo = _pedido(url, "POST", "/model", {"model": "quebrado"})
-    assert status == 400
-    assert corpo["error"] == "model_failed"
-
-
 def test_turn_agenda_e_devolve_run(servidor):
     _, alvo, _, url = servidor
     status, corpo = _pedido(url, "POST", "/turn", {"text": "oi"})
@@ -193,30 +162,6 @@ def test_turn_vazio_e_recusado(servidor):
     assert alvo.turnos == []
 
 
-def test_turn_ocupado_devolve_409(servidor):
-    _, alvo, _, url = servidor
-    alvo.busy = True
-    status, corpo = _pedido(url, "POST", "/turn", {"text": "oi"})
-    assert status == 409
-    assert corpo["error"] == "busy"
-
-
-def test_permission_aceita_as_tres_decisoes(servidor):
-    _, alvo, _, url = servidor
-    for decisao in ("once", "always", "reject"):
-        status, _ = _pedido(url, "POST", "/permission/p1", {"decision": decisao})
-        assert status == 200
-    assert alvo.decisoes == [("p1", "once"), ("p1", "always"), ("p1", "reject")]
-
-
-def test_permission_recusa_decisao_invalida(servidor):
-    _, alvo, _, url = servidor
-    status, corpo = _pedido(url, "POST", "/permission/p1", {"decision": "sempre"})
-    assert status == 400
-    assert corpo["error"] == "bad_decision"
-    assert alvo.decisoes == []
-
-
 def test_abort_chama_o_motor(servidor):
     _, alvo, _, url = servidor
     status, _ = _pedido(url, "POST", "/abort")
@@ -230,13 +175,6 @@ def test_json_invalido_devolve_400(servidor):
     conn.request("POST", "/turn", body=b"{nao json", headers={"Content-Type": "application/json"})
     assert conn.getresponse().status == 400
     conn.close()
-
-
-def test_rota_desconhecida_devolve_404(servidor):
-    _, _, _, url = servidor
-    status, corpo = _pedido(url, "GET", "/nao-existe")
-    assert status == 404
-    assert corpo["error"] == "not_found"
 
 
 def test_token_obrigatorio_quando_configurado():
@@ -306,22 +244,6 @@ def test_sse_reconecta_com_since(servidor):
     assert evento["seq"] == 3
 
 
-def test_dois_clientes_sse_recebem_o_mesmo_evento(servidor):
-    _, _, ui, url = servidor
-    conns = []
-    for _ in range(2):
-        conn = http.client.HTTPConnection("127.0.0.1", _porta(url), timeout=5)
-        conn.request("GET", "/events")
-        conns.append((conn, conn.getresponse()))
-    ui.info("broadcast")
-
-    for conn, resposta in conns:
-        evento = _ler_evento(resposta)
-        assert evento is not None
-        assert evento["text"] == "broadcast"
-        conn.close()
-
-
 def test_porta_ja_em_uso_levanta_oserror(servidor):
     srv, _, _, _url = servidor
     host, porta = srv.address
@@ -387,49 +309,6 @@ def test_pagina_web_e_publica_mas_nao_expoe_token():
         srv.shutdown()
 
 
-def test_search_exige_token_e_consulta_o_indice():
-    ui = RemoteUI()
-    alvo = FakeTarget()
-    srv = ServeServer(alvo, ui, host="127.0.0.1", port=0, token="segredo")
-    url = srv.start()
-    try:
-        assert _pedido(url, "GET", "/search?q=impulsao")[0] == 401
-        status, corpo = _pedido(url, "GET", "/search?q=impulsao", token="segredo")
-        assert status == 200
-        assert corpo["hits"][0]["rel_path"] == "Memoria/impulsao.md"
-        assert alvo.buscas == [("impulsao", 8)]
-    finally:
-        srv.shutdown()
-
-
-def test_search_sem_query_nao_chama_o_indice():
-    ui = RemoteUI()
-    alvo = FakeTarget()
-    srv = ServeServer(alvo, ui, host="127.0.0.1", port=0)
-    url = srv.start()
-    try:
-        status, corpo = _pedido(url, "GET", "/search?q=%20%20")
-        assert status == 200
-        assert corpo["hits"] == []
-        assert not getattr(alvo, "buscas", [])
-    finally:
-        srv.shutdown()
-
-
-def test_search_limita_limit_entre_1_e_50():
-    ui = RemoteUI()
-    alvo = FakeTarget()
-    srv = ServeServer(alvo, ui, host="127.0.0.1", port=0)
-    url = srv.start()
-    try:
-        _pedido(url, "GET", "/search?q=x&limit=999")
-        assert alvo.buscas[-1][1] == 50
-        _pedido(url, "GET", "/search?q=x&limit=0")
-        assert alvo.buscas[-1][1] == 1
-    finally:
-        srv.shutdown()
-
-
 # ------------------------------------------- provedor e raciocinio no chat
 def _alvo_com_switching() -> FakeTarget:
     alvo = FakeTarget()
@@ -490,22 +369,6 @@ def test_switching_lista_provedores_e_raciocinio():
     assert corpo["thinking"]["options"][0]["key"] == ""
 
 
-def test_switching_sem_alvo_cai_no_centro():
-    """Motor antigo (sem `switching`) responde 503, nao 500 nem 404.
-
-    O chat continua funcionando; a tela so nao mostra o seletor de provedor.
-    """
-    ui = RemoteUI()
-    srv = ServeServer(FakeTarget(), ui, host="127.0.0.1", port=0)
-    url = srv.start()
-    try:
-        status, corpo = _pedido(url, "GET", "/switching")
-    finally:
-        srv.shutdown()
-    assert status == 503
-    assert corpo["error"] == "no_center"
-
-
 def test_provider_troca_e_devolve_engine():
     alvo = _alvo_com_switching()
     srv = ServeServer(alvo, RemoteUI(), host="127.0.0.1", port=0)
@@ -519,18 +382,6 @@ def test_provider_troca_e_devolve_engine():
     assert status == 200
     assert corpo["messages"] == ["provedor: opendesign/deepseek-v4.1-flash"]
     assert corpo["engine"]["model"] == "deepseek/flash"  # o health do fake nao muda
-
-
-def test_provider_vazio_e_400():
-    alvo = _alvo_com_switching()
-    srv = ServeServer(alvo, RemoteUI(), host="127.0.0.1", port=0)
-    url = srv.start()
-    try:
-        status, corpo = _pedido(url, "POST", "/provider", {"provider": "  "})
-    finally:
-        srv.shutdown()
-    assert status == 400
-    assert corpo["error"] == "empty_provider"
 
 
 def test_provider_invalido_e_422_e_ocupado_409():

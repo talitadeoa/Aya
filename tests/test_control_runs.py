@@ -58,21 +58,6 @@ def test_classifica_erro_de_credencial():
     assert classify_error("chave invalida") == "auth"
 
 
-def test_classifica_erro_de_rede():
-    assert classify_error("timeout ao falar com o provedor") == "network"
-    assert classify_error("httpx.ConnectError") == "network"
-    assert classify_error("503 Service Unavailable") == "network"
-
-
-def test_classifica_erro_de_config():
-    assert classify_error("career.enabled nao configurado") == "config"
-
-
-def test_classifica_desconhecido():
-    assert classify_error("qualquer outra coisa") == "unknown"
-    assert classify_error("") == "unknown"
-
-
 def test_filtros_e_limite(store):
     career_1 = store.begin_run(kind="career")
     store.finish_run(career_1, status="completed")

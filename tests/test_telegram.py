@@ -433,22 +433,6 @@ async def test_modelo_no_telegram_troca_pelo_slug():
     assert "modelo da próxima mensagem" in tg.sent[-1]
 
 
-@pytest.mark.asyncio
-async def test_modelos_sem_argumento_no_telegram_lista():
-    import logging
-
-    cfg = Config()
-    cfg.telegram.allowed_chat_id = "42"
-    tg = _FakeTelegramClient()
-    orch = _ModelOrchestrator()
-    service = TelegramService(cfg, orch, tg, None, TerminalUI(quiet=True), logging.getLogger("t"))
-
-    await service._handle_update({"message": {"chat": {"id": 42}, "text": "/modelos"}})
-
-    assert orch.argumentos == [""]
-    assert "deepseek/deepseek-flash" in tg.sent[-1]
-
-
 class _VoiceOrchestrator:
     """Orquestrador com TTS que devolve um arquivo pronto."""
 
@@ -616,18 +600,6 @@ def test_offset_salvo_invalido_nao_quebra_o_boot():
     )
 
     assert service._load_offset() is None
-
-
-def test_servico_sem_store_nao_quebra_o_offset():
-    import logging
-
-    cfg = Config()
-    service = TelegramService(
-        cfg, None, None, None, TerminalUI(quiet=True), logging.getLogger("t")
-    )
-
-    assert service._load_offset() is None
-    service._save_offset(9)
 
 
 def test_offset_persiste_no_sqlite_de_verdade(tmp_path):

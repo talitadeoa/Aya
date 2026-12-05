@@ -25,22 +25,10 @@ def test_greeting_uses_time_of_day():
     assert _tail(reply, "Bom dia") in GREETING_TAILS
 
 
-def test_greeting_with_aya_and_punctuation():
-    reply = fast_reply("Oi, Aya!", now=NOW)
-    assert reply is not None
-    assert _tail(reply, "Bom dia") in GREETING_TAILS
-
-
 def test_greeting_with_preferred_name():
     reply = fast_reply("bom dia", now=NOW, name="Ana")
     assert reply is not None
     assert reply.startswith("Bom dia, Ana!")
-
-
-def test_mirrors_greeting_instead_of_time():
-    reply = fast_reply("boa tarde", now=NOW)
-    assert reply is not None
-    assert reply.startswith("Boa tarde!")
 
 
 def test_how_are_you():

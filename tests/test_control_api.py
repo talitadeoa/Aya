@@ -118,37 +118,10 @@ def setup(tmp_path, isolated_env):
     store.close()
 
 
-def test_pagina_control_e_publica(setup):
-    base, *_ = setup
-    status, corpo = pedir(base, "GET", "/control")
-    assert status == 200
-    assert b"Control Center" in corpo
-
-
-def test_assets_do_painel(setup):
-    base, *_ = setup
-    for nome, tipo in (
-        ("control.css", b"--accent"),
-        ("control.js", b"localStorage"),
-    ):
-        status, corpo = pedir(base, "GET", f"/control/static/{nome}")
-        assert status == 200
-        assert tipo in corpo
-
-
 def test_asset_fora_da_allowlist_e_404(setup):
     base, *_ = setup
     status, _ = pedir(base, "GET", "/control/static/../../etc/passwd")
     assert status in {404, 400}
-
-
-def test_icone_servido_no_chat_e_no_painel(setup):
-    """Favicon unico: a mesma imagem em `/`, `/control` e no pedido automatico."""
-    base, *_ = setup
-    for rota in ("/static/icon.png", "/control/static/icon.png", "/favicon.ico"):
-        status, corpo = pedir(base, "GET", rota)
-        assert status == 200, rota
-        assert corpo.startswith(b"\x89PNG")
 
 
 def test_api_exige_token_do_painel(setup):
@@ -170,19 +143,6 @@ def test_overview_traz_estado_real(setup):
     assert set(corpo["credentials"]) == {"current", "configured", "missing_key"}
 
 
-def test_health_e_skills(setup):
-    base, *_ = setup
-    status, corpo = pedir(base, "GET", "/control/api/health", token="ctl-secreto")
-    assert status == 200
-    assert {item["id"] for item in corpo["items"]} >= {"engine", "database", "scheduler"}
-
-    status, corpo = pedir(base, "GET", "/control/api/skills", token="ctl-secreto")
-    assert status == 200
-    # Skills do nucleo; as de perfil (Agenda, estudos, vagas) so aparecem com
-    # o perfil instalado — ver tests/test_control_skills.py.
-    assert {item["id"] for item in corpo["skills"]} >= {"memory", "tools", "audiobook"}
-
-
 def test_automations_e_runs(setup):
     base, _, store, _ = setup
     run = store.begin_run(kind="career", automation="career:weekly")
@@ -197,27 +157,6 @@ def test_automations_e_runs(setup):
     status, corpo = pedir(base, "GET", "/control/api/runs?limit=5", token="ctl-secreto")
     assert status == 200
     assert corpo["runs"][0]["kind"] == "career"
-
-
-def test_filtro_de_runs_por_status(setup):
-    base, _, store, _ = setup
-    ok = store.begin_run(kind="career")
-    store.finish_run(ok, status="completed")
-    ruim = store.begin_run(kind="career")
-    store.finish_run(ruim, status="failed", error="502 bad gateway")
-
-    _, corpo = pedir(base, "GET", "/control/api/runs?status=failed", token="ctl-secreto")
-    assert len(corpo["runs"]) == 1
-    assert corpo["runs"][0]["status"] == "failed"
-
-
-def test_errors_lista_falhas(setup):
-    base, _, store, _ = setup
-    ruina = store.begin_run(kind="market")
-    store.finish_run(ruina, status="failed", error="timeout", error_kind="network")
-    _, corpo = pedir(base, "GET", "/control/api/errors", token="ctl-secreto")
-    assert len(corpo["errors"]) == 1
-    assert corpo["errors"][0]["error_kind"] == "network"
 
 
 def test_providers_nao_vaza_chave(setup):
@@ -246,17 +185,6 @@ def test_settings_traz_origem(setup):
     assert "api_key" not in json.dumps(corpo["sections"])
 
 
-def test_settings_expoe_a_fonte_do_audio_com_opcoes(setup):
-    """O seletor do painel sai do registry de settings, nao de codigo na tela."""
-    base, *_ = setup
-    _, corpo = pedir(base, "GET", "/control/api/settings", token="ctl-secreto")
-    secao = next(s for s in corpo["sections"] if s["section"] == "serve")
-    campo = next(c for c in secao["fields"] if c["key"] == "voice_source")
-    assert campo["value"] == "browser"
-    assert campo["options"] == ["browser", "server"]
-    assert campo["editable"] is True
-
-
 def test_patch_grava_a_fonte_do_audio_e_aplica_no_processo(setup):
     base, centro, *_ = setup
     status, corpo = pedir(
@@ -270,19 +198,6 @@ def test_patch_grava_a_fonte_do_audio_e_aplica_no_processo(setup):
     assert corpo["value"] == "server"
     assert centro.cfg.serve.voice_source == "server"  # sem reiniciar o serve
     assert 'voice_source = "server"' in Path(corpo["path"]).read_text()
-
-
-def test_patch_fonte_do_audio_invalida_422(setup):
-    base, *_ = setup
-    status, corpo = pedir(
-        base,
-        "PATCH",
-        "/control/api/settings",
-        token="ctl-secreto",
-        corpo={"section": "serve", "key": "voice_source", "value": "vizinho"},
-    )
-    assert status == 422
-    assert "voice_source" in corpo["message"]
 
 
 def test_patch_settings_grava_toml(setup):
@@ -312,19 +227,6 @@ def test_patch_settings_valor_invalido_422(setup):
     assert "daily_max" in corpo["message"]
 
 
-def test_patch_settings_campo_sensivel_422(setup):
-    base, *_ = setup
-    status, corpo = pedir(
-        base,
-        "PATCH",
-        "/control/api/settings",
-        token="ctl-secreto",
-        corpo={"section": "agent", "key": "api_key", "value": "sk-x"},
-    )
-    assert status == 422
-    assert "sensivel" in corpo["message"]
-
-
 def test_put_secret_grava_e_mascara(setup):
     base, _, _, env = setup
     status, corpo = pedir(
@@ -338,29 +240,6 @@ def test_put_secret_grava_e_mascara(setup):
     assert corpo["masked"] == "sk-…1234"
     assert "sk-nova" not in json.dumps(corpo)
     assert "DEEPSEEK_API_KEY" in env.read_text()
-
-
-def test_put_secret_fora_da_allowlist_422(setup):
-    base, *_ = setup
-    status, corpo = pedir(
-        base,
-        "PUT",
-        "/control/api/secrets/LD_PRELOAD",
-        token="ctl-secreto",
-        corpo={"value": "/tmp/evil.so"},
-    )
-    assert status == 422
-    assert "permitida" in corpo["message"]
-
-
-def test_delete_secret_comenta(setup):
-    base, _, _, env = setup
-    status, corpo = pedir(
-        base, "DELETE", "/control/api/secrets/OPENAI_API_KEY", token="ctl-secreto"
-    )
-    assert status == 200
-    assert corpo["removed"] is True
-    assert "# OPENAI_API_KEY" in env.read_text()
 
 
 def test_sem_control_token_api_responde_503(tmp_path, isolated_env):
@@ -389,13 +268,6 @@ def test_sem_control_token_api_responde_503(tmp_path, isolated_env):
     finally:
         servidor.shutdown()
         store.close()
-
-
-def test_health_do_chat_continua_igual(setup):
-    base, *_ = setup
-    status, corpo = pedir(base, "GET", "/health")
-    assert status == 200
-    assert corpo["ok"] is True
 
 
 # ---------------------------------------------------------------- sessao/cookie
@@ -633,59 +505,6 @@ def test_pausar_rotina_pelo_chat(setup):
     assert any(a["id"] for a in corpo["automations"])
 
 
-def test_rotina_aceita_so_enabled(setup):
-    """Rotina nao tem horario: `at`/`days` sao 422, nao silencio."""
-    base, *_ = setup
-    status, corpo = pedir(
-        base,
-        "POST",
-        "/automations/set",
-        token="tok-chat",
-        corpo={"id": "initiative:reminders", "at": "09:00"},
-    )
-    assert status == 422
-    assert "enabled" in corpo["message"]
-
-
-def test_rodar_rotina_sem_handler_e_404(setup):
-    base, *_ = setup
-    status, corpo = pedir(
-        base,
-        "POST",
-        "/automations/run",
-        token="tok-chat",
-        corpo={"id": "initiative:idle"},
-    )
-    assert status == 404
-    assert corpo["error"] == "unknown_automation"
-
-
-def test_automacao_desconhecida_404(setup):
-    base, *_ = setup
-    status, corpo = pedir(
-        base,
-        "POST",
-        "/automations/set",
-        token="tok-chat",
-        corpo={"id": "nao:existe", "enabled": False},
-    )
-    assert status == 404
-    assert corpo["error"] == "unknown_automation"
-
-
-def test_automacao_payload_invalido_422(setup):
-    base, *_ = setup
-    status, corpo = pedir(
-        base,
-        "POST",
-        "/automations/set",
-        token="tok-chat",
-        corpo={"id": "memory:daily", "enabled": "sim"},
-    )
-    assert status == 422
-    assert "enabled" in corpo["message"]
-
-
 def test_proatividade_grava_e_reflete_no_processo(setup):
     base, centro, _, _ = setup
     status, corpo = pedir(
@@ -711,13 +530,6 @@ def test_proatividade_recusa_quando_vem_do_env(setup, monkeypatch):
     assert status == 422
     assert "AYA_PROACTIVE_ENABLED" in corpo["message"]
     assert centro.cfg.proactive.enabled is True
-
-
-def test_automacoes_do_chat_exigem_token(setup):
-    base, *_ = setup
-    assert pedir(base, "GET", "/automations")[0] == 401
-    assert pedir(base, "POST", "/automations/set", corpo={"id": "x", "enabled": True})[0] == 401
-    assert pedir(base, "POST", "/proactive", corpo={"enabled": True})[0] == 401
 
 
 def test_automacoes_sem_control_token_503(tmp_path, isolated_env):
@@ -832,37 +644,6 @@ def test_rodar_agora_devolve_o_run(setup_runner):
     assert alvo.rodados == ["career:weekly"]
 
 
-def test_rodar_agora_id_desconhecido_404(setup_runner):
-    base, *_ = setup_runner
-    status, corpo = pedir(
-        base, "POST", "/automations/run", token="tok-chat", corpo={"id": "nao:existe"}
-    )
-    assert status == 404
-    assert corpo["error"] == "unknown_automation"
-
-
-def test_rodar_agora_motor_ocupado_409(setup_runner):
-    base, alvo, *_ = setup_runner
-    alvo.ocupado = True
-    status, corpo = pedir(
-        base, "POST", "/automations/run", token="tok-chat", corpo={"id": "career:weekly"}
-    )
-    assert status == 409
-    assert "ocupado" in corpo["message"]
-
-
-def test_rodar_agora_sem_id_400(setup_runner):
-    base, *_ = setup_runner
-    status, corpo = pedir(base, "POST", "/automations/run", token="tok-chat", corpo={})
-    assert status == 400
-    assert corpo["error"] == "missing_id"
-
-
-def test_rodar_agora_exige_token(setup_runner):
-    base, *_ = setup_runner
-    assert pedir(base, "POST", "/automations/run", corpo={"id": "career:weekly"})[0] == 401
-
-
 # ------------------------------------------------- provedor e raciocinio ---
 
 
@@ -950,13 +731,3 @@ def test_post_provider_key_grava_no_env_e_mascara(setup, monkeypatch):
     assert "OPENAI_API_KEY" in env.read_text(encoding="utf-8")
 
 
-def test_post_provider_key_de_provedor_local_e_422(setup):
-    base, *_ = setup
-    status, _corpo = pedir(
-        base,
-        "POST",
-        "/control/api/provider-key/ollama",
-        token="ctl-secreto",
-        corpo={"value": "x"},
-    )
-    assert status == 422

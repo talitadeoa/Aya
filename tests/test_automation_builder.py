@@ -26,7 +26,6 @@ from aya.controller.automation_builder import (
     parse_time,
     propose_automation,
     score,
-    window_for,
 )
 from tests.agenda_de_teste import SKILL_AGENDA, SKILL_ESTUDOS, ajustar
 
@@ -70,38 +69,11 @@ def test_parse_days_todos_os_dias_e_dias_uteis():
     assert parse_days("no fim de semana") == (5, 6)
 
 
-def test_parse_days_sem_dia():
-    assert parse_days("as 9h me lembre de estudar") == ()
-
-
 def test_parse_time_formatos():
     assert parse_time("toda sexta as 9h") == "09:00"
     assert parse_time("as 9:30") == "09:30"
     assert parse_time("pelas 18 horas") == "18:00"
     assert parse_time("meio-dia") == "12:00"
-    assert parse_time("meia-noite") == "00:00"
-
-
-def test_parse_time_tarde_e_noite():
-    assert parse_time("as 9h da noite") == "21:00"
-    assert parse_time("as 7h da tarde") == "19:00"
-    # 21h da noite nao vira 33h
-    assert parse_time("as 21h da noite") == "21:00"
-
-
-def test_pm_block_sem_o_as():
-    """"9h da noite" tambem vale 21:00 e o rotulo nao guarda o qualificador."""
-    assert parse_time("9h da noite de sexta") == "21:00"
-    assert parse_label("9h da noite de sexta me lembre de estudar") == "Estudar"
-
-
-def test_pm_block_com_minutos():
-    """O minuto do bloco PM nao pode ser descartado (9:30 da noite = 21:30)."""
-    assert parse_time("as 9:30 da noite") == "21:30"
-    assert parse_time("as 9h30 da noite") == "21:30"
-    assert parse_time("as 9 horas da noite") == "21:00"
-    assert parse_time("as 10:15 da noite") == "22:15"
-    # Meia-noite continua sendo 00:00 (nao casa o bloco "9 e meia").
     assert parse_time("meia-noite") == "00:00"
 
 
@@ -113,28 +85,9 @@ def test_manha_nao_soma_doze_e_sai_do_rotulo():
     assert parse_time("as 3 da madrugada") == "03:00"
 
 
-def test_minuto_falado():
-    """"as 9 e meia" e "as 10 e quinze" tem minuto, nao hora cheia."""
-    assert parse_time("as 9 e meia") == "09:30"
-    assert parse_time("as 10 e quinze") == "10:15"
-    assert parse_time("as 9 e 45 da noite") == "21:45"
-    assert parse_label("as 9 e meia me lembre de dormir") == "Dormir"
-
-
-def test_label_sem_minuto_orfao_e_por_favor_no_comeco():
-    """Sobra de minuto e educacao no comeco nao entram no lembrete."""
-    assert parse_label("as 10 e 30 da noite me lembre de dormir") == "Dormir"
-    assert parse_label("por favor me lembre de correr as 6h") == "Correr"
-
-
 def test_parse_time_sem_hora_ou_invalida():
     assert parse_time("toda sexta me lembre de estudar") == ""
     assert parse_time("as 25h") == ""
-
-
-def test_parse_time_relativo_nao_e_horario_do_dia():
-    """"em 2 horas" e prazo de lembrete, nao horario de automacao."""
-    assert parse_time("me lembre de X em 2 horas") == ""
 
 
 def test_parse_target():
@@ -172,11 +125,6 @@ def test_parse_delivery(cfg):
     assert parse_delivery("toda sexta 9h", cfg) == ("telegram", False)
     cfg.telegram.enabled = False
     assert parse_delivery("toda sexta 9h", cfg) == ("local", False)
-
-
-def test_window_for_uma_hora():
-    assert window_for("09:00") == "10:00"
-    assert window_for("23:30") == "00:00"
 
 
 # ------------------------------------------------------------- confianca

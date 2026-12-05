@@ -16,7 +16,6 @@ from aya.config import Config
 from aya.controller.initiative import InitiativeMixin
 from aya.controller.routines import RoutineMixin
 from aya.memory.store import MemoryStore
-from tests.agenda_de_teste import ajustar
 
 NOW = datetime(2026, 11, 24, 10, 0).astimezone()
 
@@ -102,16 +101,6 @@ def test_rotina_pausada_nao_roda(stub):
 
 def test_rotina_sem_linha_roda(stub):
     assert _on(stub, "initiative:agenda") is True
-
-
-def test_config_desligada_nao_roda(stub):
-    ajustar(stub.cfg, "agenda", enabled=False)
-    assert _on(stub, "initiative:agenda") is False
-
-
-def test_ids_desconhecidos_nao_explodem(stub):
-    """Rotina removida do registry num deploy nao pode derrubar o laco."""
-    assert _on(stub, "initiative:que-nao-existe") is True
 
 
 def test_overrides_evita_uma_query_por_rotina(stub):

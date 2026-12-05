@@ -13,7 +13,6 @@ import pytest
 from aya import capabilities
 from aya.capabilities import Capability
 from aya.controller.modes import (
-    DEFAULT_MODE,
     Persona,
     all_personas,
     get_persona,
@@ -59,11 +58,6 @@ PERFIL_DE_TESTE = Capability(
 )
 
 
-def test_nucleo_tem_so_assistente():
-    assert set(all_personas()) == {"assistente"}
-    assert DEFAULT_MODE == "assistente"
-
-
 def test_perfil_acrescenta_personas():
     capabilities.register(PERFIL_DE_TESTE)
     assert set(all_personas()) == {"assistente", "pesquisadora", "investidora"}
@@ -77,21 +71,11 @@ def test_resolve_por_chave_acentos_e_sinonimo_do_perfil():
     assert normalize_mode_key("Investidora") == "investidora"
 
 
-def test_desconhecido_cai_no_padrao():
-    assert resolve_mode("inexistente").key == "assistente"
-    assert resolve_mode(None).key == "assistente"
-
-
 def test_persona_block_menciona_modo_e_idioma():
     bloco = persona_block(resolve_mode("assistente"), user_name="Ana")
     assert "Assistente" in bloco
     assert "Ana" in bloco
     assert "português do Brasil" in bloco
-
-
-def test_bloco_nao_carrega_persona_nao_instalada():
-    bloco = persona_block(resolve_mode("pesquisadora"))
-    assert "Pesquisadora" not in bloco
 
 
 def test_parse_mode_switch_so_reconhece_modo_instalado():

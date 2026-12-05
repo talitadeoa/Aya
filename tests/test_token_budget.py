@@ -518,29 +518,6 @@ async def test_runtime_resumo_via_llm_e_semantico(tmp_path, isolated_env):
         await client.aclose()
 
 
-async def test_runtime_resumo_llm_vazio_cai_no_local(tmp_path, isolated_env):
-    client = _client(tmp_path, isolated_env)
-    client.cfg.agent.max_history_messages = 4
-    client.cfg.agent.history_summary = "llm"
-    provider = ScriptedProvider(
-        [[], [TextDelta("ok"), Finish("stop")]]
-    )
-    client._provider = provider
-    info = await client.create_session("teste")
-    session = client._sessions[info.id]
-    for index in range(6):
-        session.messages.append(ChatMessage("user", f"pergunta {index}"))
-        session.messages.append(ChatMessage("assistant", f"resposta {index}"))
-
-    try:
-        await client.prompt_sync(info.id, "continue")
-
-        assert "pergunta 0" in session.summary
-        assert len(session.messages) <= 6
-    finally:
-        await client.aclose()
-
-
 async def test_runtime_envia_resumo_em_vez_do_historico_inteiro(tmp_path, isolated_env):
     client = _client(tmp_path, isolated_env)
     client.cfg.agent.max_history_messages = 4

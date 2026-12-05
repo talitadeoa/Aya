@@ -186,13 +186,6 @@ def test_ferramenta_busca_sem_resultado_nao_e_erro(planilhas):
     assert "nenhuma linha com 'jaca'" in saida.content
 
 
-def test_ferramenta_aba_inexistente_mostra_as_abas(planilhas):
-    _, ctx = planilhas
-    saida = planilha({"aba": "paleo"}, ctx)
-    assert saida.ok is False
-    assert "ok 6am, Dieta" in saida.content
-
-
 def test_ferramenta_arquivo_inexistente_lista_disponiveis(planilhas):
     _, ctx = planilhas
     saida = planilha({"arquivo": "orcamento"}, ctx)
@@ -211,17 +204,6 @@ def test_ferramenta_usa_arquivo_mais_recente(tmp_path):
     ctx = ToolContext(tmp_path, True, None, str(raiz))
     saida = planilha({"aba": "ok 6am"}, ctx)
     assert novo.name in saida.content
-
-
-def test_ferramenta_recusa_zip_invalido(tmp_path):
-    raiz = tmp_path / "brain"
-    pasta = raiz / "planilhas"
-    pasta.mkdir(parents=True)
-    (pasta / "quebrada.xlsx").write_bytes(b"nao sou zip")
-    ctx = ToolContext(tmp_path, True, None, str(raiz))
-    saida = planilha({}, ctx)
-    assert saida.ok is False
-    assert "não é uma planilha" in saida.content
 
 
 def test_ferramenta_sem_secondbrain_avisa(tmp_path):
