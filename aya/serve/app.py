@@ -50,6 +50,37 @@ class MotorOcupado(RuntimeError):
     """Já existe um turno em andamento; o transporte traduz em HTTP 409."""
 
 
+def _propor_automacao(orch: Any, pedido: str) -> dict[str, Any]:
+    """Frase -> automacao, sem provedor: `POST /automations/create`.
+
+    Quem interpreta e' ``controller.automation_builder`` (regras, nao LLM), o
+    mesmo caminho da ferramenta ``criar_automacao`` — o atalho estruturado nao
+    paga um turno de conversa. Precisa de config E banco: sem store a rota
+    responde 503, em vez de fingir que criou.
+    """
+    cfg = getattr(orch, "cfg", None)
+    store = getattr(orch, "store", None)
+    if cfg is None or store is None:
+        raise RuntimeError("motor sem config/banco: automacao nao pode ser gravada")
+    from dataclasses import asdict
+
+    from aya.controller.automation_builder import propose_automation
+
+    dados = asdict(propose_automation(pedido, cfg, store))
+    if dados.get("automation_id"):
+        # O card do aside ancora a automacao nova sem esperar o `run_finished`.
+        emitir = getattr(orch.ui, "emit", None)
+        if callable(emitir):
+            emitir(
+                "automation",
+                id=str(dados["automation_id"]),
+                name=str(dados.get("label") or ""),
+                status=str(dados.get("status") or ""),
+                skill=str(dados.get("skill") or ""),
+            )
+    return dados
+
+
 class OrchestratorTarget:
     """`Target` do `aya serve`, sobre um `Orchestrator` real."""
 
@@ -473,13 +504,33 @@ class OrchestratorTarget:
             # por fila: da para emitir direto, sem voltar ao loop.
             self.ui.reaction(emoji)
 
+        def mudou(tipo: str, dados: dict[str, Any]) -> None:
+            """Ponte ferramenta -> SSE: o card redesenha sem esperar o F5.
+
+            `tipo` e' o canal que a tela escuta (`case "automation"`); o
+            assunto vai em `event`, porque o `RemoteUI.emit` reserva o
+            envelope (ver `interface/remote.py`).
+            """
+            corpo = dict(dados or {})
+            corpo["id"] = str(corpo.pop("automation_id", "") or corpo.get("id") or "")
+            corpo["name"] = str(corpo.pop("label", "") or corpo.get("name") or "")
+            self.ui.emit(str(tipo or "change"), **corpo)
+
         setter(react)
+        # Mesmo turno: as ferramentas que mudam o que a tela mostra
+        # (`criar_automacao`, e a de pendencia do perfil) avisam por aqui.
+        ligar = getattr(agent, "set_canal", None)
+        if callable(ligar):
+            ligar(change_watch=mudou)
 
     def _unbind_reaction(self) -> None:
         agent = getattr(self.orch, "client", None)
         setter = getattr(agent, "set_reaction_watch", None)
         if callable(setter):
             setter(None)
+        ligar = getattr(agent, "set_canal", None)
+        if callable(ligar):
+            ligar(change_watch=None)
 
     def decide(self, request_id: str, decision: str) -> None:
         """Gancho do alvo depois que o transporte destravou o `RemoteUI`.

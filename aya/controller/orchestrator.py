@@ -203,6 +203,11 @@ class Orchestrator(
         ligar = getattr(self.client, "set_memory_store", None)
         if callable(ligar):
             ligar(self.store)
+        # `anotar_pendencia` (so' existe com perfil) chama o motor: mesma
+        # ligacao idempotente, feita aqui e nao no clique.
+        ligar_motor = getattr(self.client, "set_canal", None)
+        if callable(ligar_motor):
+            ligar_motor(orchestrator=self)
         if self.cfg.agent.auto_approve:
             self.ui.warning(
                 "auto-aprovação de ferramentas do agente está ATIVA (agent.auto_approve=true)"

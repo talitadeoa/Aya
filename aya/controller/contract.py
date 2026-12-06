@@ -117,6 +117,8 @@ class OrchestratorContract(ABC):
     _scheduler_task: asyncio.Task[None] | None
     _retry_plan: dict[str, tuple[float, int]]
     _backlog_worker: Any
+    # Colecao de pendencias: o perfil sobrescreve; o nucleo nao tem uma.
+    pending_create: Any
     _proactive_count: int
     _proactive_day: date
     _last_proactive: float

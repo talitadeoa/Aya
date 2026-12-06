@@ -16,6 +16,7 @@ from aya.agent.tools.filesystem import (
     READ_TOOL,
     WRITE_TOOL,
 )
+from aya.agent.tools.pendencias import build_pending_tools
 from aya.agent.tools.pi import build_pi_tools
 from aya.agent.tools.planilhas import build_planilha_tools
 from aya.agent.tools.reacoes import build_reaction_tools
@@ -47,6 +48,11 @@ def build_tools(ctx: ToolContext) -> ToolSet:
     # `automations` (sem store ela nao teria onde criar nada).
     if ctx.cfg is not None and ctx.store is not None:
         tools.add(*build_automation_tools())
+    # Pendencias/projetos: o nucleo so' tem o mecanismo. Sem perfil nao ha
+    # colecao (`capabilities.pending_label()` vazio) e a ferramenta nao existe.
+    label = capabilities.pending_label()
+    if label:
+        tools.add(*build_pending_tools(label))
     # Reacoes: so quando o canal sabe reagir (Telegram, com a mensagem em maos).
     if ctx.reaction_watch is not None:
         tools.add(*build_reaction_tools())

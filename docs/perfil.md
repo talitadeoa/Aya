@@ -71,9 +71,18 @@ registra `Capability(...)` com as partes que dependem de código:
 | `routines` | rotinas contínuas do painel |
 | `automations` | agenda declarada (semente da tabela `automations`) |
 | `views` | telas do web + o `.js` servido em `/static/` |
+| `pending_label` | como a instalação chama a coleção de pendências/tarefas; habilita a ferramenta `anotar_pendencia` (o núcleo só tem o mecanismo) |
 | `mixins` | mixins extras do `Orchestrator` |
 | `roles` | frases do bloco "o que está instalado" do prompt |
 | `config_models` | schema (`BaseModel`) de cada seção de config do perfil |
+
+`pending_label` é o exemplo do padrão: o núcleo **não** tem coleção de
+pendências (agenda/backlog/tarefas são domínio), então ele publica só o
+*mecanismo* — a ferramenta `anotar_pendencia`, que chama
+`Orchestrator.pending_create(texto, projeto)` e devolve o item gravado. Sem o
+campo, a ferramenta não entra no ToolSet (repo genérico, como sempre). Quem
+decide se o projeto existe é o perfil: erro de regra volta como `ValueError`
+com a lista de projetos, porque quem lê é o modelo.
 
 O pacote do perfil também pode declarar `boot(cfg)`: o núcleo chama depois de
 `register()` (via `capabilities.configure(cfg)`, no fim de `Config.load()`).

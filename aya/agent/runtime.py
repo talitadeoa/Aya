@@ -113,9 +113,23 @@ class AgentClient:
 
             self.tools.add(*build_automation_tools())
 
-    def set_audiobook_watch(self, callback: Any) -> None:
-        """Canal entrega o MP3: callback(task, job) quando a narracao termina."""
-        self._tool_context.audiobook_watch = callback
+    def set_canal(self, **ganchos: Any) -> None:
+        """Ganchos do canal/motor que nascem depois do `ToolContext`.
+
+        * ``audiobook_watch`` — ``callback(task, job)``: o canal entrega o MP3
+          quando a narracao termina;
+        * ``change_watch`` — ``callback(tipo, dados)``: a ferramenta avisa que
+          mudou o que a tela mostra e o card redesenha sem esperar o fim do
+          turno. Sem callback (CLI, Telegram, teste) nao acontece nada. Tipo do
+          nucleo hoje: ``automation``; o perfil usa o nome da tela dele;
+        * ``orchestrator`` — o motor dono da colecao de pendencias, para a
+          ferramenta ``anotar_pendencia`` chamar ``pending_create``.
+        """
+        aceitos = {"audiobook_watch", "change_watch", "orchestrator"}
+        for nome, valor in ganchos.items():
+            if nome not in aceitos:
+                raise TypeError(f"gancho desconhecido: {nome}")
+            setattr(self._tool_context, nome, valor)
 
     def set_reaction_watch(self, callback: Any) -> None:
         """Canal reage a mensagem recebida: callback(emoji) ou None para sair.

@@ -1074,3 +1074,41 @@ def test_reacao_nao_quebra_o_historico_redesenhado():
     texto, _ = _html()
     trecho = texto.split("function corpoDe(")[1].split("}")[0]
     assert 'querySelector(".corpo")' in trecho
+
+
+# ------------------------------------------ criar automação pelo chat (sem F5)
+def test_tela_de_automacoes_tem_o_campo_de_criar():
+    """A criação pelo pedido é a rota barata: precisa de campo e status."""
+    texto, coletor = _html()
+    for ident in ("auto-nova", "auto-pedido", "auto-criar", "auto-nova-status"):
+        assert ident in coletor.ids, ident
+    # O status do retorno é anunciado (o motivo em português do parser).
+    assert 'role="status"' in texto
+    assert 'aria-describedby="auto-nova-status"' in texto
+
+
+def test_criar_automacao_usa_a_rota_estruturada():
+    """Zero token: a tela chama `/automations/create`, não um turno."""
+    texto, _ = _html()
+    assert 'api("/automations/create"' in texto
+    assert "function criarAutomacaoDoPedido" in texto
+    assert 'addEventListener("submit", criarAutomacaoDoPedido)' in texto
+
+
+def test_card_de_automacoes_escuta_o_evento_e_ancora_a_nova():
+    """O card redesenha pelo SSE e mostra a recém-criada (fora das 3 próximas)."""
+    texto, _ = _html()
+    assert 'case "automation":' in texto
+    assert "estado.automacaoRecem" in texto
+    # Uma recarga por vez: N eventos no mesmo turno não viram N requisições.
+    assert "automacoesCarregando" in texto
+    assert "function linhaDoCard" in texto
+
+
+def test_recarga_do_card_de_automacoes_e_idempotente_no_turno():
+    """Dois `carregarAutomacoes()` concorrentes reaproveitam a mesma promessa."""
+    texto, _ = _html()
+    trecho = texto[texto.index("async function carregarAutomacoes") :]
+    trecho = trecho[: trecho.index("\n}\n") + 3]
+    assert "if (estado.automacoesCarregando) return" in trecho
+    assert "estado.automacoesCarregando = promessa" in trecho

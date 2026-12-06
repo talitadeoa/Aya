@@ -463,3 +463,42 @@ def test_agent_client_liga_a_ferramenta_ao_banco(tmp_path, cfg, store):
     # Idempotente: chamar de novo (todo bootstrap) nao duplica.
     client.set_memory_store(store)
     assert client.tools.names().count("criar_automacao") == 1
+
+
+# ------------------------------------------------- card sem F5 (change_watch)
+def test_ferramenta_avisa_o_canal_que_criou(tmp_path, cfg, store):
+    """A tela redesenha pelo evento: sem isto o card so' mudava no F5."""
+    avisos: list[tuple[str, dict]] = []
+    ctx = ToolContext(tmp_path, cfg=cfg, store=store)
+    ctx.change_watch = lambda tipo, dados: avisos.append((tipo, dados))
+    com = build_tools(ctx)
+    ferramenta = com.get("criar_automacao")
+    assert ferramenta is not None
+    resultado = ferramenta.handler({"pedido": "toda sexta 9h me lembre de estudar"}, ctx)
+    assert resultado.ok
+    assert [tipo for tipo, _ in avisos] == ["automation"]
+    dados = avisos[0][1]
+    assert dados["id"].startswith("user:")
+    assert dados["skill"] == "reminder"
+
+
+def test_ferramenta_sem_canal_nao_falha(tmp_path, cfg, store):
+    """CLI/Telegram/teste nao tem `change_watch`: a ferramenta segue igual."""
+    sem_canal = ToolContext(tmp_path, cfg=cfg, store=store)
+    ferramenta = build_tools(sem_canal).get("criar_automacao")
+    assert ferramenta is not None
+    assert ferramenta.handler({"pedido": "toda sexta 9h me lembre de estudar"}, sem_canal).ok
+
+
+def test_canal_quebrado_nao_derruba_a_ferramenta(tmp_path, cfg, store):
+    """Excecao no aviso e' problema da tela, nunca da criacao."""
+    ctx = ToolContext(tmp_path, cfg=cfg, store=store)
+
+    def explodir(_tipo: str, _dados: dict) -> None:
+        raise RuntimeError("tela quebrada")
+
+    ctx.change_watch = explodir
+    ferramenta = build_tools(ctx).get("criar_automacao")
+    assert ferramenta is not None
+    assert ferramenta.handler({"pedido": "toda sexta 9h me lembre de estudar"}, ctx).ok
+    assert len(store.list_automations()) == 1

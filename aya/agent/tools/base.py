@@ -39,6 +39,15 @@ class ToolContext:
     agenda: Any = None
     # Caminho do SecondBrain: habilita a ferramenta de planilhas.
     secondbrain: str = ""
+    # Callback(tipo, dados) do canal: a ferramenta avisa que algo mudou e a
+    # tela redesenha sem esperar o fim do turno. Sem ele (CLI/Telegram/teste)
+    # nada acontece. Ver ``AgentClient.set_canal``.
+    change_watch: Any = None
+    # Motor dono da colecao de pendencias (``Orchestrator``): a ferramenta
+    # ``anotar_pendencia`` chama ``pending_create`` nele. Injetado por
+    # ``AgentClient.set_canal(orchestrator=...)`` — o agente nao conhece o motor, e o
+    # motor nao conhece o agente.
+    orchestrator: Any = None
     # AudiobookConfig: habilita a ferramenta `audiobook` (PDF/texto -> MP3).
     audiobook: Any = None
     # Callback(task, job) do canal: entrega o MP3 quando a narracao termina.

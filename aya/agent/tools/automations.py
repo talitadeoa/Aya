@@ -25,6 +25,34 @@ def _store(ctx: ToolContext) -> MemoryStore | None:
     return store if store is not None else None
 
 
+def _avisar(ctx: ToolContext, resultado: Any) -> None:
+    """Avisa o canal que a agenda de automacoes mudou (card sem F5).
+
+    Nao e' evento de UI (`ui.emit`): a ferramenta nao tem a UI em maos — ela
+    roda em thread, pelo `asyncio.to_thread` do runtime. O canal registra o
+    callback em ``AgentClient.set_canal(change_watch=...)``; sem ele, silencio.
+    """
+    avisar = getattr(ctx, "change_watch", None)
+    if not callable(avisar):
+        return
+    try:
+        avisar(
+            "automation",
+            {
+                "id": resultado.automation_id,
+                "name": resultado.label,
+                "status": resultado.status,
+                "skill": resultado.skill,
+            },
+        )
+    except Exception:  # aviso de tela nunca derruba a ferramenta
+        import logging
+
+        logging.getLogger("aya.agent").debug(
+            "change_watch falhou (automacao %s)", resultado.automation_id, exc_info=True
+        )
+
+
 def criar_automacao(arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
     """Interpreta a frase, cria (se seguro) e devolve o resumo para a pessoa."""
     # Import tardio: ``aya.controller`` importa o pacote do agente no
@@ -47,6 +75,12 @@ def criar_automacao(arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
         # Recusa nao e falha da ferramenta: e a resposta certa (o modelo deve
         # repassar o motivo para a pessoa reformular).
         return ToolResult.success(resultado.message)
+    # A tela de automacoes escuta este aviso: o card redesenha no fim do
+    # turno e mesmo entao `user:*` fora das tres proximas nao aparecia. O
+    # evento carrega o id para a tela ANCORAR a automacao recem-criada (ver
+    # `pintarCardAutomacoes` no `index.html`).
+    if resultado.automation_id:
+        _avisar(ctx, resultado)
     return ToolResult.success(
         resultado.message
         + (

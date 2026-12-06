@@ -112,9 +112,9 @@ class TelegramService:
         self._chat_id: str | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._background: set[asyncio.Task] = set()
-        setter = getattr(getattr(orchestrator, "client", None), "set_audiobook_watch", None)
-        if callable(setter):
-            setter(self._watch_audiobook)
+        ganchos = getattr(getattr(orchestrator, "client", None), "set_canal", None)
+        if callable(ganchos):
+            ganchos(audiobook_watch=self._watch_audiobook)
 
     async def run(self) -> None:
         self._loop = asyncio.get_running_loop()

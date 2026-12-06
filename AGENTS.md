@@ -155,6 +155,17 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 - **Nova ferramenta:** crie o spec/handler em `aya/agent/tools/`, registre em
   `build_tools()` e marque `requires_approval=True` se alterar algo. Para
   ferramenta de domínio, ela entra pelo perfil (`Capability.tools`), nunca aqui.
+  Caso especial: ferramenta que só **registra** algo do domínio (como
+  `anotar_pendencia`) não precisa ir para o perfil — o núcleo tem o mecanismo e
+  o perfil publica o vocabulário (`Capability.pending_label`) e o corpo
+  (`Orchestrator.pending_create`). Sem o campo, a ferramenta não entra no
+  ToolSet.
+- **Nova rota que muda o que a tela mostra:** chame
+  `AgentClient.set_canal(change_watch=...)` e emita o evento com o **canal** em
+  `type` e o assunto em `event` (`RemoteUI.emit` reserva o envelope — passar
+  `type=` no payload já estragou o card do backlog uma vez). A tela deve
+  recarregar de forma **idempotente** (`estado.automacoesCarregando`): N eventos
+  no mesmo turno custam uma requisição, não N.
 - **Ferramenta `pi` (delegar código ao harness):** desligada por padrão em
   `[pi] enabled = false`. O pi roda com `cwd = pi.workspace` (padrão
   `~/pr-workspace`). O binário sai de `pi.binary`, do `PATH` ou de
@@ -228,6 +239,13 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
 - **SSE:** assine a fila **antes** de enviar os cabeçalhos; o cliente dispara no
   header e o evento se perde para sempre.
+- **O payload do `emit` não pode carregar `type`.** `emit("backlog",
+  type="backlog_added")` sobrescrevia o canal e o `case "backlog"` do web nunca
+  casava (o card só aparecia no F5). Hoje `type` é o canal e o assunto vai em
+  `event`; chave reservada no payload vira `_<chave>`.
+- **Card do aside mostra um recorte.** O de automações lista as 3 próximas:
+  ancorar (`estado.automacaoRecem`) é obrigatório, senão o que a pessoa acabou
+  de criar some da tela e parece que não criou.
 - **Permissão:** quem espera é o `RemoteUI`, não o `Target`; o transporte
   resolve a UI primeiro e só depois avisa o alvo (senão trava até o timeout).
 - **`ui.permission` precisa de `request_id`**; sem ele, nega por padrão.

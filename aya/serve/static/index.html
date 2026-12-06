@@ -87,6 +87,16 @@
     background: var(--panel); display: flex; flex-direction: column; gap: 6px;
   }
   .auto-card.falhou { border-color: color-mix(in srgb, var(--err) 45%, var(--line)); }
+  /* Criar pelo pedido: uma linha, sem dialog. A rota que responde e'
+     deterministica, entao o retorno cabe embaixo do campo. */
+  #auto-nova { gap: 4px; }
+  #auto-nova .campo { display: flex; gap: 6px; }
+  #auto-nova input {
+    flex: 1; min-width: 0; padding: 6px 8px; font: inherit; color: var(--fg);
+    background: var(--bg); border: 1px solid var(--line); border-radius: var(--raio);
+  }
+  #auto-nova input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  #auto-nova .dica[role="status"] { min-height: 1em; }
   .auto-card .topo {
     display: flex; align-items: center; justify-content: space-between;
     gap: var(--gap-m); flex-wrap: wrap;
@@ -434,6 +444,22 @@
     <button id="auto-atualizar" class="pill" type="button" title="consultar de novo">atualizar</button>
   </header>
   <div id="auto-proativo" class="auto-card"></div>
+  <!-- Criar pelo pedido: a rota estruturada (`POST /automations/create`) roda o
+       parser deterministico, nao o modelo. Zero token; a conversa continua
+       sendo o caminho quando a pessoa preferir escrever para a Aya. -->
+  <form id="auto-nova" class="auto-card" autocomplete="off">
+    <label for="auto-pedido" class="dica">criar pelo pedido</label>
+    <div class="campo">
+      <input id="auto-pedido" type="text"
+             placeholder="toda sexta às 9h me lembre de estudar"
+             aria-label="pedido da nova automação"
+             aria-describedby="auto-nova-status">
+      <button type="submit" class="primario" id="auto-criar">criar</button>
+    </div>
+    <!-- Por que nao criou ("falta o horario", "skill desligada"): o parser
+         explica em portugues e a tela so repassa. -->
+    <p id="auto-nova-status" class="dica" role="status"></p>
+  </form>
   <div id="auto-lista"></div>
   <!-- Rotinas continuas: sem horario declarado (boot/laco/evento/varredura).
        Mesmo cartao das automacoes; o gatilho vem do servidor. -->
@@ -596,6 +622,12 @@ const estado = {
   },
   textoFinal: "",     // ultimo texto que a Aya escreveu no turno
   automacoesProativo: null, // bloco `proactive` de `GET /automations`
+  // Id da automacao criada ha pouco (chat, tela ou evento `automation`): o
+  // card ancora a linha para ela nao "sumir" por nao estar entre as 3 proximas.
+  automacaoRecem: "",
+  // Recarga do card em voo: N eventos de automacao no mesmo turno viram uma
+  // lista so (`carregarAutomacoes`), nunca N requisicoes concorrentes.
+  automacoesCarregando: null,
   // Rotinas continuas (boot/laco/evento/varredura): mesma tela, outra familia.
   // O gatilho vem do servidor (`trigger_label`); a tela nao traduz codigo.
   rotinas: [],
@@ -1173,9 +1205,23 @@ function alternarCard(id) {
 
 /** Card lateral com as próximas execuções (o próprio card é que abre a tela). */
 async function carregarAutomacoes() {
-  const lista = await agendaAutomacoes();
-  estado.agenda = lista;
-  pintarCardAutomacoes();
+  // Uma recarga por vez: varios eventos `automation` no mesmo turno (ou o
+  // `run_finished` logo atrás) reaproveitam a lista que está vindo, em vez de
+  // disparar N `GET /automations`.
+  if (estado.automacoesCarregando) return estado.automacoesCarregando;
+  const promessa = (async () => {
+    try {
+      const lista = await agendaAutomacoes();
+      estado.agenda = lista;
+      pintarCardAutomacoes();
+      if (telaAtual() === "automacoes") carregarTelaAutomacoes();
+      return lista;
+    } finally {
+      estado.automacoesCarregando = null;
+    }
+  })();
+  estado.automacoesCarregando = promessa;
+  return promessa;
 }
 
 /**
@@ -1184,6 +1230,11 @@ async function carregarAutomacoes() {
  * Recolhido, o card e so a seta + o resumo (ligadas/total + a proxima);
  * aberto, lista as proximas, as que nao rodaram e as falhas. A seta NAO abre
  * a tela: quem navega para `#automacoes` e o resto do cabecalho.
+ *
+ * `estado.automacaoRecem` ancora a automacao criada AGORA (pelo chat, pela
+ * tela ou pelo evento `automation`): o card mostra so as tres proximas, e uma
+ * automacao para sexta criada num domingo cairia fora da janela — a pessoa
+ * criava e nao via nada, o que parecia "so aparece no F5".
  */
 function pintarCardAutomacoes() {
   const alvo = $("#automacoes");
@@ -1198,6 +1249,12 @@ function pintarCardAutomacoes() {
     .filter((item) => item.next_run)
     .sort((a, b) => String(a.next_run).localeCompare(String(b.next_run)))
     .slice(0, 3);
+  // Ancorada: existe na lista e ainda nao esta entre as proximas.
+  const recente = estado.automacaoRecem
+    ? lista.find((item) => item.id === estado.automacaoRecem)
+    : null;
+  const mostrando = new Set(proximas.map((item) => item.id));
+  const ancorada = recente && !mostrando.has(recente.id) ? recente : null;
   const atrasadas = lista.filter((item) => item.status === "missed");
   const falhas = lista.filter((item) => (item.last_run || {}).status === "failed");
   const resumo = lista.filter((item) => item.enabled).length + "/" + lista.length + " ligadas";
@@ -1209,10 +1266,8 @@ function pintarCardAutomacoes() {
     aoAbrir: () => irParaTela("#automacoes"),
     rotuloAbrir: "abrir a tela de automações",
     corpo: [
-      ...proximas.map((item) =>
-        window.Aya.el("div", { class: "linha-info" },
-          window.Aya.el("span", { class: "dica" }, item.name),
-          window.Aya.el("span", {}, dataCurta(item.next_run)))),
+      ancorada ? linhaDoCard(ancorada, "nova · ") : null,
+      ...proximas.map((item) => linhaDoCard(item)),
       atrasadas.length
         ? window.Aya.el("div", { class: "notice warning" },
             atrasadas.length + " não rodaram: " + atrasadas.map((i) => i.name).join(", "))
@@ -1223,6 +1278,60 @@ function pintarCardAutomacoes() {
         : null,
     ],
   }));
+}
+
+/** Uma linha do card: nome a esquerda, quando roda a direita. */
+function linhaDoCard(item, prefixo = "") {
+  return window.Aya.el("div", { class: "linha-info" },
+    window.Aya.el("span", { class: "dica" }, prefixo + item.name),
+    window.Aya.el("span", {}, item.next_run ? dataCurta(item.next_run) : "sem data"));
+}
+
+/**
+ * Cria uma automação pelo pedido escrito, SEM rodar o modelo.
+ *
+ * `POST /automations/create` chama o mesmo parser determinístico da ferramenta
+ * `criar_automacao` (`controller/automation_builder.py`): dia, horário, skill
+ * e entrega saem de regras, não de token. `action` na resposta decide a tela:
+ * `create`/`paused` = criada (o card ancora e a lista recarrega); `ask`/`refuse`
+ * = o motivo em português vai embaixo do campo.
+ */
+async function criarAutomacaoDoPedido(evento) {
+  evento.preventDefault();
+  const campo = $("#auto-pedido");
+  const status = $("#auto-nova-status");
+  const botao = $("#auto-criar");
+  const pedido = campo.value.trim();
+  if (!pedido) {
+    status.textContent = "descreva o pedido, com dia e horário.";
+    campo.focus();
+    return;
+  }
+  botao.disabled = true;
+  status.textContent = "interpretando…";
+  try {
+    const dados = await api("/automations/create", {
+      method: "POST", body: JSON.stringify({ pedido }),
+    });
+    const criada = dados && (dados.action === "create" || dados.status === "paused");
+    if (dados && dados.automation_id) estado.automacaoRecem = String(dados.automation_id);
+    status.textContent = texto(dados && dados.message) || "(sem resposta do motor)";
+    if (criada) {
+      campo.value = "";
+      await carregarAutomacoes();
+      if (telaAtual() === "automacoes") carregarTelaAutomacoes();
+      campo.focus();
+    }
+  } catch (erro) {
+    if (erro.status === 401) return tratar401(erro);
+    if (erro.status === 503) {
+      status.textContent = "este motor não cria automações (sem config ou banco).";
+    } else {
+      status.textContent = "não consegui criar: " + texto(erro.message);
+    }
+  } finally {
+    botao.disabled = false;
+  }
 }
 
 /** Lista da agenda, ou null quando este motor não tem Control Center. */
@@ -1665,6 +1774,14 @@ function tratarEvento(evento) {
       break;
     case "proactive":
       bolha("say", evento.text, "aya · proativo");
+      break;
+    case "automation":
+      // Uma ferramenta criou/alterou uma automação neste turno (`criar_automacao`).
+      // O evento traz o `id` e chega SEM esperar o `run_finished`: o card ancora
+      // a linha nova e a lista chega em seguida. O assunto vai em `event` porque
+      // `type` é o canal (`RemoteUI.emit` reserva o envelope).
+      if (evento.id) estado.automacaoRecem = String(evento.id);
+      carregarAutomacoes();
       break;
     case "backlog":
       // O worker avisa quando pega/termina um item. O nucleo nao conhece o
@@ -2997,6 +3114,7 @@ $("#auto-atualizar").addEventListener("click", () => {
   carregarTelaAutomacoes();
   carregarCardsDoPerfil();
 });
+$("#auto-nova").addEventListener("submit", criarAutomacaoDoPedido);
 $("#automacoes").addEventListener("click", () => irParaTela("#automacoes"));
 $("#busca-card").addEventListener("click", (evento) => {
   // Recolhido, clicar no cabecalho abre a busca (os resultados nao passam de

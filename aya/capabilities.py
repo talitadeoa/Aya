@@ -54,6 +54,12 @@ class Capability:
     # Fabrica de ferramentas do agente: recebe o ``ToolContext`` e devolve os
     # ``Tool`` da capacidade. Chamada por ``build_tools`` quando aplicavel.
     tools: Callable[[Any], Sequence[Any]] | None = None
+    # Rotulo da colecao de pendencias/projetos desta instalacao
+    # ("pendências", "tarefas"...). O nucleo so' o entrega ao prompt do agente
+    # (``roles``/descricao da ferramenta ``anotar_pendencia``): sem perfil nao
+    # existe colecao nenhuma e nada aparece. A chave do banco/rota continua
+    # sendo do perfil; aqui e' so' o nome que a pessoa le.
+    pending_label: str = ""
     # Descritores do painel (``control.skills.Skill``).
     skills: tuple[Any, ...] = ()
     # Rotinas continuas (``control.routines.Routine``).
@@ -273,6 +279,19 @@ def mixins() -> tuple[type, ...]:
     return tuple(m for cap in _CAPABILITIES.values() for m in cap.mixins)
 
 
+def pending_label() -> str:
+    """Como esta instalacao chama a colecao de pendencias/projetos.
+
+    O nucleo nao tem colecao nenhuma: sem perfil isto e' vazio e a ferramenta
+    ``anotar_pendencia`` nao entra no ToolSet. Quem publica o nome e' o perfil
+    (``Capability.pending_label``), porque o vocabulario e' dele.
+    """
+    for cap in _CAPABILITIES.values():
+        if cap.pending_label.strip():
+            return cap.pending_label.strip()
+    return ""
+
+
 def views() -> dict[str, Any]:
     """Telas do web declaradas pelo perfil (vazio no repo publico)."""
     for cap in _CAPABILITIES.values():
@@ -342,8 +361,6 @@ def roles(cfg: Any = None) -> dict[str, str]:
     return declarados
 
 
-
-
 def orchestrator_base(base: type) -> type:
     """Compõe o ``Orchestrator`` com os mixins que o perfil registrou.
 
@@ -371,6 +388,7 @@ __all__ = [
     "get",
     "mixins",
     "orchestrator_base",
+    "pending_label",
     "persona_aliases",
     "personas",
     "register",

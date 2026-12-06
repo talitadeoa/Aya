@@ -155,7 +155,20 @@ class RemoteUI:
 
     # ---------------------------------------------------------------- emissao
     def emit(self, kind: str, **payload: Any) -> dict[str, Any]:
-        """Numera, carimba e enfileira um evento. Devolve o dicionario."""
+        """Numera, carimba e enfileira um evento. Devolve o dicionario.
+
+        ``kind`` e' o **canal** do evento (o `case` do cliente): `say`,
+        `notice`, `backlog`... Ele mora em ``type`` porque e' isso que o web
+        le. Duas armadilhas que este metodo evita:
+
+        * **payload nao sobrescreve o envelope.** ``emit("backlog",
+          type="backlog_added")`` gravava ``type="backlog_added"`` e o `case
+          "backlog"` do cliente nunca casava — o card so' aparecia depois do
+          F5. Chave reservada (``type``, ``seq``, ``v``...) e' renomeada para
+          ``_type`` e o assunto fica la, sem se perder;
+        * ``event`` e' o assunto dentro do canal, o nome que o AG-UI usa: e'
+          por ele que a tela decide o que redesenhar.
+        """
         self._seq += 1
         event: dict[str, Any] = {
             "v": EVENT_VERSION,
@@ -166,6 +179,11 @@ class RemoteUI:
         if self.run:
             event["run"] = self.run
         for key, value in payload.items():
+            # `type` virou `event`: e' o assunto DENTRO do canal.
+            if key == "type":
+                key = "event"
+            if key in event:
+                key = f"_{key}"
             event[key] = _plain(value)
         self.history.append(event)
         self.events.put(event)

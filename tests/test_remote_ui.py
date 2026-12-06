@@ -6,7 +6,12 @@ import json
 import re
 from pathlib import Path
 
-from aya.interface.remote import RENDER_METHODS, STREAM_METHODS, RemoteUI
+from aya.interface.remote import (
+    EVENT_VERSION,
+    RENDER_METHODS,
+    STREAM_METHODS,
+    RemoteUI,
+)
 
 RAIZ = Path(__file__).resolve().parent.parent
 
@@ -217,3 +222,32 @@ def test_permission_nega_quando_a_decisao_e_lixo():
     ui.resolve_permission("p2", "sempre")
     t.join(timeout=2)
     assert caixa["r"] == "reject"
+
+
+# --------------------------------------------------- envelope do evento (SSE)
+def test_payload_nao_sobrescreve_o_canal_do_evento():
+    """`emit("backlog", type="backlog_added")` virava `type=backlog_added`.
+
+    O `case "backlog"` do web nunca casava e o card so' aparecia depois do F5.
+    O canal fica em `type` e o assunto vai em `event`.
+    """
+    ui = RemoteUI()
+    evento = ui.emit("backlog", type="backlog_added", id=7)
+    assert evento["type"] == "backlog"
+    assert evento["event"] == "backlog_added"
+    assert evento["id"] == 7
+    # E o que chegou na fila e' o mesmo dicionario (o cliente le o mesmo).
+    assert ui.events.get_nowait()["type"] == "backlog"
+
+
+def test_payload_nao_sobrescreve_o_envelope():
+    """`seq`/`v`/`run`/`ts` sao do transporte: payload nao os reescreve."""
+    ui = RemoteUI(run="r_1")
+    evento = ui.emit("status", seq=999, v=42, run="outro", text="pensando")
+    assert evento["seq"] == 1
+    assert evento["v"] == EVENT_VERSION
+    assert evento["run"] == "r_1"
+    assert evento["_seq"] == 999
+    assert evento["_v"] == 42
+    assert evento["_run"] == "outro"
+    assert evento["text"] == "pensando"

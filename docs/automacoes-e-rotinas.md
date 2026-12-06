@@ -178,11 +178,46 @@ sobrevive a F5 e ao voltar do navegador). Ela desenha um `GET /automations`:
 O card do header saiu de cena; quem abre a tela e o card **automações** do
 aside (clique no card, que tambem mostra as próximas 3 execuções).
 
+### Criar pelo chat x criar pelo campo (mesmo parser, custos diferentes)
+
+Ha **dois caminhos**, e os dois terminam no mesmo `propose_automation`:
+
+| Caminho | Token | Quando |
+|---|---|---|
+| conversa (ferramenta `criar_automacao`) | paga um turno do modelo | a pessoa escreve para a Aya (qualquer canal) |
+| campo **criar pelo pedido** (`POST /automations/create`) | **zero** | a pessoa ja sabe o que quer, na tela de automacoes |
+
+O parser e o mesmo de proposito: a confianca medida por regra (alta cria
+ativa, media cria pausada, baixa pede para reformular) e' identica nos dois.
+
+### O card atualiza sozinho (evento `automation`)
+
+Criar uma automacao **pelo chat** antes exigia F5 (ou esperar o fim do turno):
+
+* a ferramenta `criar_automacao` nao avisava ninguem — so' gravava na tabela;
+* o card mostra as **3 proximas**, entao uma automacao para sexta criada num
+  domingo caia fora da janela e parecia nao ter sido criada;
+* e `RemoteUI.emit("backlog", type="backlog_added")` sobrescrevia o `type` do
+  evento, entao nem o canal do backlog funcionava (ver `interface/remote.py`).
+
+Agora o caminho e' um so:
+
+1. a ferramenta (ou a rota) chama `change_watch` — registrado pelo canal em
+   `AgentClient.set_canal(change_watch=...)`;
+2. o `serve` traduz para SSE `type=automation` com o `id` da recem-criada;
+3. o web guarda esse `id` em `estado.automacaoRecem` e **ancora** a linha no
+   card, mesmo que ela nao esteja entre as 3 proximas;
+4. `carregarAutomacoes()` e' uma por vez (`estado.automacoesCarregando`): N
+   eventos no mesmo turno custam **uma** requisicao, nao N.
+
+Sem `change_watch` (CLI, Telegram, teste) nada quebra: a chamada e' opcional.
+
 ### Rotas (token do chat `AYA_SERVE_TOKEN`)
 
 | Rota | Efeito |
 |---|---|
 | `GET /automations` | `{automations, routines, routines_summary, proactive}`; 503 se o motor não subiu com Control Center (`AYA_CONTROL_TOKEN` ausente) |
+| `POST /automations/create` | `{pedido}` → `ProposalResult` em JSON (`action`, `status`, `confidence`, `automation_id`, `message`). **Não chama o modelo**: quem interpreta é `controller/automation_builder.py` (regras). É a criação barata; 400 sem pedido |
 | `POST /automations/set` | `{id, enabled}` (+ `at`/`until`/`days`/`delivery`/`retry_*` só para automações); despacha por id: `routines.find(id)` primeiro, senão automação |
 | `POST /automations/run` | executa de verdade (`trigger=manual`), devolve `{run}`; 404 id desconhecido ou rotina sem handler, 409 motor em turno, 503 sem Control Center |
 | `POST /proactive` | `{enabled}` no TOML e no processo |
