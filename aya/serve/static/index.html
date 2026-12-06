@@ -3083,6 +3083,12 @@ $("#login").addEventListener("close", async () => {
   estado.ultimoSeq = 0;
   await carregarEngine();
   await carregarInstancias();
+  // As telas do perfil (`/views`) e a busca do Second Brain (`/search`) nascem
+  // atras de `_autorizado()`: no boot sem sessao elas voltam 401 e o boot
+  // desiste. Recarregar aqui e o que faz o card de pendencias e o card do
+  // Second Brain aparecerem sem F5 (mesma razao da agenda logo abaixo).
+  await carregarTelas();
+  pintarCardBusca();
   carregarVoz();
   carregarComandos();
   conectar();

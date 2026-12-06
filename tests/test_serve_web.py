@@ -1112,3 +1112,22 @@ def test_recarga_do_card_de_automacoes_e_idempotente_no_turno():
     trecho = trecho[: trecho.index("\n}\n") + 3]
     assert "if (estado.automacoesCarregando) return" in trecho
     assert "estado.automacoesCarregando = promessa" in trecho
+
+
+def test_login_recarrega_as_telas_do_perfil_e_a_busca():
+    """Sem F5: `#backlog` e o card do Second Brain só existem depois da sessão.
+
+    `GET /views` e `GET /search` ficam atrás de `_autorizado()`: no boot sem
+    sessão voltam 401 e o boot desiste (`carregarTelas` engole o erro). O
+    login tem de refazer as duas chamadas, como já fazia com `/engine` e
+    `/automations` — senão a tela do perfil e a busca do Second Brain só
+    aparecem no F5.
+    """
+    texto, _ = _html()
+    trecho = texto[texto.index('$("#login").addEventListener("close"') :]
+    trecho = trecho[: trecho.index("\nasync function sair()") ]
+    assert "await carregarTelas();" in trecho
+    assert "pintarCardBusca();" in trecho
+    # A ordem importa: a barra de telas e pintada depois (pintarTelaAtual,
+    # que ja existe) para nao ficar com o menu do boot sem `#backlog`.
+    assert trecho.index("await carregarTelas();") < trecho.index("pintarTelaAtual();")
