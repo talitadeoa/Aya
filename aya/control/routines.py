@@ -187,8 +187,11 @@ def config_value(cfg: Config, dotted: str) -> Any:
     extra: Any = getattr(cfg, "extras", {}) or {}
     for parte in dotted.split("."):
         if not isinstance(extra, dict):
-            return None
-        extra = extra.get(parte)
+            # O `boot` do perfil publica o modelo pydantic, nao o dict: o caminho
+            # continua por atributo a partir daqui (`{sec: Modelo}` -> atributo).
+            extra = getattr(extra, parte, None)
+        else:
+            extra = extra.get(parte)
         if extra is None:
             return None
     return extra

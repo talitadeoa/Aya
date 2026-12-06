@@ -44,6 +44,7 @@ from aya.controller import command_catalog as commands
 from aya.interface.remote import RemoteUI
 from aya.serve import control_api, session, web
 from aya.serve import instances as instances_mod
+from aya.serve import rotas as rotas_mod
 from aya.serve.session import ControlSessions, Sessions
 from aya.serve.voice import VoiceUnavailable, clamp_window
 
@@ -143,8 +144,14 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _erro(self, status: HTTPStatus, code: str, message: str) -> None:
-        self._json(status, {"error": code, "message": message})
+    def _erro(
+        self,
+        status: HTTPStatus,
+        code: str,
+        message: str,
+        cabecalhos: dict[str, str] | None = None,
+    ) -> None:
+        self._json(status, {"error": code, "message": message}, cabecalhos)
 
     def _bearer(self) -> str:
         header = self.headers.get("Authorization", "")
@@ -304,10 +311,20 @@ class _Handler(BaseHTTPRequestHandler):
     def _host(self) -> str:
         return str(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
 
+    def _aguardar(self, resultado: Any) -> Any:
+        """Awaitable no loop do motor (`Ctx.aguardar` e as rotas usam)."""
+        return _aguardar(self, resultado)
+
     # ------------------------------------------------------------------- rotas
     def do_GET(self) -> None:
         url = urlparse(self.path)
         rota = url.path.rstrip("/") or "/"
+        # Router primeiro: rota declarada na tabela (nucleo ou perfil) e'
+        # respondida por ela. O `if`/`elif` abaixo so cobre o que ainda nao
+        # migrou — encolhe a cada rota movida, some no fim de F1.
+        if rotas_mod.tem("GET", rota):
+            rotas_mod.despachar(self, "GET")
+            return
         if rota == "/health":
             # Uma falha aqui não pode virar "empty reply": o cliente precisa
             # de JSON para saber que o motor está quebrado (e o comando
@@ -449,6 +466,12 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         url = urlparse(self.path)
         rota = url.path.rstrip("/") or "/"
+        # Router primeiro (ver `do_GET`). `/control/api/*` e o upload de voz
+        # continuam no caminho proprio ate migrarem nas etapas seguintes.
+        if not rota.startswith(f"{CONTROL_PREFIX}/api/"):
+            if rotas_mod.tem("POST", rota):
+                rotas_mod.despachar(self, "POST")
+                return
         if rota == "/control/api/session":
             self._corpo()  # drena o body (POST pode vir com {}) e mantem o socket vivo
             self._trocar_token_do_painel()

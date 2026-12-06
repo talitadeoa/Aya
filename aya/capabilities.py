@@ -80,6 +80,10 @@ class Capability:
     # ``script`` e um arquivo .js servido em ``/static/`` e importado pela
     # pagina; sem perfil, nenhuma tela extra existe.
     views: dict[str, Any] | None = None
+    # Rotas HTTP do perfil (``serve.rotas.Rota``/``RotaPrefixo``). O nucleo so
+    # registra no router no boot; quem sabe o assunto e' quem declarou. Sem
+    # perfil, as rotas nao existem — e a resposta e' 404, nao 503.
+    routes: tuple[Any, ...] = ()
     # Painel de abertura (foco/metas/lua): recebe o motor e devolve um dict de
     # texto pronto (contrato em ``aya_personal/dashboard.py``). Sem perfil,
     # nao existe painel — as interfaces nao desenham card vazio.
@@ -175,6 +179,7 @@ def ensure_loaded() -> None:
         _install_commands()
         _install_skills()
         _install_routines()
+        _install_routes()
 
     # Guarda o pacote: `configure(cfg)` chama o gancho `boot(cfg)` quando a
     # config existir (o `cli.main` importa o perfil antes de montar o parser,
@@ -214,10 +219,37 @@ def _install_routines() -> None:
 
 
 def reset_loaded() -> None:
-    """Permite recarregar o perfil (testes)."""
+    """Permite recarregar o perfil (testes).
+
+    Descarregar o perfil tem de desfazer o que ele instalou no router: as
+    rotas de `Capability.routes` nao sao do nucleo, e sem isto a rota de um
+    perfil sobreviveria ao `clear()` (o `limpar()` do router nao e' chamado
+    por ninguem no boot normal).
+    """
     global _LOADED, _PROFILE
     _LOADED = False
     _PROFILE = None
+    # Import tardio: `aya.serve.rotas` nao pode ser pre-requisito do boot da
+    # config (o CLI carrega a config antes de saber se ha transporte).
+    try:
+        from aya.serve import rotas as rotas_mod
+
+        rotas_mod.limpar()
+    except ImportError:  # pragma: no cover - nucleo sem serve carregado
+        pass
+
+
+def _install_routes() -> None:
+    """Registra no router as rotas HTTP do perfil (idempotente).
+
+    Import tardio: `aya.serve.rotas` importa o transporte, e o boot da config
+    nao pode depender de `serve` estar carregado.
+    """
+    if not routes():
+        return
+    from aya.serve import rotas as rotas_mod
+
+    rotas_mod.registrar(*routes())
 
 
 # ------------------------------------------------------------------ consultas
@@ -298,6 +330,11 @@ def views() -> dict[str, Any]:
         if cap.views:
             return dict(cap.views)
     return {}
+
+
+def routes() -> tuple[Any, ...]:
+    """Rotas HTTP declaradas pelo perfil, na ordem de registro."""
+    return tuple(r for cap in _CAPABILITIES.values() for r in cap.routes)
 
 
 def install_cli(parser: Any) -> None:
@@ -394,6 +431,7 @@ __all__ = [
     "register",
     "reset_loaded",
     "roles",
+    "routes",
     "routines",
     "skills",
     "tools_for",
