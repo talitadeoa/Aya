@@ -9,9 +9,10 @@ Pasta para plano de sessao que ja cumpriu o papel: handoff, "retomada",
   perfil espelhado dentro do motor);
 - numero de linha, "schema vN" e "fase X" sao do dia da escrita.
 
-Vazio hoje: os 35 planos dessa natureza saem do motor e vivem no repo do perfil,
-em `Aya-pessoal/docs/historico/`. Este arquivo existe para que o proximo plano
-aposentado tenha onde cair sem virar referencia falsa em `docs/README.md`.
+Vazio hoje: os 35 planos dessa natureza saem do motor e vivem no repo
+aposentado `aya-0.1`, em `docs/historico/`. Este arquivo existe para que o
+proximo plano aposentado tenha onde cair sem virar referencia falsa em
+`docs/README.md`.
 
 ## Onde esta a verdade
 
@@ -19,7 +20,7 @@ aposentado tenha onde cair sem virar referencia falsa em `docs/README.md`.
 |---|---|
 | o motor (este repo) | [`../../AGENTS.md`](../../AGENTS.md), [`../README.md`](../README.md) |
 | o contrato de perfil e o plano vivo | [`../plans/2026-12-06-arquitetura-v2.md`](../plans/2026-12-06-arquitetura-v2.md) |
-| o codigo do perfil | repo `Aya-pessoal` |
+| o codigo do perfil | repo `Aya-perfil` |
 
 ## O que virou decisao (e nao se reabre)
 

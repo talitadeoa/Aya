@@ -35,8 +35,8 @@ repo (duas maquinas, `mini`, SSH, deploy por timer) ou comparativo datado:
 `docs/memoria-checkin-18h.md`, `docs/readme-antigo.md`,
 `docs/comparacao-agentes-chat.md`.
 
-O historico de sessoes do produto (35 planos de 2026-11/12) vive no repo do
-perfil, em `Aya-pessoal/docs/historico/` — com o mesmo contrato do
+O historico de sessoes do produto (35 planos de 2026-11/12) vive no repo
+aposentado `aya-0.1`, em `docs/historico/` — com o mesmo contrato do
 [`historico/README.md`](historico/README.md) daqui: papel, nao instrucao. Plano
 aposentado **deste** repo vai para `historico/`, nunca fica em `plans/` com cara
 de ativo.

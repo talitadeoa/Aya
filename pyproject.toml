@@ -40,7 +40,7 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 # O repo publico empacota so o motor. O perfil pessoal e um pacote a parte
-# (`aya_personal`), instalado com `uv pip install -e ../aya-personal`.
+# (`aya_personal`), instalado com `uv pip install -e ../aya-perfil`.
 packages = ["aya"]
 
 [tool.pytest.ini_options]
