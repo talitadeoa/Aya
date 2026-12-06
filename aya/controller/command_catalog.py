@@ -37,6 +37,12 @@ COMMANDS: tuple[Command, ...] = (
         "consumo de tokens por turno e total da sessão",
         ("/tokens", "/consumo"),
     ),
+    Command(
+        "/pendencias <subcomando>",
+        "lista; sync, add [projeto:] texto, run <id>, repo <projeto> <dono/repo>, remover <id>",
+        ("/pendencias", "/pendências", "/backlog"),
+        True,
+    ),
     Command("/buscar <termo>", "pesquisa no Second Brain", ("/buscar",), True),
     Command("/nota <título>", "lê uma nota do Second Brain", ("/nota",), True),
     Command("/indexar", "reindexa o Second Brain", ("/indexar",)),

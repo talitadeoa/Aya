@@ -116,7 +116,8 @@ class OrchestratorContract(ABC):
     _career_last_attempt: float
     _scheduler_task: asyncio.Task[None] | None
     _retry_plan: dict[str, tuple[float, int]]
-    _backlog_worker: Any
+    # Servico de pendencias (motor): o card e o chat chamam por ele.
+    pendencias: Any
     # `pending_create` NAO entra aqui de proposito: o nucleo acessa por
     # `getattr(motor, "pending_create", None)` em `agent/tools/pendencias.py`,
     # porque o corpo e' do perfil (`Capability.pending_label`). Declarar o

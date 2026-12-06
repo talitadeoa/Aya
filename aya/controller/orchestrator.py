@@ -25,6 +25,7 @@ from aya.controller.goals import GoalTracker
 from aya.controller.initiative import InitiativeMixin
 from aya.controller.memory import MemoryMixin
 from aya.controller.modes import Persona, all_personas, get_persona, resolve_mode
+from aya.controller.pendencias import PendenciasService
 from aya.controller.registration import RegistrationMixin
 from aya.controller.routines import RoutineMixin
 from aya.controller.scheduler import SchedulerMixin
@@ -52,7 +53,7 @@ class Orchestrator(
     InitiativeMixin,
     SchedulerMixin,
 ):
-    """Motor do nucleo: nada de Agenda, estudos, foco, tarefas ou backlog.
+    """Motor do nucleo: nada de Agenda, estudos, foco ou carteira.
 
     Tudo isso vem do perfil, que compoe esta classe por
     ``capabilities.orchestrator_base(Orchestrator)``. Sem perfil, o motor sobe
@@ -131,8 +132,11 @@ class Orchestrator(
         self._career_task: asyncio.Task[None] | None = None
         self._career_last_attempt = 0.0
         self._scheduler_task: asyncio.Task[None] | None = None
-        # Fila do backlog (card do web): um item por vez, estado no banco.
-        self._backlog_worker = None
+        # Pendencias (card do web): projetos/tarefas + fila de um item por
+        # vez. Servico do motor desde a v14 — nao e' mais mixin de perfil.
+        self.pendencias = PendenciasService(
+            cfg, store, directory=getattr(self, "directory", None)
+        )
         self._retry_plan: dict[str, tuple[float, int]] = {}
         self._proactive_count = 0
         self._proactive_day = datetime.now().astimezone().date()
@@ -225,16 +229,15 @@ class Orchestrator(
         # Briefing, carteira, vagas, memoria e sonho obedecem a agenda da
         # tabela `automations`; quem dispara e o agendador unico.
         self.start_scheduler()
-        # Trabalho de fundo do perfil (fila do backlog, etc.): o nucleo chama o
-        # gancho, quem existe do outro lado e ele.
+        # Fila das pendencias: liga no boot (nao no clique), para um item
+        # enfileirado antes do restart continuar depois dele.
+        self.pendencias.start()
+        # Trabalho de fundo do perfil: o nucleo chama o gancho, quem existe do
+        # outro lado e ele.
         self._start_profile_workers()
 
     def _start_profile_workers(self) -> None:
-        """Gancho dos workers de fundo do perfil (vazio no nucleo).
-
-        A fila do backlog liga aqui (e nao no clique): um item enfileirado
-        antes do restart continua depois dele.
-        """
+        """Gancho dos workers de fundo do perfil (vazio no nucleo)."""
 
     async def _stop_profile_workers(self) -> None:
         """Gancho de parada dos workers do perfil (vazio no nucleo)."""

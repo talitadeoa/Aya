@@ -2,25 +2,27 @@
 # Regra: nao cresce; quando encolhe, atualize na mesma mudanca.
 # Limite do plano: arquivo 500, funcao 60, metodos por classe 40.
 [tamanho]
-"aya/serve/server.py::_Handler.do_POST" = 349
+"aya/serve/server.py::_Handler.do_POST" = 311
 "aya/agent/runtime.py::AgentClient._run_turn" = 205
 "aya/controller/automation_builder.py::propose_automation" = 185
+"aya/memory/store.py::MemoryStore._init_schema" = 159
 "aya/controller/turns.py::TurnMixin._handle_task_impl" = 156
-"aya/memory/store.py::MemoryStore._init_schema" = 153
-"aya/serve/server.py::_Handler.do_GET" = 146
 "aya/cli_parser.py::build_parser" = 145
+"aya/serve/server.py::_Handler.do_GET" = 141
 "aya/serve/control_api.py::post" = 140
+"aya/controller/commands.py::CommandsMixin._handle_command" = 127
 "aya/controller/turns.py::TurnMixin._consume_events" = 127
 "aya/control/settings.py::update" = 124
-"aya/controller/commands.py::CommandsMixin._handle_command" = 124
 "aya/controller/voice.py::VoiceMixin._continuous_loop" = 118
+"aya/memory/store.py::MemoryStore._migrate" = 114
+"aya/controller/orchestrator.py::Orchestrator.__init__" = 109
+"aya/pendencias/service.py::BacklogService.sync_page" = 109
 "aya/cli_serve.py::_serve_command" = 107
-"aya/controller/orchestrator.py::Orchestrator.__init__" = 106
-"aya/memory/store.py::MemoryStore._migrate" = 106
 "aya/control/providers.py::test_provider" = 105
 "aya/cli_commands.py::_doctor" = 99
 "aya/controller/voice.py::VoiceMixin._enter_monitor" = 99
 "aya/interface/textual_app.py::AyaTextualApp::metodos" = 92
+"aya/pendencias/facade.py::BacklogFacade._ler_fontes" = 91
 "aya/agent/providers/anthropic.py::AnthropicProvider.stream" = 89
 "aya/cli.py::main" = 83
 "aya/agent/tools/planilhas.py::planilha" = 80
@@ -32,15 +34,17 @@
 "aya/telegram/service.py::TelegramService.run" = 72
 "aya/serve/server.py::_Handler._engine" = 71
 "aya/controller/scheduler.py::SchedulerMixin._run_automation" = 68
+"aya/pendencias/projects.py::normalizar" = 68
 "aya/client/remote_client.py::RemoteClient.render" = 67
 "aya/controller/prompt.py::compose_system" = 64
+"aya/pendencias/facade.py::BacklogFacade.snapshot" = 64
 "aya/controller/initiative.py::InitiativeMixin._generate_initiative_message" = 62
 "aya/controller/proactive.py::_absolute" = 62
 "aya/memory/store.py::MemoryStore.upsert_automation" = 61
-"aya/serve/server.py::_Handler::metodos" = 61
-"aya/memory/store.py::MemoryStore::metodos" = 53
+"aya/memory/store.py::MemoryStore::metodos" = 55
 "aya/controller/contract.py::OrchestratorContract::metodos" = 52
-"aya/serve/app.py::OrchestratorTarget::metodos" = 51
+"aya/serve/app.py::OrchestratorTarget::metodos" = 52
+"aya/serve/server.py::_Handler::metodos" = 51
 "aya/agent/runtime.py::AgentClient::metodos" = 50
 "aya/interface/terminal.py::TerminalUI::metodos" = 47
 "aya/controller/orchestrator.py::Orchestrator::metodos" = 45

@@ -271,15 +271,17 @@ def _add(rota: Rota | RotaPrefixo) -> None:
 
 def _carregar_nucleo() -> None:
     global _NUCLEO
-    from aya.serve.rotas import agente, automacoes, legado, nucleo, voz
+    from aya.serve.rotas import agente, automacoes, nucleo, pendencias, voz
 
-    # `legado` = `/backlog/*`: dominio que ainda mora no nucleo e sai em F2.2.
+    # `pendencias` serve `/pendencias/*` e o alias `/backlog/*` (link salvo e
+    # cliente antigo). As pendencias sao do motor: nao ha mais "dominio que
+    # mora no nucleo" aqui — o `legado.py` era isso e morreu com a promocao.
     _NUCLEO = (
         *nucleo.ROTAS,
         *agente.ROTAS,
         *automacoes.ROTAS,
         *voz.ROTAS,
-        *legado.ROTAS,
+        *pendencias.TODAS,
     )
     for rota in _NUCLEO:
         _add(rota)

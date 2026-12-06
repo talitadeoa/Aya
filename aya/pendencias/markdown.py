@@ -1,0 +1,506 @@
+"""Backlog em Markdown: **um arquivo por projeto** e ele e a fonte de verdade.
+
+Dois formatos convivem, e o simples continua simples:
+
+```markdown
+# aya
+
+- corrigir bug do login
+- [x] escrever teste
+- ~~item abandonado~~
+```
+
+```markdown
+# Edicao de video
+
+Descricao livre do projeto (vira o tom do prompt e o resumo na tela).
+
+## Tarefas
+
+- [ ] roteiro [chato] [id:12]
+- [x] trilha sonora [criativo]
+- [ ] animar intro [longo]
+```
+
+Formato:
+
+* o nome do arquivo e o projeto (`aya.md` -> `aya`);
+* a primeira linha `# titulo` **vence** o nome do arquivo (permite renomear sem
+  mover itens: o arquivo continua o mesmo, so o grupo muda);
+* `-`/`*`/`+` e `- [ ]` sao item pendente; `- [x]`, `✅` e `~~riscado~~` contam
+  como concluido (mesma regra do HTML da Agenda, em ``extract.normalize_item``);
+* **tamanho** do item: `[rapido]`, `[chato]`, `[criativo]`, `[longo]` (ou
+  `tamanho:rapido`) saem do texto e viram o esforco do item -- e a tela escolhe
+  qual executor sugere;
+* `[id:12]` e o vinculo com a linha do banco, escrito pela Aya (a pessoa nao
+  precisa digitar). E o que permite fechar o item no `.md` na conclusao;
+* qualquer outra linha (paragrafo, citacao, bloco de codigo) nao vira item: o
+  arquivo pode ter contexto em volta da lista. O paragrafo _antes da lista_ e a
+  **descricao do projeto** (o que entra no prompt).
+
+A escrita e **cirurgica**: ``append_item`` acrescenta uma linha no fim da
+lista, sem reescrever o documento. Reescrever apagaria comentario de quem usa.
+"""
+
+from __future__ import annotations
+
+import glob
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from aya.pendencias.extract import normalize_item
+
+# Marcador de titulo (`# aya`) e de item (`- algo`, `* [x] algo`).
+_ITEM_MARKS = ("-", "*", "+")
+# Tamanho/esforco declarado no item: `[rapido]`, `[tamanho:rapido]`.
+_SIZES = ("rapido", "chato", "criativo", "longo")
+_SIZE_RE = re.compile(
+    r"\[(?:tamanho\s*:\s*)(" + "|".join(_SIZES) + r")\]", re.IGNORECASE
+)
+# Vinculo com a linha do banco, escrito pela Aya: `[id:12]`.
+# Vinculo com a linha do banco. A forma invisivel (`<!-- aya:12 -->`) e a que a
+# Aya escreve; `[id:12]` continua valida para arquivo antigo/escrito a mao.
+_ID_RE = re.compile(
+    r"(?:<!--\s*aya\s*:\s*(\d+)\s*-->|\[\s*id\s*:\s*(\d+)\s*\])", re.IGNORECASE
+)
+
+
+@dataclass
+class Documento:
+    """Um arquivo do backlog ja interpretado."""
+
+    caminho: Path
+    projeto: str
+    titulo: str
+    itens: list[tuple[str, bool]] = field(default_factory=list)
+    # Tamanho declarado por item, na mesma ordem de ``itens`` ("" = sem tag).
+    tamanhos: list[str] = field(default_factory=list)
+    # Id do banco por item, na mesma ordem (0 = ainda nao vinculado).
+    ids: list[int] = field(default_factory=list)
+    # Paragrafo antes da lista: o que o projeto e (vai no prompt e na tela).
+    descricao: str = ""
+
+    @property
+    def page_id(self) -> str:
+        """Identidade estavel da fonte: o caminho absoluto do arquivo."""
+        return str(self.caminho.resolve())
+
+
+def _marcadores(corpo: str) -> tuple[str, str, int]:
+    """``(texto, tamanho, id)`` depois de tirar `[rapido]` e `[id:12]`."""
+    tamanho = ""
+    achado_tamanho = _SIZE_RE.search(corpo)
+    if achado_tamanho:
+        tamanho = achado_tamanho.group(1).lower()
+        corpo = _SIZE_RE.sub(" ", corpo)
+    item_id = 0
+    achado_id = _ID_RE.search(corpo)
+    if achado_id:
+        item_id = int(achado_id.group(1) or achado_id.group(2) or 0)
+        corpo = _ID_RE.sub(" ", corpo)
+    return " ".join(corpo.split()), tamanho, item_id
+
+
+def _linhas_itens(texto: str) -> tuple[list[tuple[str, bool]], list[str], list[int]]:
+    """Itens ``(texto, concluido)`` e os metadados paralelos das linhas de lista."""
+    itens: list[tuple[str, bool]] = []
+    tamanhos: list[str] = []
+    ids: list[int] = []
+    for linha in texto.splitlines():
+        limpa = linha.strip()
+        if not limpa or limpa.startswith("#"):
+            continue
+        if not limpa.startswith(_ITEM_MARKS):
+            continue
+        corpo = limpa[1:].strip()
+        if not corpo:
+            continue
+        corpo, tamanho, item_id = _marcadores(corpo)
+        item, concluido = normalize_item(corpo)
+        if item:
+            itens.append((item, concluido))
+            tamanhos.append(tamanho)
+            ids.append(item_id)
+    return itens, tamanhos, ids
+
+
+def _titulo(texto: str) -> str:
+    for linha in texto.splitlines():
+        limpa = linha.strip()
+        if limpa.startswith("# "):
+            return " ".join(limpa[2:].split())
+    return ""
+
+
+def _descricao(texto: str) -> str:
+    """Paragrafos antes da primeira lista: o contexto do projeto.
+
+    Codigo, citacao, titulo e a propria lista ficam de fora: so o texto solto
+    conta (o que a pessoa escreveria como "sobre este projeto").
+    """
+    partes: list[str] = []
+    em_codigo = False
+    for linha in texto.splitlines():
+        limpa = linha.strip()
+        if limpa.startswith("```"):
+            em_codigo = not em_codigo
+            continue
+        if em_codigo:
+            continue
+        if not limpa:
+            continue
+        if limpa.startswith("#"):
+            # Um `## Tarefas` tambem encerra a descricao: o que vem depois e a
+            # lista, nao contexto.
+            if partes and limpa.startswith("##"):
+                break
+            continue
+        if limpa.startswith(_ITEM_MARKS):
+            break
+        if limpa.startswith((">", "|", "    ")):
+            continue
+        partes.append(limpa)
+    return "\n\n".join(partes)[:2000]
+
+
+def interpretar(caminho: Path) -> Documento:
+    """Documento do arquivo (projeto = titulo ou nome do arquivo, sem sufixo)."""
+    texto = caminho.read_text(encoding="utf-8", errors="replace")
+    titulo = _titulo(texto) or caminho.stem
+    itens, tamanhos, ids = _linhas_itens(texto)
+    return Documento(
+        caminho=caminho,
+        projeto=titulo,
+        titulo=titulo,
+        itens=itens,
+        tamanhos=tamanhos,
+        ids=ids,
+        descricao=_descricao(texto),
+    )
+
+
+def _expandir(fontes: list[str], base: Path | None = None) -> list[Path]:
+    """Arquivos ``.md`` que as fontes apontam, sem duplicar e em ordem.
+
+    Cada entrada pode ser um arquivo, uma pasta (todos os ``*.md`` dela) ou um
+    glob. Caminho relativo resolve contra ``base`` (o diretorio atual do motor).
+    """
+    raiz = base or Path.cwd()
+    vistos: dict[Path, None] = {}
+    for fonte in fontes:
+        bruto = str(fonte or "").strip()
+        if not bruto:
+            continue
+        alvo = Path(bruto).expanduser()
+        if not alvo.is_absolute():
+            alvo = raiz / alvo
+        candidatos: list[Path] = []
+        if any(chave in bruto for chave in "*?["):
+            candidatos = [Path(item) for item in sorted(glob.glob(str(alvo)))]
+        elif alvo.is_dir():
+            candidatos = sorted(alvo.glob("*.md"))
+        else:
+            candidatos = [alvo]
+        for caminho in candidatos:
+            if caminho.suffix.lower() != ".md" or not caminho.is_file():
+                continue
+            vistos.setdefault(caminho.resolve(), None)
+    return list(vistos)
+
+
+def ler_fontes(fontes: list[str], base: Path | None = None) -> list[Documento]:
+    """Todos os documentos das fontes configuradas (ordem alfabetica)."""
+    return [interpretar(caminho) for caminho in _expandir(fontes, base)]
+
+
+def arquivo_do_projeto(
+    fontes: list[str], projeto: str, base: Path | None = None
+) -> Path | None:
+    """Arquivo que ja representa este projeto (``None`` = ainda nao existe).
+
+    Procura pelo titulo (`# projeto`) **ou** pelo nome do arquivo: quem mover o
+    arquivo para uma pasta nova continua escrevendo no mesmo lugar.
+    """
+    alvo = " ".join(str(projeto or "").split()).lower()
+    if not alvo:
+        return None
+    documentos = ler_fontes(fontes, base=base)
+    for documento in documentos:
+        if documento.titulo.lower() == alvo:
+            return documento.caminho
+    for documento in documentos:
+        if documento.caminho.stem.lower() == alvo:
+            return documento.caminho
+    return None
+
+
+def pasta_de_escrita(fontes: list[str], base: Path | None = None) -> Path | None:
+    """Onde criar um arquivo novo: a primeira fonte que e pasta/utilizavel."""
+    raiz = base or Path.cwd()
+    for fonte in fontes:
+        bruto = str(fonte or "").strip()
+        if not bruto or any(chave in bruto for chave in "*?["):
+            continue
+        alvo = Path(bruto).expanduser()
+        if not alvo.is_absolute():
+            alvo = raiz / alvo
+        if alvo.suffix.lower() == ".md":
+            alvo = alvo.parent
+        return alvo
+    return None
+
+
+def _slug(nome: str) -> str:
+    """Nome de arquivo seguro a partir do projeto (``aya web`` -> ``aya-web``)."""
+    limpo = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in nome.lower())
+    return "-".join(parte for parte in limpo.split("-") if parte) or "backlog"
+
+
+def criar_arquivo(
+    pasta: Path, projeto: str, *, descricao: str = "", tipo: str = ""
+) -> Path:
+    """Cria ``<pasta>/<projeto>.md`` com o titulo (e a descricao, se houver)."""
+    pasta.mkdir(parents=True, exist_ok=True)
+    caminho = pasta / f"{_slug(projeto)}.md"
+    if not caminho.exists():
+        partes = [f"# {projeto}", ""]
+        if descricao.strip():
+            partes += [descricao.strip(), ""]
+        blob = "\n".join(partes).rstrip("\n") + "\n"
+        caminho.write_text(blob, encoding="utf-8")
+    return caminho
+
+
+def _marcador_tamanho(tamanho: str) -> str:
+    valor = " ".join(str(tamanho or "").split()).lower()
+    return f"[{valor}]" if valor in _SIZES else ""
+
+
+def append_item(
+    caminho: Path,
+    texto: str,
+    *,
+    projeto: str = "",
+    tamanho: str = "",
+    item_id: int = 0,
+    descricao: str = "",
+) -> None:
+    """Acrescenta ``- [ ] texto [tamanho] [id:N]`` no fim do arquivo.
+
+    Nao reescreve o documento: comentario, secao e ordem de quem usa ficam
+    intactos. Se o arquivo ainda nao existe, nasce com o titulo (e a descricao,
+    quando o item foi criado junto com um projeto novo).
+    """
+    item = " ".join(str(texto or "").split())
+    if not item:
+        raise ValueError("item vazio")
+    if not caminho.exists():
+        caminho.parent.mkdir(parents=True, exist_ok=True)
+        partes = [f"# {projeto or caminho.stem}", ""]
+        if descricao.strip():
+            partes += [descricao.strip(), ""]
+        caminho.write_text("\n".join(partes), encoding="utf-8")
+    atual = caminho.read_text(encoding="utf-8")
+    marca = " ".join(
+        parte
+        for parte in (
+            _marcador_tamanho(tamanho),
+            f"<!-- aya:{item_id} -->" if item_id else "",
+        )
+        if parte
+    )
+    linha = f"- [ ] {item}{(' ' + marca) if marca else ''}"
+    # Garante a quebra de linha da ultima linha antes de acrescentar a nova;
+    # nada mais do arquivo e tocado (comentario e secao de quem usa ficam).
+    if atual and not atual.endswith("\n"):
+        atual = atual + "\n"
+        caminho.write_text(atual, encoding="utf-8")
+    with caminho.open("a", encoding="utf-8") as arquivo:
+        arquivo.write(linha + "\n")
+
+
+def gravar_id(caminho: Path, item_id: int, *, texto: str = "") -> bool:
+    """Acrescenta ``[id:N]`` no fim da linha do item (sem tocar no resto).
+
+    E o que liga a linha do `.md` a linha do banco: sem a marca, renomear o
+    texto do item perderia o status/PR (o fingerprint muda). A escrita e
+    cirurgica -- uma linha, o resto do documento fica intacto.
+    """
+    if not caminho.is_file() or not item_id:
+        return False
+    alvo = f"[id:{int(item_id)}]"
+    linhas = caminho.read_text(encoding="utf-8").splitlines()
+    procurado = " ".join(str(texto or "").split()).lower()
+    for indice, linha in enumerate(linhas):
+        limpa = linha.strip()
+        if not limpa.startswith(_ITEM_MARKS):
+            continue
+        if alvo in linha:
+            return False
+        corpo, _, _ = _marcadores(limpa[1:].strip())
+        item, _ = normalize_item(corpo)
+        if not procurado or item.lower() != procurado:
+            continue
+        linhas[indice] = f"{linha.rstrip()} {alvo}"
+        caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        return True
+    return False
+
+
+def gravar_tamanho(caminho: Path, item_id: int, tamanho: str, *, texto: str = "") -> bool:
+    """Troca (ou acrescenta) a tag ``[rapido]``/``[longo]`` na linha do item."""
+    valor = " ".join(str(tamanho or "").split()).lower()
+    if not caminho.is_file() or not valor:
+        return False
+    linhas = caminho.read_text(encoding="utf-8").splitlines()
+    procurado = " ".join(str(texto or "").split()).lower()
+    for indice, linha in enumerate(linhas):
+        limpa = linha.strip()
+        if not limpa.startswith(_ITEM_MARKS):
+            continue
+        alvo = f"[id:{int(item_id)}]" if item_id else ""
+        corpo, _, _ = _marcadores(limpa[1:].strip())
+        item, _ = normalize_item(corpo)
+        if (alvo and alvo in linha) or (procurado and item.lower() == procurado):
+            sem_tag = _SIZE_RE.sub(" ", linha)
+            linhas[indice] = f"{sem_tag.rstrip()} [{valor}]"
+            caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+            return True
+    return False
+
+
+def remover_item(caminho: Path, item_id: int, *, texto: str = "") -> bool:
+    """Apaga a linha do item do documento (a fonte vence o banco).
+
+    Achada pelo ``[id:N]``; sem a marca (item antigo), pelo texto exato. O
+    resto do arquivo fica intacto -- comentario e secao continuam.
+    """
+    if not caminho.is_file():
+        return False
+    linhas = caminho.read_text(encoding="utf-8").splitlines()
+    alvo = f"[id:{int(item_id)}]" if item_id else ""
+    procurado = " ".join(str(texto or "").split()).lower()
+    for indice, linha in enumerate(linhas):
+        limpa = linha.strip()
+        if not limpa.startswith(_ITEM_MARKS):
+            continue
+        if alvo and alvo in linha:
+            del linhas[indice]
+            caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+            return True
+        if not alvo and procurado:
+            corpo, _, _ = _marcadores(limpa[1:].strip())
+            item, _ = normalize_item(corpo)
+            if item.lower() == procurado:
+                del linhas[indice]
+                caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+                return True
+    return False
+
+
+def gravar_descricao(caminho: Path, descricao: str) -> bool:
+    """Grava (ou troca) o paragrafo de descricao antes da lista.
+
+    A descricao e o que explica o projeto (e vira o contexto do prompt): vive
+    no `.md`, entre o titulo `# ...` e a primeira lista. Sem lista ainda, ela
+    entra logo abaixo do titulo. O resto do documento nao e tocado.
+    """
+    texto = str(descricao or "").strip()
+    if not caminho.is_file() or not texto:
+        return False
+    linhas = caminho.read_text(encoding="utf-8").splitlines()
+    titulo = -1
+    inicio = -1
+    fim = -1
+    for indice, linha in enumerate(linhas):
+        limpa = linha.strip()
+        if titulo < 0 and limpa.startswith("# "):
+            titulo = indice
+            continue
+        if titulo < 0:
+            continue
+        if inicio < 0:
+            if not limpa:
+                continue
+            if limpa.startswith(_ITEM_MARKS) or limpa.startswith("##"):
+                break
+            inicio = indice
+            fim = indice
+            continue
+        if not limpa or limpa.startswith(("#", *_ITEM_MARKS)):
+            break
+        fim = indice
+    novas = texto.splitlines()
+    if inicio >= 0:
+        linhas[inicio : fim + 1] = novas
+    elif titulo >= 0:
+        inserir = titulo + 1
+        if inserir < len(linhas) and not linhas[inserir].strip():
+            inserir += 1
+        linhas[inserir:inserir] = [*novas, ""]
+    else:
+        linhas = [f"# {caminho.stem}", "", *novas, "", *linhas]
+    caminho.write_text("\n".join(linhas).rstrip("\n") + "\n", encoding="utf-8")
+    return True
+
+
+def marcar_concluido(caminho: Path, item_id: int, *, texto: str = "") -> bool:
+    """Vira ``- [ ]`` em ``- [x]`` da linha ``[id:N]`` (ou do texto). Sempre cirurgico."""
+    if not caminho.is_file():
+        return False
+    linhas = caminho.read_text(encoding="utf-8").splitlines()
+    alvo = f"[id:{int(item_id)}]"
+    for indice, linha in enumerate(linhas):
+        limpa = linha.strip()
+        if not limpa.startswith(_ITEM_MARKS):
+            continue
+        if alvo in linha:
+            linhas[indice] = _checar(linha)
+            caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+            return True
+    if texto:
+        procurado = " ".join(texto.split()).lower()
+        for indice, linha in enumerate(linhas):
+            limpa = linha.strip()
+            if not limpa.startswith(_ITEM_MARKS):
+                continue
+            corpo, _, _ = _marcadores(limpa[1:].strip())
+            item, _ = normalize_item(corpo)
+            if item.lower() == procurado:
+                linhas[indice] = _checar(linha)
+                caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+                return True
+    return False
+
+
+def _checar(linha: str) -> str:
+    """``- [ ] x`` -> ``- [x] x`` preservando recuo e o resto da linha."""
+    if re.match(r"^\s*[-*+]\s*\[x\]", linha, re.IGNORECASE):
+        return linha
+    trocado = re.sub(
+        r"^(\s*[-*+]\s*)\[\s\]", r"\1[x]", linha, count=1, flags=re.IGNORECASE
+    )
+    if trocado != linha:
+        return trocado
+    # Linha sem checkbox (`- algo`): acrescenta o estado depois do marcador.
+    casado = re.match(r"^(\s*[-*+]\s+)(.*)$", linha)
+    if casado:
+        return f"{casado.group(1)}[x] {casado.group(2)}"
+    return linha
+
+
+__all__ = [
+    "Documento",
+    "append_item",
+    "arquivo_do_projeto",
+    "criar_arquivo",
+    "gravar_descricao",
+    "gravar_id",
+    "gravar_tamanho",
+    "interpretar",
+    "ler_fontes",
+    "marcar_concluido",
+    "pasta_de_escrita",
+    "remover_item",
+]

@@ -18,16 +18,18 @@ vocabulário de uma pessoa não vivem aqui: entram por um *perfil*
 (`profile.toml` + pacote Python que declara `Capability`). O núcleo não pode
 importar o pacote do perfil — ver `aya/capabilities.py` e `docs/perfil.md`.
 
-**Exceção registrada, com número: o backlog ainda mora no núcleo.** Não é
-"sobra de comentário" — é código servindo: `backlog_items` no schema v13
-(`memory/store.py`, 3 índices), as 10 rotas `/backlog*` em
-`serve/rotas/legado.py`, 10 métodos em `serve/app.py` e 235 referências em 16
-módulos. O que **já** foi extraído é o vocabulário (`Capability.pending_label`)
-e o corpo (`Orchestrator.pending_create`) — esses vivem no perfil. A casca não
-tem, e é por isso que existir um perfil **não** torna este repo genérico de
-verdade. Extração pendente: `E4` em `docs/plans/2026-12-06-arquitetura-v2.md`.
-Quem ler este arquivo deve confiar no `grep`, não na frase: a regra verificada é
-a da seta única (abaixo), não a de "domínio não vive aqui".
+**Pendências são do núcleo, de propósito.** Projetos e tarefas não são domínio
+de um perfil: todo mundo tem. `aya/pendencias/` é o pacote (arquivo `.md` como
+fonte, banco para o despacho, executor por projeto), `controller/pendencias.py`
+é o serviço que o motor instancia e `serve/rotas/pendencias.py` serve
+`/pendencias/*` com o alias `/backlog/*` (link salvo e `[backlog]` do TOML
+antigo). O que é de perfil é o **vocabulário** (`Capability.pending_label`) e a
+persona — nada do backend.
+
+Histórico, porque o contrário foi verdade e a doc mentiu por isso: até a v14 o
+backlog era "passivo de domínio no núcleo", 235 refs em 16 módulos, e o plano
+era extrair (`E4`). A decisão invertida é que ele **sobe**: passa a ser
+capacidade de primeira classe, e o perfil só configura (fontes, projetos).
 
 ## Comandos
 
@@ -87,7 +89,7 @@ a cada edição é a sessão inteira.
 | `aya/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra e gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
 | `aya/controller/scheduler.py` | agendador único: lê `automations`, calcula `due()`, chama o handler da skill, faz retry e notifica falha; despacha as `user:*` pela coluna `skill` |
 | `aya/controller/routines.py` | gate único (`_routine_on`) e "rodar agora" das rotinas contínuas |
-| `aya/memory/store.py` | SQLite (`aya.db`, schema **v13**). Tabelas reais: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `routines` — e `backlog_items`, que é domínio de perfil e está aqui como passivo (`E4`) |
+| `aya/memory/store.py` | SQLite (`aya.db`, schema **v14**). Tabelas: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `routines`, `pending_items` (era `backlog_items`; a v14 copia as linhas) |
 | `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
 | `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
 | `aya/interface/terminal.py` | UI Rich; `textual_app.py` | TUI |
@@ -127,8 +129,8 @@ a cada edição é a sessão inteira.
   `Capability.config_models`. O núcleo lê caminho (`career.enabled`), não
   modelo — `control/settings.py`, `control/routines.py`, `control/skills.py`,
   `control/automations.py` e `roles.py` fazem atributo e depois `extras`.
-  Exceção: `[backlog]` também chega em `extras` (o schema dele é do perfil), mas
-  o **backend** do backlog ainda é do núcleo — ver a nota no topo.
+  `[pendencias]` (e o antigo `[backlog]`) também chega em `extras`, mas quem
+  valida é o motor: `PendingConfig` em `aya/pendencias/config.py`.
 - **Canais têm escopo.** O modo ativo é salvo por canal (`mode` no `cli`,
   `mode@telegram`/`mode@serve` fora dele). `channel` é `cli`, `telegram` ou
   `serve`.
@@ -328,9 +330,6 @@ a cada edição é a sessão inteira.
   sessão, truncamento do `bash` mantendo o fim).
 - Memória: o schema atual é **v13**. O `facts`/`recall`/check-in 18h do plano
   antigo **não** está implementado — é backlog de produto, não dívida de código.
-- **Domínio neste repo, hoje:** `backlog` (tabela + 10 rotas + 10 métodos de
-  `serve/app.py`, 235 refs em 16 módulos). É passivo conhecido, não arquitetura:
-  a extração é o `E4` da v2. Agenda, estudos, carteira, vagas e **vocabulário
-  pessoal** continuam só no repositório do perfil. Não confunda as duas coisas:
-  o invariante que a suíte verifica é a seta única, não a ausência de backend
-  de domínio.
+- **Pendências no motor, desde a v14:** `aya/pendencias/` + serviço +
+  `/pendencias/*`. Agenda, estudos, carteira, vagas e **vocabulário pessoal**
+  continuam só no perfil. O invariante verificado pela suíte é a seta única.

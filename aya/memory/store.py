@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 # Versao atual do schema. Incremente ao adicionar novas migracoes em _migrate.
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 
 # v5: conversas separadas por canal (cli, telegram, whatsapp).
 DEFAULT_CHANNEL = "cli"
@@ -150,11 +150,12 @@ class MemoryStore:
                     params TEXT NOT NULL DEFAULT ''
                 );
 
-                -- v8: backlog do painel (paginas "backlog" da Agenda + o que
-                -- chega pelo chat/voz). O item guarda o estado do despacho ao
-                -- pi; a limpeza de 7 dias e por filtro de finished_at, entao o
-                -- historico continua aqui.
-                CREATE TABLE IF NOT EXISTS backlog_items (
+                -- v14: `pending_items` (era `backlog_items` na v8). As
+                -- pendencias sao do motor, nao de um perfil: qualquer
+                -- instalacao tem a colecao, vazia ate a pessoa criar projeto.
+                -- O item guarda o estado do despacho ao pi; a limpeza de 7
+                -- dias e por filtro de finished_at, entao o historico fica.
+                CREATE TABLE IF NOT EXISTS pending_items (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     source TEXT NOT NULL DEFAULT 'agenda',
                     page_id TEXT NOT NULL DEFAULT '',
@@ -176,14 +177,19 @@ class MemoryStore:
                     updated_at TEXT NOT NULL,
                     queued_at TEXT NOT NULL DEFAULT '',
                     started_at TEXT NOT NULL DEFAULT '',
-                    finished_at TEXT NOT NULL DEFAULT ''
+                    finished_at TEXT NOT NULL DEFAULT '',
+                    -- v13 (agora na criacao): quem executa o item e qual foi
+                    -- o entregavel de quem nao abre PR.
+                    executor TEXT NOT NULL DEFAULT '',
+                    size TEXT NOT NULL DEFAULT '',
+                    artifact TEXT NOT NULL DEFAULT ''
                 );
-                CREATE INDEX IF NOT EXISTS idx_backlog_status
-                    ON backlog_items(status, id);
-                CREATE INDEX IF NOT EXISTS idx_backlog_page
-                    ON backlog_items(source, project, fingerprint);
-                CREATE INDEX IF NOT EXISTS idx_backlog_finished
-                    ON backlog_items(status, finished_at);
+                CREATE INDEX IF NOT EXISTS idx_pending_status
+                    ON pending_items(status, id);
+                CREATE INDEX IF NOT EXISTS idx_pending_page
+                    ON pending_items(source, project, fingerprint);
+                CREATE INDEX IF NOT EXISTS idx_pending_finished
+                    ON pending_items(status, finished_at);
 
                 -- v9: rotinas continuas (boot/laco/evento/varredura). Diferente
                 -- de `automations`, aqui NAO ha agenda: a tabela e so o override
@@ -239,14 +245,17 @@ class MemoryStore:
         if version < 4:
             self._rename_session_column_v4()
         if version < 10:
-            # v10: a identidade do item do backlog e (project, fingerprint) --
-            # o `project` sai do titulo da fonte e sobrevive ao rename dela. O
-            # indice antigo era por `page_id`.
+            # v10: a identidade do item e (project, fingerprint) -- o `project`
+            # sai do titulo da fonte e sobrevive ao rename dela. O indice
+            # antigo era por `page_id`. A tabela aqui pode ser `backlog_items`
+            # (banco antigo) ou `pending_items` (v14 ja criou); usa a que existe.
+            tabela = "pending_items" if self._tem_tabela("pending_items") else "backlog_items"
             with self._conn:
                 self._conn.execute("DROP INDEX IF EXISTS idx_backlog_page")
+                self._conn.execute("DROP INDEX IF EXISTS idx_pending_page")
                 self._conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_backlog_page "
-                    "ON backlog_items(source, project, fingerprint)"
+                    f"CREATE INDEX IF NOT EXISTS idx_pending_page "
+                    f"ON {tabela}(source, project, fingerprint)"
                 )
         if version < 11:
             # v11: automacoes dinamicas (`user:*`) guardam nome e parametros.
@@ -285,31 +294,71 @@ class MemoryStore:
             # (`pr`/`pasta`/`manual`) e `artifact` guarda o entregavel de quem
             # nao abre PR. Item antigo fica com `executor=''` ate o proximo
             # despacho (o job preenche) -- nada e chutado na migracao.
+            tabela = "pending_items" if self._tem_tabela("pending_items") else "backlog_items"
             colunas = {
                 row["name"]
-                for row in self._conn.execute(
-                    "PRAGMA table_info(backlog_items)"
-                ).fetchall()
+                for row in self._conn.execute(f"PRAGMA table_info({tabela})").fetchall()
             }
             with self._conn:
                 if "executor" not in colunas:
                     self._conn.execute(
-                        "ALTER TABLE backlog_items ADD COLUMN executor TEXT NOT NULL DEFAULT ''"
+                        f"ALTER TABLE {tabela} ADD COLUMN executor TEXT NOT NULL DEFAULT ''"
                     )
                 if "size" not in colunas:
                     self._conn.execute(
-                        "ALTER TABLE backlog_items ADD COLUMN size TEXT NOT NULL DEFAULT ''"
+                        f"ALTER TABLE {tabela} ADD COLUMN size TEXT NOT NULL DEFAULT ''"
                     )
                 if "artifact" not in colunas:
                     self._conn.execute(
-                        "ALTER TABLE backlog_items ADD COLUMN artifact TEXT NOT NULL DEFAULT ''"
+                        f"ALTER TABLE {tabela} ADD COLUMN artifact TEXT NOT NULL DEFAULT ''"
                     )
                 self._conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_backlog_executor "
-                    "ON backlog_items(executor, status)"
+                    "CREATE INDEX IF NOT EXISTS idx_pending_executor "
+                    f"ON {tabela}(executor, status)"
                 )
-        if version < SCHEMA_VERSION:
+        if version < 14:
+            self._renomear_backlog_v14()
+        # A versao so' sobe quando a tabela das pendencias existe: num banco
+        # antigo, `_init_schema` criou `pending_items` (o CREATE e' IF NOT
+        # EXISTS), mas se algo falhou no meio da migracao o schema nao pode
+        # dizer "v14" com a tabela faltando.
+        if version < SCHEMA_VERSION and self._tem_tabela("pending_items"):
             self.set_meta("schema_version", str(SCHEMA_VERSION))
+
+    def _tem_tabela(self, nome: str) -> bool:
+        row = self._conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", (nome,)
+        ).fetchone()
+        return row is not None
+
+    def _renomear_backlog_v14(self) -> None:
+        """v14: `backlog_items` -> `pending_items`, copiando as linhas.
+
+        As pendencias passaram a ser do motor, e com elas o nome. A copia e'
+        o que preserva o seu historico (status, PR, branch, entregavel): um
+        item que ja tinha PR aberto continua com ele. Rodar de novo nao duplica
+        (o `INSERT OR IGNORE` usa a PK) e o banco antigo nao e' apagado — quem
+        decide descartar e' a pessoa, nao a migracao.
+        """
+        if not self._tem_tabela("backlog_items") or not self._tem_tabela("pending_items"):
+            return
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT OR IGNORE INTO pending_items (
+                    id, source, page_id, project, title, title_html, context,
+                    status, source_done, fingerprint, repo, branch, pr_url,
+                    pr_number, detail, error, attempts, created_at, updated_at,
+                    queued_at, started_at, finished_at, executor, size, artifact
+                )
+                SELECT
+                    id, source, page_id, project, title, title_html, context,
+                    status, source_done, fingerprint, repo, branch, pr_url,
+                    pr_number, detail, error, attempts, created_at, updated_at,
+                    queued_at, started_at, finished_at, executor, size, artifact
+                FROM backlog_items
+                """
+            )
 
     def _rename_modes_v3(self) -> None:
         """Renomeia os modos e funde as conversas de 'conversa' em 'assistente'."""
@@ -1008,14 +1057,17 @@ class MemoryStore:
                 (routine_id, int(bool(enabled)), _now()),
             )
 
-    def backlog_ready(self) -> bool:
-        """A tabela do backlog existe? (banco migrado para o schema v8)"""
+    def pendencias_ready(self) -> bool:
+        """A tabela das pendencias existe? (schema v14)"""
         with self._lock:
             row = self._conn.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table' "
-                "AND name = 'backlog_items'"
+                "AND name = 'pending_items'"
             ).fetchone()
         return row is not None
+
+    # Compatibilidade: quem ainda chama o nome antigo (rotas, testes antigos).
+    backlog_ready = pendencias_ready
 
     def stats(self) -> dict[str, Any]:
         with self._lock:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from pathlib import Path
+from typing import Any
 
 from aya.agent.providers.factory import normalize_provider
 from aya.config import ECHO_LANGUAGES, ECHO_NAMES
@@ -51,6 +52,114 @@ def capabilities_logger():
 
 
 class CommandsMixin(OrchestratorContract):
+    async def _handle_pendencias(self, argumento: str) -> None:
+        """Comando ``/pendencias`` (alias ``/backlog``): a colecao do motor.
+
+        O despacho dos subcomandos mora em `_pendencias_*` (um por verbo): o
+        corpo aqui so' escolhe qual. Sem subcomando, lista.
+        """
+        partes = argumento.strip().split(maxsplit=1)
+        sub = partes[0].lower() if partes else ""
+        resto = partes[1].strip() if len(partes) > 1 else ""
+        servico = self._pendencias_servico()
+        if servico is None:
+            return
+        if sub in {"sync", "sincronizar", "atualizar"}:
+            await self._pendencias_sync(servico)
+        elif sub in {"add", "novo", "adicionar"}:
+            self._pendencias_add(servico, resto)
+        elif sub in {"run", "executar", "enviar"}:
+            self._pendencias_run(servico, resto)
+        elif sub in {"remover", "remove", "apagar"}:
+            self._pendencias_remover(servico, resto)
+        elif sub in {"repo", "repositorio", "repositório"}:
+            self._pendencias_repo(servico, resto)
+        else:
+            self._pendencias_listar(servico)
+
+    def _pendencias_servico(self) -> Any:
+        """Servico pronto para uso, ou `None` (ja avisou a pessoa)."""
+        servico = getattr(self, "pendencias", None)
+        if servico is None:
+            self.ui.warning("pendencias indisponiveis neste motor")
+            return None
+        if not servico.enabled:
+            self.ui.warning("pendencias desligadas (pendencias.enabled = false)")
+            return None
+        return servico
+
+    async def _pendencias_sync(self, servico: Any) -> None:
+        try:
+            resultado = await servico.sync_async()
+        except RuntimeError as exc:
+            self.ui.error(str(exc))
+            return
+        self.ui.success(
+            f"pendencias: {resultado.get('pages', 0)} fonte(s), "
+            f"{resultado.get('inserted', 0)} novo(s), "
+            f"{resultado.get('updated', 0)} atualizado(s)"
+        )
+
+    def _pendencias_add(self, servico: Any, resto: str) -> None:
+        if not resto:
+            self.ui.warning("uso: /pendencias add [projeto:] texto")
+            return
+        projeto, texto = "", resto
+        cabeca, _, corpo = resto.partition(":")
+        if corpo and " " not in cabeca.strip():
+            projeto, texto = cabeca.strip(), corpo.strip()
+        try:
+            item = servico.add(texto, projeto)
+        except (ValueError, RuntimeError) as exc:
+            self.ui.error(str(exc))
+            return
+        self.ui.success(
+            f"pendencia #{item.get('id')} ({item.get('project') or 'chat'}): "
+            f"{item.get('title')}"
+        )
+
+    def _pendencias_run(self, servico: Any, resto: str) -> None:
+        try:
+            item = servico.run(int(resto))
+        except (ValueError, KeyError, RuntimeError):
+            self.ui.warning("uso: /pendencias run <id>")
+            return
+        self.ui.success(f"pendencia #{item.get('id')} na fila")
+
+    def _pendencias_remover(self, servico: Any, resto: str) -> None:
+        try:
+            removido = servico.remove(int(resto))
+        except (ValueError, RuntimeError):
+            self.ui.warning("uso: /pendencias remover <id>")
+            return
+        self.ui.info("removido" if removido else "item nao encontrado")
+
+    def _pendencias_repo(self, servico: Any, resto: str) -> None:
+        partes = resto.split(maxsplit=1)
+        if len(partes) < 2:
+            self.ui.warning("uso: /pendencias repo <projeto> <dono/repo>")
+            return
+        try:
+            salvo = servico.set_repo(partes[0], partes[1])
+        except (ValueError, RuntimeError) as exc:
+            self.ui.error(str(exc))
+            return
+        self.ui.success(f"pendencias: {salvo.get('project')} = {salvo.get('repo')}")
+
+    def _pendencias_listar(self, servico: Any) -> None:
+        grupos = servico.snapshot().get("groups") or []
+        if not grupos:
+            self.ui.info("pendencias vazias; use /pendencias sync ou /pendencias add <texto>")
+            return
+        linhas = ["Pendencias:"]
+        for grupo in grupos:
+            linhas.append(f"[{grupo.get('project')}] ({grupo.get('repo')})")
+            for item in grupo["items"]:
+                linhas.append(
+                    f"  #{item.get('id')} [{item.get('status')}] {item.get('title')}"
+                )
+        self.ui.info("\n".join(linhas))
+
     async def _handle_command(self, text: str) -> bool:
         command, _, argument = text.partition(" ")
         command = command.lower().strip()
@@ -62,6 +171,9 @@ class CommandsMixin(OrchestratorContract):
         if command in {"/reiniciar", "/restart"}:
             self._restart_requested = True
             self.ui.info("reiniciando…")
+            return True
+        if command in {"/pendencias", "/pendências", "/backlog"}:
+            await self._handle_pendencias(argument)
             return True
         if command in {"/", "/ajuda", "/help"}:
             self.ui.help()
