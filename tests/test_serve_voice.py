@@ -38,6 +38,7 @@ from aya.serve.voice import (
     WebVoice,
     clamp_window,
 )
+from tests.http_de_teste import pedir
 
 
 @pytest.fixture(autouse=True)
@@ -410,23 +411,9 @@ class SemVoz(MotorVoz):
 
 
 def _pedir(base: str, metodo: str, caminho: str, corpo: Any = None, tipo: str = "application/json"):
-    import http.client
-    import json
-
-    host, porta = base.removeprefix("http://").split(":")
-    conexao = http.client.HTTPConnection(host, int(porta), timeout=20)
-    if corpo is None:
-        dados = None
-    elif isinstance(corpo, bytes):
-        dados = corpo
-    else:
-        dados = json.dumps(corpo).encode()
-    cabecalhos = {"Content-Type": tipo} if dados else {}
-    conexao.request(metodo, caminho, body=dados, headers=cabecalhos)
-    resposta = conexao.getresponse()
-    bruto = resposta.read()
-    conexao.close()
-    return resposta.status, json.loads(bruto)
+    """Adaptador local do `tests.http_de_teste.pedir` (aceita bytes em `tipo`)."""
+    r = pedir(base, metodo, caminho, corpo, tipo=tipo, timeout=20)
+    return r.status, r.corpo
 
 
 def _servidor(alvo: Any):

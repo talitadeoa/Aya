@@ -11,7 +11,6 @@ Dois contratos que a tela depende e que sao faceis de quebrar em silencio:
 
 from __future__ import annotations
 
-import http.client
 import json
 from pathlib import Path
 from typing import Any
@@ -21,6 +20,7 @@ import pytest
 from aya.interface.remote import RemoteUI
 from aya.serve import instances as instances_mod
 from aya.serve.server import ServeServer
+from tests.http_de_teste import cookie_de, pedir
 
 
 class FakeTarget:
@@ -103,32 +103,13 @@ def _pedir(
     corpo: dict[str, Any] | None = None,
     cookie: str = "",
 ) -> tuple[int, Any, str]:
-    host, porta = base.removeprefix("http://").split(":")
-    conexao = http.client.HTTPConnection(host, int(porta), timeout=10)
-    cabecalhos: dict[str, str] = {}
-    if token:
-        cabecalhos["Authorization"] = f"Bearer {token}"
-    if cookie:
-        cabecalhos["Cookie"] = cookie
-    dados = None
-    if corpo is not None:
-        dados = json.dumps(corpo).encode()
-        cabecalhos["Content-Type"] = "application/json"
-    conexao.request(metodo, caminho, body=dados, headers=cabecalhos)
-    resposta = conexao.getresponse()
-    bruto = resposta.read()
-    set_cookie = resposta.getheader("Set-Cookie") or ""
-    conexao.close()
-    try:
-        return resposta.status, json.loads(bruto), set_cookie
-    except ValueError:
-        return resposta.status, bruto, set_cookie
+    """Adaptador local do `tests.http_de_teste.pedir` (3-tupla historica)."""
+    r = pedir(base, metodo, caminho, corpo, token=token, cookie=cookie)
+    return r.status, r.corpo, r.set_cookie
 
 
 def _cookie_de(set_cookie: str) -> str:
-    """`aya_chat=nonce; Path=...` -> `aya_chat=nonce` (o que o navegador manda)."""
-    return set_cookie.split(";", 1)[0]
-
+    return cookie_de(set_cookie)
 
 @pytest.fixture()
 def servidor(tmp_path: Path):

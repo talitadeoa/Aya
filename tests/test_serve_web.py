@@ -15,8 +15,6 @@ Tres contratos que a tela depende e que quebram em silencio:
 from __future__ import annotations
 
 import asyncio
-import http.client
-import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
@@ -28,6 +26,7 @@ from aya.controller import command_catalog
 from aya.interface.remote import RemoteUI
 from aya.serve.app import OrchestratorTarget
 from aya.serve.server import ServeServer
+from tests.http_de_teste import pedir
 
 RAIZ = Path(__file__).resolve().parent.parent
 INDEX = RAIZ / "aya" / "serve" / "static" / "index.html"
@@ -554,18 +553,9 @@ class FakeTarget:
 def _pedir(
     base: str, metodo: str, caminho: str, *, corpo: dict[str, Any] | None = None
 ) -> tuple[int, Any]:
-    host, porta = base.removeprefix("http://").split(":")
-    conexao = http.client.HTTPConnection(host, int(porta), timeout=10)
-    dados = json.dumps(corpo).encode() if corpo is not None else None
-    cabecalhos = {"Content-Type": "application/json"} if dados else {}
-    conexao.request(metodo, caminho, body=dados, headers=cabecalhos)
-    resposta = conexao.getresponse()
-    bruto = resposta.read()
-    conexao.close()
-    try:
-        return resposta.status, json.loads(bruto)
-    except ValueError:
-        return resposta.status, bruto
+    """Adaptador local do `tests.http_de_teste.pedir` (2-tupla historica)."""
+    r = pedir(base, metodo, caminho, corpo)
+    return r.status, r.corpo
 
 
 @pytest.fixture()
