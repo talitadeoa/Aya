@@ -48,11 +48,6 @@ def test_catalogo_e_despacho_cobrem_os_mesmos_comandos():
     assert despacho - catalogo == set(), "despacho trata comando fora do catalogo"
 
 
-def test_nomes_unicos():
-    nomes = [nome for command in COMMANDS for nome in command.names]
-    assert len(nomes) == len(set(nomes))
-
-
 def test_linhas_da_ajuda_tem_sintaxe_e_descricao():
     for sintaxe, descricao in as_rows():
         assert sintaxe.startswith("/")

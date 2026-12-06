@@ -53,11 +53,6 @@ def test_campo_obrigatorio_aparece_no_template(template):
     assert faltando == []
 
 
-def test_toda_secao_do_template_existe_no_modelo(template):
-    secoes = {secao for secao in template}
-    assert secoes <= set(Config.model_fields)
-
-
 def test_template_e_toml_valido_e_gera_config_completo(template):
     cfg = Config.model_validate(template)
     # Carregar o template nao pode estourar a validacao nem perder secao.

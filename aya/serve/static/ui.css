@@ -40,6 +40,11 @@
      isto a mesma linha misturava 24px, 26px e 34px — o "serrilhado" que se ve
      no topo das duas telas. */
   --altura-controle: 26px;
+  /* Caixa do composer: o `textarea` e os botoes ao lado tem ESTA altura no
+     estado de uma linha (o campo cresce com o texto). Era 44px no campo e
+     47.6px no botao de voz (line box 1.5 + padding + borda), entao o rotulo
+     caia abaixo da primeira linha do campo. */
+  --altura-campo: 44px;
 }
 
 /* Anel de foco igual nas duas telas: quem navega por teclado ve onde esta. */

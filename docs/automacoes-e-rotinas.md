@@ -236,7 +236,7 @@ simulação: faz rede e pode mandar mensagem no Telegram (a tela confirma antes)
 Aba **Automations** (somente leitura): cartões "Ativas", "Não executaram",
 "Próxima"; tabela de automações (dias, janela, entrega, status, próxima,
 última) e tabela de rotinas (gatilho, status, motivo, última manual). Detalhes
-de acesso em [`acesso-mini.md`](acesso-mini.md).
+de acesso em [`perfil.md`](perfil.md).
 
 ---
 

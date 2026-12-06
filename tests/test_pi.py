@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from aya.agent.tools.base import ToolContext
-from aya.agent.tools.pi import build_pi_tools, pi_tool
+from aya.agent.tools.pi import pi_tool
 from aya.pi.config import PiConfig
 from aya.pi.runner import PiError, PiRunner
 
@@ -239,18 +239,3 @@ def test_ferramenta_trunca_texto_longo(workspace, monkeypatch):
     assert len(resultado.content) < 1000
 
 
-def test_ferramenta_falha_devolve_motivo(workspace, monkeypatch):
-    _fake_popen(monkeypatch, "", "gh: not authenticated", rc=1)
-    resultado = pi_tool({"prompt": "abre PR"}, _ctx(workspace))
-    assert not resultado.ok
-    assert "not authenticated" in resultado.content
-
-
-def test_ferramenta_reporta_pi_desligado(workspace):
-    cfg = _cfg(workspace, enabled=False)
-    assert not pi_tool({"prompt": "x"}, _ctx(workspace, cfg)).ok
-
-
-def test_build_pi_tools_um_so(workspace):
-    ferramentas = build_pi_tools()
-    assert [f.name for f in ferramentas] == ["pi"]

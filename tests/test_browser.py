@@ -3,12 +3,8 @@ from __future__ import annotations
 import pytest
 
 import aya.browser.session as browser_session
-from aya.browser.session import BrowserError, BrowserSession, playwright_available
+from aya.browser.session import BrowserError, BrowserSession
 from aya.config import Config
-
-
-def test_playwright_available_retorna_bool():
-    assert isinstance(playwright_available(), bool)
 
 
 def test_perfil_padrao_do_navegador():

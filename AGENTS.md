@@ -270,6 +270,11 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 - **Rotina não grava `run` a cada ciclo.** `_memory_loop` e `_proactive_loop`
   rodam a cada 30-60 s: registrar todo ciclo encheria a tabela `runs`. Só
   `trigger=manual` (o "rodar agora" da tela) registra.
+- **Doc aposentado vira ponteiro, não lixo em `docs/plans/`.** Mover para
+  `docs/historico/` (contrato em `docs/historico/README.md`) e atualizar quem
+  citava; deixar um plano morto em `plans/` já rendeu ponteiro para arquivo
+  inexistente em `AGENTS.md` e `README.md`. `docs/README.md` classifica o que é
+  referência viva, plano e histórico — o link tem de existir no disco.
 
 ## Testes
 

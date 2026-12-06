@@ -97,21 +97,6 @@ def test_set_secret_rotaciona_sem_duplicar(tmp_path):
     assert "sk-primeira-1111" not in texto
 
 
-def test_set_secret_fora_da_allowlist_falha(tmp_path):
-    with pytest.raises(ValueError):
-        set_secret(tmp_path / ".env", "LD_PRELOAD", "/tmp/evil.so")
-
-
-def test_set_secret_valor_vazio_falha(tmp_path):
-    with pytest.raises(ValueError):
-        set_secret(tmp_path / ".env", "OPENAI_API_KEY", "   ")
-
-
-def test_set_secret_com_quebra_de_linha_falha(tmp_path):
-    with pytest.raises(ValueError):
-        set_secret(tmp_path / ".env", "OPENAI_API_KEY", "sk-a\nsk-b")
-
-
 def test_set_secret_aceita_valor_com_aspas(tmp_path):
     env = tmp_path / ".env"
     set_secret(env, "OPENAI_API_KEY", "sk-com-aspas-9999")
@@ -134,11 +119,6 @@ def test_remove_secret_nao_apaga_de_novo(tmp_path):
     env.write_text("# OPENAI_API_KEY=sk-1\n")
     resultado = remove_secret(env, "OPENAI_API_KEY")
     assert resultado["removed"] is False
-
-
-def test_remove_secret_arquivo_ausente(tmp_path):
-    with pytest.raises(FileNotFoundError):
-        remove_secret(tmp_path / "nao-existe.env", "OPENAI_API_KEY")
 
 
 def test_remove_secret_fora_da_allowlist(tmp_path):

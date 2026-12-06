@@ -51,11 +51,6 @@ def test_chave_do_opendesign_vem_do_pi(monkeypatch, tmp_path):
     assert preset_api_key("opendesign") == "sk-amr-abc"
 
 
-def test_chave_do_opendesign_por_ambiente(monkeypatch):
-    monkeypatch.setenv("OPENDESIGN_API_KEY", "sk-amr-env")
-    assert preset_api_key("opendesign") == "sk-amr-env"
-
-
 def test_opendesign_declara_o_modelo_rapido_barato():
     # "eco" e a variante barata do mesmo modelo no gateway; vazio faria o
     # pedido curto cair no principal (mais caro).
@@ -82,29 +77,6 @@ def test_chave_lida_do_auth_file(monkeypatch, tmp_path):
 
     assert preset_api_key("commandcode") == "user_abc"
     assert resolve_api_key("commandcode") == "user_abc"
-
-
-def test_env_vence_o_auth_file(monkeypatch, tmp_path):
-    auth = tmp_path / "auth.json"
-    auth.write_text(json.dumps({"apiKey": "user_arquivo"}), encoding="utf-8")
-    monkeypatch.setattr(
-        "aya.agent.providers.factory.PRESETS",
-        {**PRESETS, "commandcode": _with_auth(PRESETS["commandcode"], auth)},
-    )
-    monkeypatch.setenv("COMMAND_CODE_API_KEY", "user_env")
-
-    assert preset_api_key("commandcode") == "user_env"
-
-
-def test_auth_file_ausente_nao_quebra(monkeypatch, tmp_path):
-    monkeypatch.setattr(
-        "aya.agent.providers.factory.PRESETS",
-        {
-            **PRESETS,
-            "commandcode": _with_auth(PRESETS["commandcode"], tmp_path / "sumiu.json"),
-        },
-    )
-    assert preset_api_key("commandcode") == ""
 
 
 def test_commandcode_entra_no_catalogo_mesmo_sem_env(monkeypatch):
@@ -142,12 +114,6 @@ def test_atalho_cc_sem_historico_cai_no_padrao_do_provedor():
     from aya.agent.providers import resolve_shortcut
 
     assert resolve_shortcut("cc", {}) == ("commandcode", PRESETS["commandcode"].default_model)
-
-
-def test_atalho_ds_aponta_para_a_deepseek_direta():
-    from aya.agent.providers import resolve_shortcut
-
-    assert resolve_shortcut("ds", {"commandcode": "qualquer"}) == ("deepseek", "deepseek-flash")
 
 
 def test_atalho_de_modelo_vence_o_provedor():

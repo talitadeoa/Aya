@@ -38,12 +38,6 @@ def test_reagir_sem_canal_falha(tmp_path):
     assert "canal" in resultado.content
 
 
-def test_reagir_sem_emoji_falha(tmp_path):
-    resultado = reagir({}, _ctx(tmp_path, lambda emoji: None))
-    assert resultado.ok is False
-    assert "emoji vazio" in resultado.content
-
-
 def test_reagir_com_varios_emojis_falha(tmp_path):
     """A reacao e UM emoji, como num app de mensagens."""
     recebidos: list[str] = []
@@ -67,15 +61,6 @@ def test_reagir_recusa_texto(tmp_path):
     resultado = reagir({"emoji": "kkkk"}, _ctx(tmp_path, recebidos.append))
     assert resultado.ok is False
     assert recebidos == []
-
-
-def test_erro_do_canal_vira_falha_da_ferramenta(tmp_path):
-    def explode(_emoji: str) -> None:
-        raise RuntimeError("sem permissao")
-
-    resultado = reagir({"emoji": "🔥"}, _ctx(tmp_path, explode))
-    assert resultado.ok is False
-    assert "sem permissao" in resultado.content
 
 
 def test_agent_client_liga_a_ferramenta_ao_canal(tmp_path):

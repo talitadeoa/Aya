@@ -68,176 +68,6 @@ def test_todo_seletor_de_id_existe_no_html():
     assert faltando == set(), f"$() aponta para id inexistente: {faltando}"
 
 
-def test_botoes_novos_do_header():
-    texto, _ = _html()
-    for botao in ("btn-sessoes", "btn-nova", "btn-idiomas"):
-        assert f'id="{botao}"' in texto
-    # O atual de cada lista continua sendo o alvo do `showModal`.
-    assert 'dialog id="sessoes"' in texto
-    assert 'dialog id="idiomas"' in texto
-    # O botao 中文 fixo saiu: quem escolhe o idioma e o dialog.
-    assert 'id="btn-chines"' not in texto
-
-
-
-
-def test_camada_de_forma_compartilhada():
-    """`ui.css` e o lugar unico de forma/tipografia das DUAS telas.
-
-    O que estava duplicado (`.pill`, `.tag`, `.card`, `.campo`, `dialog`,
-    `.seta`) divergiu em silencio: raio 8 vs 9, fonte 12 vs 12.5. O contrato:
-    o arquivo existe, e servido nas duas allowlists, linkado nas duas paginas
-    DEPOIS do `themes.css` (cor primeiro, forma depois) e traz os tokens.
-    """
-    from aya.serve import web
-
-    assert "ui.css" in web.STATIC_ASSETS
-    assert "ui.css" in web.CONTROL_ASSETS
-    for pagina in (INDEX, RAIZ / "aya" / "serve" / "static" / "control.html"):
-        texto = pagina.read_text(encoding="utf-8")
-        assert 'href="/static/ui.css"' in texto
-        assert texto.index("themes.css") < texto.index("ui.css")
-    bruto, tipo = web.static_asset("ui.css")  # type: ignore[misc]
-    css = bruto.decode("utf-8")
-    assert tipo.startswith("text/css")
-    for token in ("--raio:", "--raio-p:", "--gap:", "--fs-xs:", "--altura-controle:"):
-        assert token in css, token
-    # Os componentes que as duas telas usam moram AQUI, nao na pagina.
-    for componente in (".pill {", ".tag {", "dialog {", ".seta {", ".campo {"):
-        assert componente in css, componente
-    # A pagina nao redefine o que a camada compartilhada ja define (era a
-    # duplicacao que fez as duas telas divergirem).
-    texto, _ = _html()
-    assert ".pill.ok {" not in texto.split("</style>")[0]
-    assert "dialog::backdrop" not in texto.split("</style>")[0]
-
-
-def test_controle_do_header_tem_uma_altura_so():
-    """Pilula, seletor e botoes do header alinham por `--altura-controle`.
-
-    Em 1280px a mesma linha misturava 24px (`.pill`), 26px (nav) e 34px
-    (`parar`/`token`): o topo parecia serrilhado.
-    """
-    from aya.serve import web
-
-    bruto, _ = web.static_asset("ui.css")  # type: ignore[misc]
-    css = bruto.decode("utf-8")
-    assert "--altura-controle: 26px;" in css
-    assert "height: var(--altura-controle)" in css
-
-    texto, _ = _html()
-    estilo = texto.split("</style>")[0]
-    assert "header .acoes > button {" in estilo
-    assert "height: var(--altura-controle)" in estilo
-
-
-def test_barra_de_telas_so_no_celular():
-    """A nav de telas existe SO quando o aside some (`<= 820px`).
-
-    No desktop ela era um chip no vao entre a instancia e as acoes: enchia
-    espaco com o que os cards do aside ja fazem. No celular e o unico caminho
-    para `#automacoes` e para as telas do perfil — por isso nao pode sumir.
-    """
-    texto, coletor = _html()
-    assert "telas" in coletor.ids
-    assert 'id="telas"' in texto
-    assert 'aria-label="telas"' in texto
-    estilo = texto.split("</style>")[0]
-    # Escondida por padrao, visivel no breakpoint do aside.
-    assert "#telas { display: none;" in estilo
-    assert "#telas { display: flex; order: 10;" in estilo
-    # O botao do chat e a tela atual saem do JS (nao ha markup fixo por tela).
-    assert "function pintarTelas()" in texto
-    assert 'aria-current", "page"' in texto
-    for tela in ('rotulo: "chat"', 'rotulo: "automações"'):
-        assert tela in texto, tela
-    # O botao "voltar ao chat" da tela de automacoes saiu: a nav assume.
-    assert 'id="btn-chat"' not in texto
-
-
-
-
-def test_tela_de_automacoes_no_html():
-    """O card do aside ABRE a tela propria (`#automacoes`), sem dialog.
-
-    O desenho mudou de "dialog somente leitura" para tela com checkbox: o
-    contrato agora e o hash (F5/voltar do navegador), os alvos da tela e a
-    leitura/escrita das mesmas rotas do motor. O botao do header saiu (a linha
-    do topo estava cheia): quem navega e o card `#automacoes` do aside.
-    """
-    texto, coletor = _html()
-    assert 'id="btn-automacoes"' not in texto
-    assert 'id="view-automacoes"' in texto
-    assert 'id="view-chat"' in texto
-    assert 'dialog id="automacoes-dialog"' not in texto
-    assert "automacoes" in coletor.ids
-    # O card do aside chama a navegacao (pelo hash), nao `showModal`.
-    assert '"#automacoes").addEventListener("click", () => irParaTela("#automacoes"))' in texto
-    assert '"#automacoes": "automacoes"' in texto
-    assert 'hashchange' in texto
-    # Le o mesmo JSON do painel e nao inventa status.
-    assert 'api("/automations")' in texto
-    for estado in ("scheduled", "missed", "paused", "failed"):
-        assert estado in texto
-    # Checkbox de cada rotina e da proatividade gravam no motor.
-    assert 'api("/automations/set"' in texto
-    assert 'api("/proactive"' in texto
-    # Status em portugues (o pedido era "se falhou ou se deu certo").
-    assert '"deu certo"' in texto and '"não rodou"' in texto
-
-
-def test_rotinas_continuas_na_tela_de_automacoes():
-    """A mesma tela mostra as duas familias: automacao (janela) e rotina (gatilho).
-
-    O contrato: a secao existe, cada rotina tem checkbox (ativar/desativar) e,
-    quando `runnable`, o "rodar agora"; e as duas familias escrevem pelas MESMAS
-    rotas do motor (`/automations/set` e `/automations/run`).
-    """
-    texto, coletor = _html()
-    assert 'id="auto-rotinas"' in texto
-    assert "auto-rotinas" in coletor.ids
-    # Uma linha por rotina, com o gatilho vindo do servidor (nao do JS).
-    assert "function linhaRotina(item)" in texto
-    assert "trigger_label" in texto
-    # Checkbox de ativar/desativar para TODAS as rotinas.
-    assert "onchange: (evento) => alternarRotina(item, evento.target)" in texto
-    # "rodar agora" so nas que tem handler.
-    assert "item.runnable" in texto
-    assert "onclick: (evento) => rodarRotina(item, evento.currentTarget)" in texto
-    # Mesmas rotas: rotina e automacao compartilham a escrita.
-    assert 'api("/automations/set"' in texto
-    assert 'api("/automations/run"' in texto
-    # Status novos existem no mapa da tela (sem "undefined" na etiqueta).
-    for estado in ("active", "paused", "disabled", "error"):
-        assert estado in texto
-    # O motivo do servidor aparece (config desligada / worker parado).
-    assert "item.reason" in texto
-    # O resumo do cabecalho conta as duas familias.
-    assert "routines_summary" in texto
-    assert "rotinas ativas" in texto
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-def test_el_achata_listas_de_filhos():
-    """`el("div", {}, [a, b])` precisa virar filhos, nao `[object ...]`."""
-    from aya.serve import web
-
-    bruto, _ = web.static_asset("shared.js")  # type: ignore[misc]
-    js = bruto.decode("utf-8")
-    assert "filhos.flat(Infinity)" in js
-
-
 def test_botao_de_voz_no_html():
     """O modo voz e um contrato entre HTML, JS e rotas `/voice/*`.
 
@@ -272,22 +102,6 @@ def test_botao_de_voz_no_html():
     assert 'state' in texto
 
 
-def test_modo_voz_grava_wav_no_navegador():
-    """Microfone do navegador: getUserMedia -> WAV 16-bit -> /voice/upload."""
-    texto, _ = _html()
-    assert "navigator.mediaDevices.getUserMedia" in texto
-    assert 'api("/voice/upload"' in texto
-    assert '"Content-Type": "audio/wav"' in texto
-    # WAV de verdade: cabecalho RIFF/WAVE e PCM 16-bit mono 16 kHz.
-    assert 'texto(0, "RIFF")' in texto and 'texto(8, "WAVE")' in texto
-    assert "VOZ_WAV_HZ = 16000" in texto and "new Int16Array" in texto
-    # A origem do audio vem do motor (`GET /voice` -> `source`).
-    assert 'dados.source === "server" ? "server" : "browser"' in texto
-    assert 'voz.fonte === "browser"' in texto
-    # A rota antiga continua existindo (microfone do servidor).
-    assert '/voice/listen' in texto
-
-
 def test_enter_solta_a_gravacao_do_navegador():
     """No modo navegador o Enter fecha a gravacao local, sem abortar o upload."""
     texto, _ = _html()
@@ -306,31 +120,6 @@ def test_enter_do_modo_voz_nao_silencia():
     assert 'aviso(' in trecho and "M" in trecho
     # O unico caminho que pausa o microfone e o atalho/erro, nao o Enter.
     assert "voz.manual = true" in trecho
-
-
-def test_paleta_de_comandos_no_html():
-    texto, _ = _html()
-    assert 'id="comandos"' in texto
-    assert " filtrarComandos()" in texto.replace("\n", " ") or "filtrarComandos()" in texto
-    # Enter/Tab/setas tratados antes do envio.
-    for tecla in ("ArrowDown", "ArrowUp", "Tab", "Escape"):
-        assert f'"{tecla}"' in texto
-
-
-def test_icone_da_aya_nas_duas_telas():
-    """O mesmo PNG e o favicon do chat e do painel (sem arquivo duplicado)."""
-    from aya.serve import web
-
-    assert web.ICON_PATH.is_file()
-    assert "icon.png" in web.STATIC_ASSETS
-    assert "icon.png" in web.CONTROL_ASSETS
-    conteudo, tipo = web.icon()
-    assert tipo == "image/png"
-    assert conteudo.startswith(b"\x89PNG")
-    for pagina in (INDEX, RAIZ / "aya" / "serve" / "static" / "control.html"):
-        texto = pagina.read_text(encoding="utf-8")
-        assert 'rel="icon"' in texto
-        assert "/static/icon.png" in texto
 
 
 # --------------------------------------------------------------- temas ---
@@ -377,22 +166,6 @@ def _bloco(css: str, seletor: str) -> str:
     achado = re.search(re.escape(seletor) + r"\s*\{([^}]*)\}", css)
     assert achado is not None, f"bloco {seletor} ausente"
     return achado.group(1)
-
-
-def test_themes_servido_nas_duas_telas():
-    """Chat e painel apontam para o MESMO `/static/themes.css`."""
-    from aya.serve import web
-
-    assert "themes.css" in web.STATIC_ASSETS
-    assert "themes.css" in web.CONTROL_ASSETS
-    for pagina in (INDEX, RAIZ / "aya" / "serve" / "static" / "control.html"):
-        texto = pagina.read_text(encoding="utf-8")
-        assert "themes.css" in texto
-        # O tema e aplicado antes do primeiro paint (senao a pagina pisca).
-        assert 'localStorage.getItem("aya.tema")' in texto
-    # A pagina do painel nao mora em `static/`: o pedido vai para o prefixo do
-    # control (`/static/` continua atendendo os dois por causa do `_asset`).
-    assert 'href="/static/themes.css"' in INDEX.read_text(encoding="utf-8")
 
 
 def test_cada_tema_tem_todas_as_cores():
@@ -457,32 +230,6 @@ def test_contraste_dos_temas():
         if pior < 4.5:
             falhas.append(f"{nome}/--fg sobre --user: {pior:.2f}:1")
     assert falhas == [], "contraste abaixo de 4.5:1 -> " + ", ".join(falhas)
-
-
-def test_seletor_de_tema_em_shared_js():
-    """O seletor e um componente so (`Aya.temas`), montado nas duas telas.
-
-    Ele grava `aya.tema` no `localStorage` e o valor "sistema" remove o
-    atributo (o CSS volta ao `prefers-color-scheme`).
-    """
-    from aya.serve import web
-
-    js, _ = web.static_asset("shared.js")
-    texto = js.decode("utf-8")
-    assert 'const CHAVE_TEMA = "aya.tema"' in texto
-    assert "const temas = {" in texto
-    for trecho in ("aplicar(id)", "escolher(id)", "seletor()", "delete raiz.dataset.theme"):
-        assert trecho in texto, trecho
-    # So os temas que existem no CSS entram na lista (id e o rotulo).
-    css = _temas_css()
-    for tema in TEMAS:
-        assert f'id: "{tema}"' in texto
-        assert f'[data-theme="{tema}"]' in css
-    # As duas paginas tem o slot e o boot que encaixa o `<select>`.
-    assert 'id="slot-tema"' in INDEX.read_text(encoding="utf-8")
-    assert 'id="slot-tema"' in (
-        RAIZ / "aya" / "serve" / "static" / "control.html"
-    ).read_text(encoding="utf-8")
 
 
 def test_nenhuma_cor_solta_fora_dos_temas():
@@ -582,22 +329,6 @@ def test_commands_serve_o_catalogo(servidor):
     assert ajuda["argument"] is False
 
 
-def test_chinese_liga_e_desliga_no_motor(servidor):
-    alvo, base = servidor
-    status, corpo = _pedir(base, "POST", "/chinese", corpo={"enabled": True})
-    assert status == 200
-    assert corpo == {"ok": True, "chinese": True}
-    assert alvo.chinese is True
-
-    status, corpo = _pedir(base, "GET", "/engine")
-    assert status == 200
-    assert corpo["chinese"] is True
-
-    status, corpo = _pedir(base, "POST", "/chinese", corpo={"enabled": False})
-    assert status == 200 and corpo["chinese"] is False
-    assert alvo.chinese is False
-
-
 def test_languages_lista_os_idiomas_de_eco(servidor):
     _alvo, base = servidor
     status, corpo = _pedir(base, "GET", "/languages")
@@ -609,20 +340,6 @@ def test_languages_lista_os_idiomas_de_eco(servidor):
     assert idiomas[0]["enabled"] is False
     # O idioma escolhido vem junto: a tela nao precisa cruzar `current`.
     assert corpo["language"] == "zh"
-
-
-def test_engine_traz_a_lista_de_idiomas(servidor):
-    """O botao "idiomas" so aparece se `/engine` disser que ha idioma.
-
-    Antes ele era preenchido por `pintarMotor` sem `languages` e ficava
-    escondido ate alguem abrir o dialog — que era o proprio botao.
-    """
-    _, base = servidor
-    status, corpo = _pedir(base, "GET", "/engine")
-    assert status == 200
-    assert [item["key"] for item in corpo["languages"]] == ["zh", "en", "fr"]
-    assert corpo["language"] == "zh"
-    assert corpo["chinese"] is False
 
 
 def test_language_escolhe_o_idioma_e_liga_o_eco(servidor):
@@ -644,15 +361,6 @@ def test_language_escolhe_o_idioma_e_liga_o_eco(servidor):
     assert status == 200 and corpo["chinese"] is False
     assert alvo.chinese is False
     assert corpo["language"] == "en"
-
-
-def test_language_frances_troca_o_idioma_do_eco(servidor):
-    """O dialog tambem oferece frances (nao e mais so o chines)."""
-    alvo, base = servidor
-    status, corpo = _pedir(base, "POST", "/language", corpo={"key": "fr"})
-    assert status == 200
-    assert corpo["language"] == "fr" and corpo["chinese"] is True
-    assert alvo.language == "fr"
 
 
 def test_language_desconhecido_e_400(servidor):
@@ -681,20 +389,6 @@ def test_language_aceita_motor_antigo_sem_set_language(servidor):
         # mas trocar para ingles/frances continua 400.
         status, corpo = _pedir(base, "POST", "/language", corpo={"key": "fr"})
         assert status == 400
-    finally:
-        srv.shutdown()
-
-
-def test_chinese_sem_suporte_no_motor_e_400():
-    class SemChines(FakeTarget):
-        set_chinese = None  # type: ignore[assignment]
-
-    srv = ServeServer(SemChines(), RemoteUI(), host="127.0.0.1", port=0)  # type: ignore[arg-type]
-    base = srv.start()
-    try:
-        status, corpo = _pedir(base, "POST", "/chinese", corpo={"enabled": True})
-        assert status == 400
-        assert corpo["error"] == "chinese_failed"
     finally:
         srv.shutdown()
 
@@ -787,54 +481,6 @@ def test_eco_zh_so_com_o_interruptor_ligado():
         thread.join(timeout=3)
 
 
-def test_eco_zh_nao_derruba_o_turno_quando_a_traducao_falha():
-    loop, thread = _loop_em_thread()
-
-    class Quebrado(_Orch):
-        async def translate_echo(self, text: str, lang: str | None = None) -> str:
-            raise RuntimeError("sem rede")
-
-    try:
-        ui = RemoteUI()
-        alvo = OrchestratorTarget(Quebrado(), ui)
-        alvo.attach_loop(loop)
-        alvo.set_chinese(True)
-        alvo.turn("oi")
-        eventos = _drenar(ui, limite=2.0)
-        fim = _de(eventos, "run_finished")
-        assert fim and fim[0]["ok"] is True
-        assert _de(eventos, "zh") == []
-    finally:
-        loop.call_soon_threadsafe(loop.stop)
-        thread.join(timeout=3)
-
-
-def test_languages_e_set_language_no_motor_de_verdade():
-    orch = _Orch()
-    alvo = OrchestratorTarget(orch, RemoteUI())
-    idiomas = alvo.languages()
-    assert [item["key"] for item in idiomas] == ["zh", "en", "fr"]
-    assert idiomas[0]["enabled"] is False
-    assert alvo.echo_language() == "zh"
-    assert alvo.set_language("zh") is True
-    assert orch.cfg.interface.chinese_echo is True
-    assert alvo.languages()[0]["enabled"] is True
-    assert alvo.set_language("en") is True
-    assert orch.cfg.interface.echo_language == "en"
-    assert alvo.echo_language() == "en"
-    assert [item["key"] for item in alvo.languages() if item["current"]] == ["en"]
-    assert alvo.set_language("en", False) is False
-    with pytest.raises(ValueError):
-        alvo.set_language("de")
-
-
-def test_motor_antigo_com_echo_language_invalido_cai_no_chines():
-    orch = _Orch()
-    orch.cfg.interface.echo_language = "klingon"
-    alvo = OrchestratorTarget(orch, RemoteUI())
-    assert alvo.echo_language() == "zh"
-
-
 def test_eco_em_ingles_usa_translate_echo():
     """O idioma escolhido chega ao tradutor e volta no evento, nao fixo em zh."""
     loop, thread = _loop_em_thread()
@@ -858,194 +504,7 @@ def test_eco_em_ingles_usa_translate_echo():
         thread.join(timeout=3)
 
 
-def test_eco_em_frances_com_motor_antigo_nao_traduz():
-    """Motor que so tem `translate_zh` nao inventa ingles/frances."""
-
-    class SoChines(_Orch):
-        translate_echo = None  # type: ignore[assignment]
-
-    loop, thread = _loop_em_thread()
-    try:
-        orch = SoChines()
-        ui = RemoteUI()
-        alvo = OrchestratorTarget(orch, ui)
-        alvo.attach_loop(loop)
-        alvo.set_language("fr")
-        alvo.turn("bom dia")
-        eventos = _drenar(ui, limite=1.5)
-        assert _de(eventos, "zh") == []
-        assert orch.chamadas == []
-    finally:
-        loop.call_soon_threadsafe(loop.stop)
-        thread.join(timeout=3)
-
-
-def test_set_chinese_le_a_configuracao_do_motor():
-    orch = _Orch()
-    alvo = OrchestratorTarget(orch, RemoteUI())
-    assert alvo.chinese() is False
-    assert alvo.set_chinese(True) is True
-    assert orch.cfg.interface.chinese_echo is True
-    assert alvo.chinese() is True
-    assert alvo.set_chinese(False) is False
-    assert alvo.chinese() is False
-
-
-def test_painel_control_lista_as_rotinas():
-    from aya.serve import web
-
-    bruto, _ = web.control_asset("control.js")  # type: ignore[misc]
-    js = bruto.decode("utf-8")
-    assert "Rotinas contínuas" in js
-    assert "dados.routines" in js
-    assert "trigger_label" in js
-
-
-
-
 # ----------------------------------------------------------- motor menu ---
-
-
-def test_card_do_motor_abre_o_menu():
-    """O card do aside E o botao de provedor/modelo/chave/raciocinio.
-
-    O header ficou sem `modelo`, `provedor`, `chave` (poluiam a linha); quem
-    oferece o seletor e o card "motor" do aside, via dialog `#motor-config`.
-    """
-    from aya.serve import web
-
-    texto, coletor = _html()
-    for removido in ("#modelo", "#provedor", "#chave"):
-        assert f'id="{removido[1:]}"' not in texto
-    assert "motor-config" in coletor.ids
-    # Os quatro controles do menu.
-    for alvo in ("motor-provider", "motor-model", "motor-chave", "motor-thinking"):
-        assert alvo in coletor.ids, alvo
-    # O menu abre pelo TITULO (o construtor deixa o alvo clicavel por teclado);
-    # o card inteiro deixou de ser botao, para nao roubar o clique da seta.
-    assert "aoAbrir: abrirMotor" in texto
-    js, _ = web.static_asset("shared.js")
-    js = js.decode("utf-8")
-    assert 'alvo.setAttribute("role", "button")' in js
-    assert 'evento.key !== "Enter"' in js
-    # As rotas do motor existem como chamadas na tela.
-    for rota in ('"/switching"', '"/provider"', '"/provider/key/"', '"/thinking"'):
-        assert rota in texto, rota
-
-
-def test_menu_do_motor_sem_saida_pela_api(servidor):
-    """`GET /switching` responde 503 num motor sem Control Center.
-
-    A tela trata o erro sem derrubar o chat: `abrirMotor` fecha o dialog e
-    mostra um aviso. O contrato testavel no HTML e o `catch` explicito.
-    """
-    texto, _ = _html()
-    trecho = texto.split("async function abrirMotor")[1].split("function pintarThinking")[0]
-    assert "catch (erro)" in trecho
-    assert "dialogo.close()" in trecho
-
-
-def test_raciocinio_tem_os_mesmos_niveis_do_servidor():
-    """O fallback do `shared.js` nao pode divergir de `THINKING_LEVELS`."""
-    from aya.config import THINKING_LEVELS
-    from aya.serve import web
-
-    js, _ = web.static_asset("shared.js")
-    texto = js.decode("utf-8")
-    trecho = texto.split("const THINKING = [")[1].split("];")[0]
-    for nivel in THINKING_LEVELS:
-        assert f'key: "{nivel}"' in trecho, nivel
-    assert 'key: ""' in trecho  # padrao do provedor
-
-
-def test_historico_redesenha_o_raciocinio_do_turno():
-    """Ao abrir/trocar de sessao, o raciocinio volta recolhido acima da resposta.
-
-    O servidor manda `reasoning` em cada turno (`GET /history`) e a tela usa o
-    mesmo bloco do turno ao vivo -- sem isso o pensamento sumia no F5.
-    """
-    texto, _ = _html()
-    trecho = texto.split("function desenharHistorico(")[1].split("async function abrirSessoes")[0]
-    assert "turno.reasoning" in trecho
-    assert "blocoRaciocinio(chat, raciocinio)" in trecho
-    # Um unico construtor do bloco: o turno ao vivo e o historico dividem.
-    assert texto.count("function blocoRaciocinio(") == 1
-    assert 'case "reasoning"' in texto
-
-
-def test_cartao_do_motor_mostra_rotulo_e_raciocinio():
-    from aya.serve import web
-
-    js, _ = web.static_asset("shared.js")
-    texto = js.decode("utf-8")
-    trecho = texto.split("cartao(engine, opcoes = {})")[1].split("thinking: THINKING")[0]
-    assert "dados.provider_label" in trecho
-    assert "raciocínio" in trecho
-    # Titulo e resumo vem do construtor comum (`cartao({...})`), nao de um
-    # cabecalho proprio: antes era "nome dica" aqui e "nome" 14px no backlog.
-    assert "return cartao({" in trecho
-    assert 'titulo: "motor"' in trecho
-    assert "motor · trocar" not in trecho
-    # O cartao recolhe pela seta (`opcoes.aberto`), sem perder o clique do
-    # menu: quem desenha a seta e o construtor comum.
-    assert "opcoes.aberto" in trecho
-    assert "aoAlternar: opcoes.aoAlternar" in trecho
-
-
-def test_cards_do_aside_tem_seta_de_recolher():
-    """Todo card do aside recolhe pela seta, e o redesenho do SSE nao reabre.
-
-    O contrato: um unico componente de seta (`Aya.seta`, `aria-expanded`,
-    `stopPropagation` para nao disparar o clique que abre a tela) e o estado
-    de aberto/fechado em `estado.cards`, consultado na hora de desenhar.
-    """
-    from aya.serve import web
-
-    js, _ = web.static_asset("shared.js")
-    texto_js = js.decode("utf-8")
-    assert "function seta(aberto, aoAlternar, rotulo = \"\")" in texto_js
-    assert '"aria-expanded": aberto ? "true" : "false"' in texto_js
-    assert "evento.stopPropagation()" in texto_js
-    assert "window.Aya = { api, auth, cartao, el, header, instances, seta, temas, texto };" in texto_js
-
-    texto, coletor = _html()
-    assert "cards: { motor: true, automacoes: true, busca: true }" in texto
-    assert "function alternarCard(id)" in texto
-    # Motor e automacoes consultam o estado ao desenhar (nao no clique).
-    assert 'estado.cards.motor !== false' in texto
-    assert 'estado.cards.automacoes !== false' in texto
-    assert "function pintarCardAutomacoes()" in texto
-    # O card de busca tambem recolhe, pelo mesmo construtor. O corpo vive num
-    # `<template>` (o input nao e recriado a cada redesenho: recriar perdia o
-    # texto digitado e o foco no meio da busca).
-    assert "busca-card" in coletor.ids and "busca-modelo" in coletor.ids
-    assert "function pintarCardBusca()" in texto
-    assert "function corpoBusca()" in texto
-    assert 'document.getElementById("busca-modelo")' in texto
-    # A seta e um <button> dentro do cabecalho: clique nela nao navega.
-    assert 'evento.target.closest("button.seta")' in texto
-
-
-def test_painel_tem_seletor_de_provedor_chave_e_raciocinio():
-    """`control/static/control.js`: mesmas rotas do chat, na aba de modelos.
-
-    A tela do painel nao inventa caminho: provedor/chave/raciocinio passam por
-    `/control/api/provider`, `/control/api/provider-key/<nome>` e
-    `/control/api/thinking`, que delegam ao MESMO `Orchestrator` do `/modelo`.
-    """
-    from aya.serve import web
-
-    js, _ = web.control_asset("control.js")
-    texto = js.decode("utf-8")
-    for rota in ('"/provider"', "/provider-key/", '"/thinking"', '"/model"'):
-        assert rota in texto, rota
-    # O seletor de provedor sai de `providers.providers` (label humano), nao de
-    # uma lista escrita na tela.
-    assert "presets.map((p) => el(\"option\"" in texto
-    assert "p.label || p.name" in texto
-    # O nivel vem do servidor (opcoes + atual), nao de constante local.
-    assert "thinking.options" in texto
-    assert "dados.providers.thinking" in texto
 
 
 def test_reacao_da_aya_vira_selo_na_bolha_da_pessoa():

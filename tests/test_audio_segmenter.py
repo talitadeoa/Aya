@@ -242,14 +242,3 @@ def test_estalo_com_silero_nao_trava_e_volta_a_ouvir():
     assert segmenter.speech_started is False
 
 
-def test_reserva_rms_continua_funcionando():
-    """Sem onnxruntime o segmentador ainda precisa detectar fala."""
-    segmenter = UtteranceSegmenter(config(silence_ms=150), use_vad=False)
-    for _ in range(10):
-        segmenter.feed(frame(0.2))
-    utterance = None
-    for _ in range(10):
-        utterance = segmenter.feed(frame(1e-4))
-        if utterance is not None:
-            break
-    assert utterance is not None

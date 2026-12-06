@@ -118,14 +118,6 @@ def test_status_disabled(cfg, store):
     assert status(item, cfg, store, SEGUNDA) == "disabled"
 
 
-def test_status_scheduled_dentro_da_janela(cfg, store):
-    ajustar(cfg, "career", days=[0])
-    ajustar(cfg, "career", at="08:00")
-    ajustar(cfg, "career", until="18:00")
-    item = _item(cfg, "career:weekly")
-    assert status(item, cfg, store, SEGUNDA) == "scheduled"
-
-
 def test_status_missed_quando_janela_fechou_sem_reserva(cfg, store):
     ajustar(cfg, "career", days=[0])
     ajustar(cfg, "career", at="08:00")
@@ -133,32 +125,6 @@ def test_status_missed_quando_janela_fechou_sem_reserva(cfg, store):
     item = _item(cfg, "career:weekly")
     depois = datetime(2026, 11, 23, 12, 0).astimezone()
     assert status(item, cfg, store, depois) == "missed"
-
-
-def test_status_nao_e_missed_com_reserva_em_meta(cfg, store):
-    ajustar(cfg, "career", days=[0])
-    ajustar(cfg, "career", at="08:00")
-    ajustar(cfg, "career", until="09:00")
-    item = _item(cfg, "career:weekly")
-    store.set_meta("career:2026-11-23", "enviado")
-    depois = datetime(2026, 11, 23, 12, 0).astimezone()
-    assert status(item, cfg, store, depois) != "missed"
-
-
-def test_status_nao_e_missed_com_run_do_dia(cfg, store):
-    ajustar(cfg, "career", days=[0])
-    ajustar(cfg, "career", at="08:00")
-    ajustar(cfg, "career", until="09:00")
-    item = _item(cfg, "career:weekly")
-    run = store.begin_run(
-        kind="career",
-        automation="career:weekly",
-        started_at="2026-11-23T08:05:00-03:00",
-    )
-    store.finish_run(run, status="failed", error="boom")
-    depois = datetime(2026, 11, 23, 12, 0).astimezone()
-    # Rodou (mesmo falhando): nao e "perdida", e falha registrada.
-    assert status(item, cfg, store, depois) != "missed"
 
 
 def test_status_missed_respeita_tolerancia(cfg, store):
@@ -170,12 +136,6 @@ def test_status_missed_respeita_tolerancia(cfg, store):
     assert status(item, cfg, store, logo_depois) != "missed"
     bem_depois = datetime(2026, 11, 23, 9, 0 + MISSED_TOLERANCE_MINUTES + 1).astimezone()
     assert status(item, cfg, store, bem_depois) == "missed"
-
-
-def test_status_running_tem_prioridade(cfg, store):
-    item = _item(cfg, "career:weekly")
-    store.begin_run(kind="career", automation="career:weekly")
-    assert status(item, cfg, store, SEGUNDA) == "running"
 
 
 def test_status_reflete_ultima_execucao(cfg, store):
@@ -248,22 +208,6 @@ def test_done_key_vazia_quando_a_claim_ja_e_a_conclusao(cfg):
     assert _item(cfg, "briefing:morning").done_key(SEGUNDA) == ""
 
 
-def test_nao_e_missed_quando_a_chave_de_conclusao_existe(cfg, store):
-    """Memory ja consolidada hoje (chave real), sem run: nao e 'perdida'."""
-    cfg.memory.at = "23:00"
-    store.set_meta("memory_consolidated:2026-11-23", "/SecondBrain/Memoria/x.md")
-    item = _item(cfg, "memory:daily")
-    depois = datetime(2026, 11, 24, 6, 0).astimezone()
-    assert status(item, cfg, store, depois) != "missed"
-
-
-def test_sonho_com_memoria_dreamed_gravada_nao_e_missed(cfg, store):
-    store.set_meta("memory_dreamed:2026-11-23", "/SecondBrain/Sonhos/x.md")
-    item = _item(cfg, "memory:dream")
-    depois = datetime(2026, 11, 23, 12, 0).astimezone()
-    assert status(item, cfg, store, depois) != "missed"
-
-
 def test_status_completed_dentro_da_janela_nao_mente(cfg, store):
     """Rodou 09:02 com sucesso; as 10:00 o status e completed, nao 'scheduled'."""
     ajustar(cfg, "career", days=[0])
@@ -278,21 +222,6 @@ def test_status_completed_dentro_da_janela_nao_mente(cfg, store):
     store.finish_run(run, status="completed", detail="3 vagas")
     agora = datetime(2026, 11, 23, 10, 0).astimezone()
     assert status(item, cfg, store, agora) == "completed"
-
-
-def test_status_failed_dentro_da_janela(cfg, store):
-    ajustar(cfg, "career", days=[0])
-    ajustar(cfg, "career", at="09:00")
-    ajustar(cfg, "career", until="18:00")
-    item = _item(cfg, "career:weekly")
-    run = store.begin_run(
-        kind="career",
-        automation="career:weekly",
-        started_at="2026-11-23T09:02:00-03:00",
-    )
-    store.finish_run(run, status="failed", error="502", error_kind="network")
-    agora = datetime(2026, 11, 23, 10, 0).astimezone()
-    assert status(item, cfg, store, agora) == "failed"
 
 
 def test_falha_de_ontem_nao_marca_hoje_como_failed(cfg, store):

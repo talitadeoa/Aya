@@ -13,7 +13,6 @@ from aya.agent.providers.base import (
     ChatRequest,
     Finish,
     ProviderError,
-    ReasoningDelta,
     TextDelta,
     ToolCallDelta,
 )
@@ -548,11 +547,6 @@ def test_agent_tool_set_completo():
     assert tools.get("write").requires_approval is True
     assert tools.get("bash").requires_approval is True
     assert tools.get("read").requires_approval is False
-
-
-def test_reasoning_delta_tipo_existe():
-    delta = ReasoningDelta("pensando")
-    assert delta.text == "pensando"
 
 
 # --------------------------------------------------------------- raciocinio

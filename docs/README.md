@@ -36,8 +36,14 @@ repo (duas maquinas, `mini`, SSH, deploy por timer) ou comparativo datado:
 `docs/comparacao-agentes-chat.md`.
 
 O historico de sessoes do produto (35 planos de 2026-11/12) vive no repo do
-perfil, em `Aya-pessoal/docs/historico/` — com um `README.md` que diz o que ja
-foi decidido e nao se reabre.
+perfil, em `Aya-pessoal/docs/historico/` — com o mesmo contrato do
+[`historico/README.md`](historico/README.md) daqui: papel, nao instrucao. Plano
+aposentado **deste** repo vai para `historico/`, nunca fica em `plans/` com cara
+de ativo.
+
+O que ja virou decisao e nao se reabre (motor do zero, perfil espelhado, 3
+repos, TUI, backlog no motor) esta na tabela de
+[`historico/README.md`](historico/README.md).
 
 O nucleo e generico de proposito: Agenda, backlog, estudos, carteira e
 vocabulario de uma pessoa **nao** estao neste repositorio — entram pelo perfil

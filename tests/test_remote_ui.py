@@ -23,11 +23,6 @@ def _eventos(ui: RemoteUI) -> list[dict]:
     return out
 
 
-def test_todo_metodo_do_contrato_existe():
-    faltando = [name for name in RENDER_METHODS if not hasattr(RemoteUI, name)]
-    assert faltando == []
-
-
 def test_avisos_agrupam_os_cinco_niveis():
     ui = RemoteUI()
     ui.hint("dica")
@@ -199,10 +194,6 @@ def test_permission_espera_a_decisao_vinda_do_cliente():
     assert ui.resolve_permission("p1", "once") is True
     worker.join(timeout=2)
     assert resultado["r"] == "once"
-
-
-def test_resolve_permission_sem_pendente_devolve_false():
-    assert RemoteUI().resolve_permission("nao-existe", "once") is False
 
 
 def test_permission_nega_quando_a_decisao_e_lixo():

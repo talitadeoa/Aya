@@ -245,7 +245,8 @@
   footer { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 14px; }
   .composer { display: flex; gap: var(--gap-m); align-items: flex-end; }
   textarea {
-    flex: 1; resize: none; min-height: 44px; max-height: 40vh; padding: 10px 12px;
+    flex: 1; resize: none; min-height: var(--altura-campo); max-height: 40vh;
+    padding: 8px 12px; line-height: 1.5;
     border-radius: var(--raio); border: 1px solid var(--line);
     background: var(--bg); color: var(--fg); font: inherit;
   }
@@ -275,8 +276,12 @@
   /* Voz no canto do composer: mesma altura do campo, estrelinha + rotulo. */
   button.voz {
     display: inline-flex; align-items: center; gap: 6px;
-    padding: 8px 12px; border-radius: var(--raio-p); background: var(--panel2);
+    min-height: var(--altura-campo); box-sizing: border-box;
+    padding: 8px 12px; line-height: 1.5;
+    border-radius: var(--raio); background: var(--panel2);
   }
+  /* o `hidden` do botao (ate GET /voice responder) vence o `display` da classe */
+  #btn-voz[hidden] { display: none; }
   button.voz img { width: 16px; height: 16px; display: block; }
   button.voz.off img { opacity: .75; }
   @media (max-width: 820px), (pointer: coarse) { #enviar { display: inline-block; } }

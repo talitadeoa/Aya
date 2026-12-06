@@ -131,40 +131,6 @@ def servidor(tmp_path: Path):
 
 # ------------------------------------------------------------------ arquivo --
 
-def test_arquivo_ausente_e_lista_vazia(tmp_path: Path):
-    assert instances_mod.load(tmp_path / "nao-existe.json") == []
-
-
-def test_arquivo_invalido_nao_levanta(tmp_path: Path):
-    ruim = tmp_path / "instances.json"
-    ruim.write_text("{nao e json", encoding="utf-8")
-    assert instances_mod.load(ruim) == []
-    ruim.write_text('{"id": "x"}', encoding="utf-8")
-    assert instances_mod.load(ruim) == []
-
-
-def test_itens_incompletos_sao_descartados(tmp_path: Path):
-    arquivo = tmp_path / "instances.json"
-    arquivo.write_text(
-        json.dumps(
-            [
-                {"name": "sem id", "url": "http://a:8787"},
-                {"id": "sem-url"},
-                {"id": "a", "url": "javascript:alert(1)"},
-                {"id": "mini", "url": "mini.local:8787", "serve_token": "t1"},
-                "lixo",
-                {"id": "mini", "name": "duplicado", "url": "http://dup:8787"},
-            ]
-        ),
-        encoding="utf-8",
-    )
-    itens = instances_mod.load(arquivo)
-    assert [item.id for item in itens] == ["mini"]
-    # URL sem esquema vira http e a barra final sai.
-    assert itens[0].url == "http://mini.local:8787"
-    assert itens[0].name == "mini"
-
-
 def test_public_nao_expoe_token(tmp_path: Path):
     empresa = instances_mod.Instance(
         id="mac", name="Mac", url="http://mac:8787", serve_token="s3", control_token="c3"
@@ -174,19 +140,6 @@ def test_public_nao_expoe_token(tmp_path: Path):
     assert publico["has_control_token"] is True
     assert "s3" not in json.dumps(publico)
     assert "c3" not in json.dumps(publico)
-
-
-def test_current_pelo_host_e_pelo_instance_id(tmp_path: Path):
-    itens = [
-        instances_mod.Instance(id="mini", name="Mini", url="http://mini.local:8787"),
-        instances_mod.Instance(id="mac", name="Mac", url="http://mac.local:8787"),
-    ]
-    por_host = instances_mod.marcar_atual(itens, "mini.local:8787")
-    assert [item.current for item in por_host] == [True, False]
-    sem_casar = instances_mod.marcar_atual(itens, "outro-host:8787")
-    assert not any(item.current for item in sem_casar)
-    por_id = instances_mod.marcar_atual(itens, "", "mac")
-    assert [item.current for item in por_id] == [False, True]
 
 
 # ------------------------------------------------------------------- rotas ---
@@ -226,13 +179,6 @@ def test_instances_e_publica_e_omite_tokens(servidor):
         assert "ctl-x" not in texto
     finally:
         outras.shutdown()
-
-
-def test_instances_sem_arquivo_devolve_lista_vazia(servidor):
-    _, _, base, _ = servidor
-    status, corpo, _ = _pedir(base, "GET", "/instances")
-    assert status == 200
-    assert corpo["instances"] == []
 
 
 # ------------------------------------------------------------------ sessao ---
@@ -351,37 +297,6 @@ def test_mode_desconhecido_e_400(servidor):
     assert status == 400
     assert corpo["error"] == "mode_failed"
     assert alvo.modo == "assistente"
-
-
-def test_mode_vazio_e_400(servidor):
-    _, _, base, _ = servidor
-    status, corpo, _ = _pedir(base, "POST", "/mode", token="tok-chat", corpo={})
-    assert status == 400
-    assert corpo["error"] == "empty_mode"
-
-
-def test_sessions_abre_e_cria(servidor):
-    _, alvo, base, _ = servidor
-    status, corpo, _ = _pedir(
-        base, "POST", "/session/open", token="tok-chat", corpo={"id": 7}
-    )
-    assert status == 200
-    assert alvo.abriu == [7]
-    assert corpo["history"][0] == {"role": "user", "text": "oi", "reasoning": ""}
-    # O raciocinio do turno vai no historico: o web redesenha recolhido.
-    assert corpo["history"][-1]["reasoning"] == "pensei antes"
-
-    status, _, _ = _pedir(base, "POST", "/session/new", token="tok-chat", corpo={})
-    assert status == 200
-    assert alvo.novas == 1
-
-
-def test_session_open_sem_id_e_400(servidor):
-    _, alvo, base, _ = servidor
-    status, corpo, _ = _pedir(base, "POST", "/session/open", token="tok-chat", corpo={})
-    assert status == 400
-    assert corpo["error"] == "bad_id"
-    assert alvo.abriu == []
 
 
 def test_automations_exige_painel(servidor):

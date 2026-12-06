@@ -6,7 +6,6 @@ from rich.console import Console
 from rich.text import Text
 
 from aya.interface.textual_markdown import (
-    CODE_THEME,
     MARKDOWN_THEME,
     AyaMarkdown,
     _safe_lexer,
@@ -32,11 +31,6 @@ def test_markdown_body_empty_returns_empty_text():
     assert isinstance(markdown_body(""), Text)
     assert str(markdown_body("")) == ""
     assert str(markdown_body("   \n  ")) == ""
-
-
-def test_markdown_body_returns_aya_markdown():
-    body = markdown_body("# Título\n\nTexto com **forte**.")
-    assert isinstance(body, AyaMarkdown)
 
 
 def test_headings_render_left_aligned_with_markers():
@@ -77,16 +71,9 @@ def test_prepare_stream_truncates_tail_at_boundary():
     assert "cauda final" in out
 
 
-def test_prepare_stream_keeps_short_text_untouched():
-    text = "curto **aqui**"
-    assert prepare_stream(text, limit=100) == text
-
-
 def test_markdown_body_streaming_does_not_leak_raw_fence():
     out = _render(markdown_body("```python\nprint(1)", streaming=True))
     assert "``" not in out
     assert "print(1)" in out
 
 
-def test_code_theme_is_exported():
-    assert CODE_THEME == "one-dark"

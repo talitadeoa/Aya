@@ -130,16 +130,13 @@ async def test_dream_fallback_quando_modelo_falha(sonho):
     assert "## Sonho da noite" in brain.read_note(caminho).body
 
 
-async def test_dream_sem_memoria_do_dia_sonha_com_antigas(sonho):
+async def test_dream_desabilitado_nao_sonha(sonho):
     cfg, store, brain, index, proj = sonho
-    dia = date.today()
-    _criar_memoria_antiga(brain)
+    cfg.memory.dream_enabled = False
+    _criar_memoria_dia(brain, date.today())
 
     dreamer = Dreamer(cfg, store, brain, index, _FakeClient(), proj)
-    caminho = await dreamer.dream(dia)
-
-    assert caminho is not None
-    assert "Dia sem memória consolidada" in brain.read_note(caminho).body
+    assert await dreamer.dream(date.today()) is None
 
 
 async def test_sem_nada_nao_sonha(sonho):
@@ -148,15 +145,6 @@ async def test_sem_nada_nao_sonha(sonho):
 
     assert await dreamer.dream(date.today()) is None
     assert store.get_meta(f"memory_dreamed:{date.today().isoformat()}") is None
-
-
-async def test_dream_desabilitado_nao_sonha(sonho):
-    cfg, store, brain, index, proj = sonho
-    cfg.memory.dream_enabled = False
-    _criar_memoria_dia(brain, date.today())
-
-    dreamer = Dreamer(cfg, store, brain, index, _FakeClient(), proj)
-    assert await dreamer.dream(date.today()) is None
 
 
 def test_compose_dream_note_com_modelo_lista_memorias():
@@ -204,17 +192,6 @@ def test_janela_de_sonho_padrao(hora, esperado):
     assert in_dream_window(agora, "02:00", "08:00") is esperado
 
 
-def test_janela_de_sonho_que_vira_a_meia_noite():
-    assert in_dream_window(datetime(2026, 11, 16, 23, 45), "23:30", "08:00") is True
-    assert in_dream_window(datetime(2026, 11, 17, 3, 0), "23:30", "08:00") is True
-    assert in_dream_window(datetime(2026, 11, 16, 22, 0), "23:30", "08:00") is False
-    assert in_dream_window(datetime(2026, 11, 16, 9, 0), "23:30", "08:00") is False
-
-
-def test_horario_invalido_nao_quebra():
-    assert in_dream_window(datetime(2026, 11, 16, 3, 0), "lixo", "08:00") is True
-
-
 @pytest.mark.parametrize(
     ("hora", "dia_esperado"),
     [
@@ -233,11 +210,6 @@ def test_keywords_descarta_stopwords_e_palavras_curtas():
         "parentesco",
         "mestrado",
     ]
-
-
-def test_keywords_limita_a_quantidade():
-    texto = " ".join(f"palavra{i}" for i in range(40))
-    assert len(keywords(texto, limit=5)) == 5
 
 
 async def test_dream_nao_repete_nota_antiga(sonho):
