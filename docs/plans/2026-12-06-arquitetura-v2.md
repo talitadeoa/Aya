@@ -16,8 +16,13 @@
 
 | Repo | `aya/` | perfil | testes | estado |
 |---|---|---|---|---|
-| `talitadeoa/Aya` (público) | 35.304 linhas | — (só fixtures) | 21.244 | vivo, 14 commits |
-| `Aya-pessoal` (privado) | **33.373 (espelho congelado)** | 10.109 | 24.422 | divergiu em 01/12 |
+| `talitadeoa/Aya` (público) | 35.696 linhas | — (só fixtures) | 18.496 linhas / 996 testes | vivo |
+| `Aya-pessoal` (privado) | **33.373 (espelho, congelado em 01/12)** | 10.159 | 10.488 | divergiu — é o E1 |
+
+> Números medidos em 2026-12-06, depois do merge `merge-poda`. O espelho do
+> privado está **atrás** do público (não tem `pending_label`, `Capability.routes`,
+> `set_canal`, `pendencias.py` nem o router ligado) — não há nada a resgatar
+> dele, só a deletar. Ver §4.
 
 Distribuição do público:
 
@@ -50,19 +55,18 @@ Nenhuma das três tem: versão de contrato, manifesto, verificação na instala�
 ou namespace de banco. É por isso que o espelho existiu — sem contrato estável, a
 única forma de o perfil acompanhar o motor era copiar o motor.
 
-### 1.3 Estado da árvore (bloqueia qualquer plano)
+### 1.3 Estado da árvore
 
-- `aya/serve/rotas/` (1.866 linhas) + `aya/serve/target.py`: **untracked**.
-- `server.py` **não importa** `rotas.despachar` → o router existe e está
-  desconectado; `do_GET`/`do_POST` continuam com 140/343 linhas.
-- `tests/perfil_de_teste.py` declara `Capability(routes=...)` e
-  `aya/capabilities.py` não tem o campo → 15 testes vermelhos (8 em
-  `tests/com_perfil/`, matriz de rotas, `test_camadas`, `test_tamanho`).
-- `scripts/baseline-tamanho.toml` não cobre `do_GET`/`do_POST`/`_engine`.
-- CI não tem o job `perfil` que o `docs/refatoracao.md` F0.3 exigia.
+- **E0 concluído.** `aya/serve/rotas/` (6 arquivos) + `aya/serve/target.py`
+  estão commitados; `server.py` chama `rotas_mod.despachar` (GET e POST);
+  `Capability.routes` existe e `tests/com_perfil/` passa.
+- Fica de fora do E0, de propósito: o job `perfil` no CI (é o E9) e a cobertura
+  do `baseline-tamanho.toml` para `do_POST` (dívida de forma, não de contrato).
 
-**Consequência:** o plano abaixo começa em E0, que é decidir *commitar ou
-reverter* o F1 — não se constrói v2 sobre árvore que não fecha.
+> Os números desta seção na versão original ("untracked", "15 testes
+> vermelhos", 140/343 linhas) descreviam a árvore de 2026-12-06 antes do E0 e
+> ficaram como exemplo de número à mão envelhecendo: o commit `merge-poda`
+> fechou o merge e o E0 junto.
 
 ---
 
@@ -71,7 +75,7 @@ reverter* o F1 — não se constrói v2 sobre árvore que não fecha.
 | | Reescrever do zero | Consertar + v2 |
 |---|---|---|
 | Volume a produzir | ~35.000 linhas, das quais ~19.600 são integração | ~6.000 linhas movidas/alteradas |
-| Testes | 21.244 linhas a reescrever (ou descobrir de novo os mesmos bugs) | mantém os existentes como rede |
+| Testes | as ~18.500 linhas de teste a reescrever (ou descobrir de novo os mesmos bugs) | mantém os existentes como rede |
 | Perfil durante a obra | roda no motor velho → **dois motores** | roda no motor vivo, com migração em paralelo |
 | Risco | parity em 70% é fácil, os 30% finais (cookie/nonce/SSE/permissão/áudio) custam meses | cada etapa é PR pequeno com volta atrás |
 | Ganho no fim | código mais bonito | contrato que impede o acoplamento voltar |
@@ -259,19 +263,19 @@ Regras:
 Cada etapa é um PR com suíte verde na entrada e na saída. Ordem obrigatória:
 E0 → E1 → E2 → (E3 ∥ E4) → E5 → E6 → E7 → E8 → E9.
 
-### E0 — Fechar a árvore (bloqueia tudo)
+### E0 — Fechar a árvore ✅ **concluído** (`merge-poda`)
 
-1. Rodar o F1 até o fim: `server.py` passa a chamar `rotas.despachar`, `do_GET`
-   e `do_POST` viram ~30 linhas, `legado` (backlog) entra como rota registrada
-   temporária. `test_tamanho`/`baseline` atualizados.
-2. Adicionar `routes: tuple[Any, ...]` em `Capability` + `rotas.registrar` no
-   boot → `tests/com_perfil` verde (é o campo que o fixture já usa).
-3. Corrigir `test_camadas` (`memory.consolidation -> controller.modes`) por
-   injeção.
-4. CI: job `perfil` (`AYA_PROFILE=tests.perfil_de_teste -m perfil`).
+1. ~~Rodar o F1 até o fim~~ **feito**: `server.py` chama `rotas.despachar` nos
+   dois verbos; o router está commitado (6 arquivos) e `legado` (backlog) entrou
+   como tabela de rotas. `do_GET`/`do_POST` ainda não têm ~30 linhas — ficou como
+   dívida de forma (F6), não de contrato.
+2. ~~`routes: tuple[Any, ...]` em `Capability` + `rotas.registrar`~~ **feito**.
+3. ~~`test_camadas`~~ **feito**.
+4. **Pendente:** job `perfil` no CI. É item do E9, não bloqueia mais nada.
 
-**Aceite:** pytest/ruff/mypy verdes em `main`; router ligado; job `perfil` no CI.
-Sem isso, E2–E6 constroem sobre areia.
+**Desvio registrado do aceite:** `pytest/ruff/mypy` verdes e router ligado — sim;
+job `perfil` no CI — não. E2–E6 não constroem sobre areia: os 996 testes do
+motor passam e `tests/com_perfil/` existe.
 
 ### E1 — Matar o espelho (F7)
 
@@ -285,6 +289,14 @@ Sem isso, E2–E6 constroem sobre areia.
 
 **Aceite:** `Aya-pessoal/aya/` não existe; `python -c "import aya, aya_personal"`
 resolve um motor e um perfil; suíte do perfil verde.
+
+> **Medido antes de fazer:** com só `aya_personal/` + `tests/` copiados para
+> fora do repo privado e o motor do público no `PYTHONPATH`, a suíte do perfil
+> dá **587 passed** e `ruff`/`mypy` verdes em `aya_personal`. As 31 falhas que
+> aparecem são de dois testes que leem `Path(__file__).parent.parent / "aya"`
+> (`test_serve_web.py`, `test_routines_gate.py`) — ou seja, assumem o espelho.
+> Corrigir o caminho para `Path(aya.__file__).parent` é o único trabalho de
+> código do E1 além do `pyproject`.
 
 ### E2 — Contrato: manifesto, protocolo, entry point
 
@@ -325,7 +337,8 @@ com caminho do campo; `control/settings` perde 1 código de caminho.
 4. `index.html`: o bloco `#view-backlog` sai (a view já é mecanismo do perfil).
 
 **Aceite:** `grep -ri backlog aya/ --include=*.py` = 0 (fora de comentário
-justificado). 227 referências hoje.
+justificado). **235 referências em 16 módulos** hoje (medido em
+2026-12-06; `grep -rci backlog aya --include=*.py`).
 
 ### E5 — Mixins → serviços + ganchos (o coração da v2)
 
@@ -403,7 +416,7 @@ urgência — não é o que apodrece o contrato.
 | Campos `Any` no contrato | 18 em `Capability` | 0 (tudo `Protocol`/modelo) |
 | `controller/contract.py` | 401 linhas, 52 abstracts | 0 (deletado) |
 | Mixins de perfil no `Orchestrator` | 7 (1.487 linhas) | 0 |
-| `backlog` no núcleo | 227 refs / 14 módulos | 0 |
+| `backlog` no núcleo | 235 refs / 16 módulos | 0 |
 | Migrações de domínio em `store.py` | 3 (v8/v10/v13) | 0 |
 | `serve/app.py` | 672 linhas / 44 `getattr` | < 250 / 0 |
 | `server.py` | 1.831 / `do_POST` 343 | < 400 / < 60 |

@@ -13,10 +13,21 @@ ferramentas, guarda memória em SQLite + Second Brain em Markdown, e é proativa
 (lembretes, check-in, consolidação e sonho noturno). Roda em macOS e Linux,
 inclusive headless, controlada por Telegram ou por `aya serve`.
 
-**Este repositório é o motor genérico.** Agenda, backlog, estudos, carteira,
-vagas e vocabulário de uma pessoa não vivem aqui: entram por um *perfil*
+**Este repositório é o motor genérico.** Agenda, estudos, carteira, vagas e
+vocabulário de uma pessoa não vivem aqui: entram por um *perfil*
 (`profile.toml` + pacote Python que declara `Capability`). O núcleo não pode
 importar o pacote do perfil — ver `aya/capabilities.py` e `docs/perfil.md`.
+
+**Exceção registrada, com número: o backlog ainda mora no núcleo.** Não é
+"sobra de comentário" — é código servindo: `backlog_items` no schema v13
+(`memory/store.py`, 3 índices), as 10 rotas `/backlog*` em
+`serve/rotas/legado.py`, 10 métodos em `serve/app.py` e 235 referências em 16
+módulos. O que **já** foi extraído é o vocabulário (`Capability.pending_label`)
+e o corpo (`Orchestrator.pending_create`) — esses vivem no perfil. A casca não
+tem, e é por isso que existir um perfil **não** torna este repo genérico de
+verdade. Extração pendente: `E4` em `docs/plans/2026-12-06-arquitetura-v2.md`.
+Quem ler este arquivo deve confiar no `grep`, não na frase: a regra verificada é
+a da seta única (abaixo), não a de "domínio não vive aqui".
 
 ## Comandos
 
@@ -44,6 +55,14 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 O CI (`.github/workflows/ci.yml`) instala as deps e roda `pytest`, `ruff check
 aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
+**Verificação é no fim, uma vez.** Enquanto você edita, não rode a suíte (nem o
+`ruff`/`mypy` inteiros): isso é a parte lenta e não acha nada que a rodada final
+não ache. Termine a mudança, rode os três **uma vez** e commite. Rodada extra se
+justifica em dois casos só — o usuário pediu, ou você vai mexer em algo que
+sabidamente depende de um teste ainda não exercitado neste mesmo trabalho. Na
+dúvida, não rode: o custo de descobrir no fim é um `git diff` a mais, o de rodar
+a cada edição é a sessão inteira.
+
 ## Mapa do código
 
 | Caminho | Responsabilidade |
@@ -56,7 +75,7 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 | `aya/agent/runtime.py` | loop do agente: provedor, streaming, ferramentas, permissões |
 | `aya/agent/session.py` | `AgentSession` e `SessionStore` (JSON em `sessions/`) |
 | `aya/agent/providers/` | `factory.py` (presets), `openai_compat.py`, `anthropic.py` |
-| `aya/agent/tools/` | `build_tools()` registra `read/list/glob/grep/write/edit/bash` + planilha/audiobook + `pi` (com `[pi] enabled`) + `criar_automacao`; agrega `Capability.tools` |
+| `aya/agent/tools/` | `build_tools()` registra `read/list/glob/grep/write/edit/bash` + planilha + audiobook + `pi` (com `[pi] enabled`) + `criar_automacao` + `anotar_pendencia` (só com `Capability.pending_label`) + `reagir`/`reaction` (só com canal que reage) + skills; agrega `Capability.tools` |
 | `aya/controller/orchestrator.py` | cola entre UI e agente; conversa, sessão, workers |
 | `aya/controller/turns.py` | execução de um turno, eventos, permissão |
 | `aya/controller/commands.py` | comandos de barra (`/status`, `/modelo`, `/sonhar`…) + despacho dos comandos do perfil |
@@ -68,7 +87,7 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 | `aya/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra e gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
 | `aya/controller/scheduler.py` | agendador único: lê `automations`, calcula `due()`, chama o handler da skill, faz retry e notifica falha; despacha as `user:*` pela coluna `skill` |
 | `aya/controller/routines.py` | gate único (`_routine_on`) e "rodar agora" das rotinas contínuas |
-| `aya/memory/store.py` | SQLite (`aya.db`, schema **v13**: conversations/turns/records/meta/reminders/runs/automations/routines) |
+| `aya/memory/store.py` | SQLite (`aya.db`, schema **v13**). Tabelas reais: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `routines` — e `backlog_items`, que é domínio de perfil e está aqui como passivo (`E4`) |
 | `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
 | `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
 | `aya/interface/terminal.py` | UI Rich; `textual_app.py` | TUI |
@@ -102,12 +121,14 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
   "^\s*(from|import) aya_personal" aya --include=*.py` tem de sair vazio. O
   perfil importa o núcleo à vontade; sem perfil, o app sobe genérico — e é isso
   que a suíte prova (fixture `sem_perfil_instalado` em `tests/conftest.py`).
-- **Seção de domínio não mora no `Config`.** `[agenda]`, `[backlog]`,
+- **Seção de domínio não mora no `Config`.** `[agenda]`,
   `[briefing]`, `[career]`, `[estudos]`, `[focus]` e `[x]` chegam cruas em
   `Config.extras`; o schema (e o default) é do perfil, publicado em
   `Capability.config_models`. O núcleo lê caminho (`career.enabled`), não
   modelo — `control/settings.py`, `control/routines.py`, `control/skills.py`,
   `control/automations.py` e `roles.py` fazem atributo e depois `extras`.
+  Exceção: `[backlog]` também chega em `extras` (o schema dele é do perfil), mas
+  o **backend** do backlog ainda é do núcleo — ver a nota no topo.
 - **Canais têm escopo.** O modo ativo é salvo por canal (`mode` no `cli`,
   `mode@telegram`/`mode@serve` fora dele). `channel` é `cli`, `telegram` ou
   `serve`.
@@ -278,6 +299,9 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
 ## Testes
 
+- **A suíte roda uma vez, no fim do trabalho** — não a cada edição, não "para
+  conferir" antes de terminar, não de novo para o mesmo commit. Ver a regra em
+  Comandos.
 - `pytest` com `asyncio_mode = "auto"`; use `tmp_path` para dados e fakes para
   rede/provedor. A suíte não toca microfone, rede nem baixa modelos.
 - Padrões úteis: `tests/test_agent.py` (ferramentas/provider),
@@ -302,8 +326,11 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
   remota vs. callback do Telegram, timeout de permissão,
   `docs/prompt-correcoes.md` (spec ativa: lembretes perdidos, `always` por
   sessão, truncamento do `bash` mantendo o fim).
-- Memória: o schema atual é **v13** (inclui raciocínio no turno e executor do
-  backlog legado). O `facts`/`recall`/check-in 18h do plano antigo **não** está
-  implementado — é backlog de produto, não dívida de código.
-- O domínio (Agenda, backlog, estudos, carteira, vagas) vive no repositório do
-  perfil, que não é público. Nada de vocabulário pessoal neste repo.
+- Memória: o schema atual é **v13**. O `facts`/`recall`/check-in 18h do plano
+  antigo **não** está implementado — é backlog de produto, não dívida de código.
+- **Domínio neste repo, hoje:** `backlog` (tabela + 10 rotas + 10 métodos de
+  `serve/app.py`, 235 refs em 16 módulos). É passivo conhecido, não arquitetura:
+  a extração é o `E4` da v2. Agenda, estudos, carteira, vagas e **vocabulário
+  pessoal** continuam só no repositório do perfil. Não confunda as duas coisas:
+  o invariante que a suíte verifica é a seta única, não a ausência de backend
+  de domínio.

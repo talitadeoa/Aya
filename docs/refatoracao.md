@@ -1,14 +1,17 @@
 # Plano de refatoracao do motor
 
-> **Status: F0 e F6.3 aplicadas; F1 escrita mas NAO ligada; F2-F5 e F6.1/6.2/6.4-6.6
-> pendentes.** Medido em `main` (`12b14a6`), 2026-12-06: 35.304 linhas em `aya/`,
-> ~867 testes na branch `poda-testes`, `ruff` e `mypy` verdes.
+> **Este arquivo descreve trabalho, nao mede.** Numero escrito a mao aqui
+> envelhece em silencio: a versao anterior afirmava que o router nao estava
+> versionado, que `server.py` nao chamava `despachar`, que `do_GET`/`do_POST`
+> tinham 140/343 linhas e que `Capability` nao tinha `routes` — as quatro coisas
+> eram falsas no dia em que foram lidas. Para o
+> estado real, use `scripts/checar_tamanho.py --relatorio` (tamanho/baseline),
+> `git ls-files aya/serve/rotas` (versionado) e `grep -n despachar
+> aya/serve/server.py` (ligado). O plano vivo e o que decide prioridade e'
+> `docs/plans/2026-12-06-arquitetura-v2.md`.
 >
-> **Atencao — leia antes de confiar na tabela abaixo:** o router (`aya/serve/rotas/`,
-> 1.866 linhas) e `serve/target.py` estao **untracked** e `server.py` **nao chama**
-> `rotas.despachar`. Ou seja, F1 esta escrita mas desconectada — `do_GET`/`do_POST`
-> continuam com 140/343 linhas. O plano vivo e' `docs/plans/2026-12-06-arquitetura-v2.md`;
-> este arquivo passa a ser referencia das fases tecnicas (F0-F7).
+> Status das fases: ver a tabela abaixo, que so registra **o que foi entregue**;
+> fase "pendente" e a lista do que falta, sem prometer ordem.
 
 ## Feito
 
@@ -18,23 +21,25 @@
 | **F0.2** | `scripts/checar_tamanho.py` + `scripts/baseline-tamanho.toml` + `tests/test_tamanho.py` | cresce = falha; encolhe = pede `--atualizar`; ja pegou uma funcao de 69 linhas nova |
 | **F0.3** | `tests/perfil_de_teste.py` + `tests/com_perfil/` + job `perfil` no CI | persona, tool, skill, rotina, automacao, comando, mixin, rota e `config_models` exercitados |
 | **F0.4** | `AGENTS.md`, `docs/prompt-correcoes.md` | schema v13 (era v11/v5/v4), mapa do `serve/` e do `commands.py`, CI com os dois guardas |
-| **F1.1** | `aya/serve/rotas/` (`__init__` = router, `nucleo`/`agente`/`automacoes`/`voz` = tabelas) | **escrito, NAO ligado**: `server.py` ainda nao chama `despachar`, e o diretorio esta untracked |
+| **F1.1** | `aya/serve/rotas/` (`__init__` = router, `nucleo`/`agente`/`automacoes`/`voz` = tabelas) | entregue e commitado (6 arquivos em `git ls-files`); `server.py` chama `rotas_mod.despachar` em 2 pontos |
 | **F1.2** | middleware em `rotas._executar` | `ErroHttp` (rota sabe) + tabela `ValueError`/`KeyError`/`RuntimeError`/`NotImplementedError`; `Ctx.alvo` mata os `RuntimeError("este motor nao tem X")` na borda |
 | **F1.3** | `aya/serve/target.py` | `Target`, `_opcional`, `_aguardar` fora do `server.py` |
-| **F2.1** | `Capability.routes` + `rotas.registrar/limpar` | **incompleto**: o router tem `registrar`, mas `Capability` nao tem o campo `routes` (por isso `tests/com_perfil` e `test_serve_rotas` falham) |
+| **F2.1** | `Capability.routes` + `rotas.registrar/limpar` | entregue: o campo existe em `Capability` e o router tem `registrar`/`limpar` |
 | **F6.3** | `COMMANDOS` (canonico -> metodo) + `_command_*` | `_handle_command` de 124 -> 30 linhas; `test_command_catalog.py` deixou de farejar AST |
 
-`server.py`: **1.831 linhas**, `do_GET` 140 e `do_POST` 343 — nenhuma reducao
-ate F1 ser ligada. As rotas tem contrato congelado em
-`tests/test_serve_rotas.py` (matriz `(metodo, rota, corpo) -> status`), que hoje
-falha em 4 casos justamente pela desconexao.
+`server.py` continua grande (~1.850 linhas) mesmo com o router ligado: a
+maioria das rotas ja esta nas tabelas de `rotas/`, mas o despacho de `/backlog*`
+e de parte do painel ainda mora nele. O contrato congelado esta em
+`tests/test_serve_rotas.py` (matriz `(metodo, rota, corpo) -> status`). Para
+tamanho medido, `scripts/checar_tamanho.py` e o baseline; este paragrafo nao e'
+fonte.
 
 ## Pendente, em ordem
 
-1. **Ligar o F1** — passo zero de tudo: `server.py` chamando `rotas.despachar`
-   e o campo `Capability.routes` existindo. Sem isso, nada abaixo e' verificavel.
-2. **F2.2/F2.3** — mover `/backlog/*` para o perfil (precisa do repo privado no
-   mesmo dia: `Capability.routes` ja existe, falta o passo (b) e (c)).
+1. **F2.2/F2.3** — mover `/backlog/*` para o perfil: `Capability.routes` ja
+   existe e o router esta ligado, entao falta so' o passo (b) (o perfil declara
+   as 10 rotas e o nucleo segue servindo) e o (c) (sair o `legado.py`). Precisa
+   do repo do perfil no mesmo dia.
 2. **F3** — `CAPACIDADES` + `__getattr__` no `app.py` (hoje: 53 repasses, 44
    `getattr`). O `mgrep` da borda (`Ctx.alvo`) ja cobre o 503 sem tocar nele.
 3. **F4** — mixins -> colaboradores; `contract.py` (401 linhas) e o termometro.
@@ -42,13 +47,14 @@ falha em 4 casos justamente pela desconexao.
 5. **F6.1/6.2/6.4/6.5/6.6** — `_run_turn` (205), `_consume_events` (127),
    `textual_app` (1.326), `propose_automation` (185), `build_parser` (145) e
    `settings.update` (124): os 39 itens do baseline sao exatamente a lista.
-6. **F7** — `Aya-pessoal` deixa de espelhar `aya/` (opcao A, o
-   `aya-profile-shim` ja existe).
+6. **F7** — `Aya-pessoal` deixa de espelhar `aya/`. O perfil passa a declarar
+   `dependencies = ["aya-assistant"]` + entry point `aya.profiles`; some o
+   `aya-profile-shim`. E' a etapa `E1` da v2 e a que destrava todas as outras.
 
 ## Por que refatorar
 
 O problema da Aya **nao e falta de teste nem de disciplina** — a suite cobre
-1.246 casos, o lint e o mypy estao verdes e os invariantes estao escritos em
+~995 casos hoje, o lint e o mypy estao verdes e os invariantes estao escritos em
 `AGENTS.md`. O problema e **forma**: funcionalidades novas entram sempre nos
 mesmos tres ou quatro arquivos e cada uma cobra uma linha de acoplamento
 manual.
@@ -461,7 +467,7 @@ Medidas no inicio e no fim, com o mesmo script (`scripts/checar_tamanho.py`):
 | Metodos do `app.py` | 53 repasses | 0 repasses manuais |
 | Maior funcao | 345 (`do_POST`) | < 60 |
 | Arquivos acima de 500 linhas | 20 | < 5 |
-| Testes | 1.246 | >= 1.246 (nunca cai) |
+| Testes | ~995 | nunca cai (numero no CI, nao aqui) |
 | `ruff` / `mypy` | verdes | verdes em todo PR |
 | Suite com perfil | nao existe | job proprio no CI |
 
