@@ -6,8 +6,8 @@ para JSON. A regra do repo continua valendo: um unico processo escritor, um
 unico SQLite, segredos so no ``.env``.
 
 Este pacote NAO agenda nada. Ele observa o que o ``Orchestrator`` executa e
-descreve o que esta configurado; a Fase C transforma essa descricao em
-governanca (ver ``docs/plans/2026-11-22-control-center-fases-cde.md``).
+descreve o que esta configurado; o agendador unico (``controller/scheduler.py``)
+e o dono de disparar.
 """
 
 from aya.control.runs import record_run

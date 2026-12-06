@@ -245,8 +245,7 @@ check_interval_seconds = 30.0
 reminders = true
 
 [serve]
-# `aya serve`: o mini processa e guarda tudo; as telas so desenham.
-# Ver docs/plans/2026-11-19-serve-cliente-fino.md.
+# `aya serve`: um processo processa e guarda tudo; as telas so desenham.
 enabled = false
 host = "127.0.0.1"    # loopback; para o tailnet use o IP 100.x e allow_remote
 port = 8787

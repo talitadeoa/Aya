@@ -3,8 +3,8 @@
 Sem framework e sem bundler de proposito: o navegador e so mais uma tela do
 mesmo motor. Duas paginas:
 
-* ``/`` — o chat (`static/index.html`), contrato dos eventos na
-  ``docs/plans/2026-11-19-serve-cliente-fino.md`` (§4.1).
+* ``/`` — o chat (`static/index.html`), contrato dos eventos descrito em
+  ``aya/interface/remote.py``.
 * ``/control`` — o Agent Control Center (`static/control.html`), que fala com
   ``/control/api/*`` e exige ``AYA_CONTROL_TOKEN``.
 

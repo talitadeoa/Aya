@@ -3,7 +3,8 @@
 O repo e publico e nao sabe o nome de ninguem. ``interface.user_name`` guarda o
 nome no TOML local; quando esta vazio, o rotulo e "você" e tudo continua
 funcionando. Um helper so, para nao espalhar `if cfg.interface...` por todo o
-codigo (ver ``docs/plans/2026-11-24-privacidade-repo-publico.md``, fase 4).
+codigo. Um helper so, para nao espalhar `if cfg.interface...` por todo o
+motor.
 """
 
 from __future__ import annotations

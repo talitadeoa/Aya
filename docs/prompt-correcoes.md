@@ -1,9 +1,10 @@
 # Tarefa: corrigir lembretes atrasados, escopo do "sempre permitir" e truncamento de saída do bash
 
-> **Backlog ativo — nada disto foi aplicado.** Verificado no código:
-> `_always_approved` continua global (`agent/runtime.py`), o bash ainda trunca o
-> começo (`agent/tools/shell.py`) e não existe `reminder_grace_hours`. Trate os
-> números de linha como aproximados.
+> **Backlog ativo — nenhuma das três foi aplicada.** Revalidado em 2026-12-06
+> contra `main` (`12b14a6`): `_always_approved` continua global
+> (`agent/runtime.py:96`, por objeto — não por sessão), o `bash` ainda trunca o
+> **começo** (`agent/tools/shell.py`, `output[:OUTPUT_LIMIT]`) e não existe
+> `reminder_grace_hours`. Os números de linha podem andar; o código é a fonte.
 
 Você vai implementar três correções pontuais no projeto Aya (Python 3.12, Textual TUI,
 assistente pessoal local). São independentes entre si, mas devem ser entregues juntas.
@@ -18,7 +19,7 @@ Leia antes de editar:
 - `aya/agent/tools/shell.py` — ferramenta bash.
 - `aya/controller/initiative.py` — loop proativo e lembretes.
 - `aya/controller/voice.py` — loop contínuo de voz (também dispara lembretes).
-- `aya/memory/store.py` — SQLite (schema v4), tabela `reminders`.
+- `aya/memory/store.py` — SQLite (schema v13), tabela `reminders`.
 - `aya/config/models.py` — `ProactiveConfig` e `AgentConfig`.
 - `tests/test_memory.py`, `tests/test_proactive.py`, `tests/test_turns_events.py` — padrão de teste.
 

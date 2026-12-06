@@ -389,7 +389,7 @@ class TelegramConfig(BaseModel):
 
 
 class ServeConfig(BaseModel):
-    """`aya serve`: uma inteligencia, varias telas (ver docs/plans/2026-11-19).
+    """`aya serve`: uma inteligencia, varias telas.
 
     O servidor e o dono unico do estado: banco, Second Brain e proatividade. Os
     clientes (`aya --remote`, web) so desenham.

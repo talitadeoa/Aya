@@ -5,9 +5,10 @@ chamadas ``ui.*``). ``TerminalUI`` e ``TextualUI`` desenham; ``RemoteUI`` empurr
 um dicionario num ``queue.Queue`` que o servidor ``aya serve`` transforma em SSE.
 Nenhum metodo aqui toca ``stdout``, abre arquivo ou bloqueia em ``input()``.
 
-Contrato do fio: ``docs/plans/2026-11-19-serve-cliente-fino.md`` (§4.1). Os nomes
-seguem AG-UI onde existir equivalente, para que expor ``/agui`` depois nao exija
-refatorar o cliente.
+Contrato do fio: o mesmo vocabulario de eventos que a UI local usa
+(``TextDelta``, ``ToolStarted``, ``PermissionAsked``...). Os nomes seguem AG-UI
+onde existir equivalente, para que expor ``/agui`` depois nao exija refatorar o
+cliente.
 """
 
 from __future__ import annotations

@@ -68,7 +68,7 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 | `aya/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra e gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
 | `aya/controller/scheduler.py` | agendador único: lê `automations`, calcula `due()`, chama o handler da skill, faz retry e notifica falha; despacha as `user:*` pela coluna `skill` |
 | `aya/controller/routines.py` | gate único (`_routine_on`) e "rodar agora" das rotinas contínuas |
-| `aya/memory/store.py` | SQLite (`aya.db`, schema v11: conversations/turns/records/meta/reminders/**runs**/automations/routines/backlog_items) |
+| `aya/memory/store.py` | SQLite (`aya.db`, schema **v13**: conversations/turns/records/meta/reminders/runs/automations/routines) |
 | `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
 | `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
 | `aya/interface/terminal.py` | UI Rich; `textual_app.py` | TUI |
@@ -207,7 +207,7 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
   3. a chamada no laço dono passa por `_run_routine("id", handler, now)` (e o
      boot por `_routine_on("id")`). **Nunca** um `if` solto no laço: o gate tem
      de ser um só, senão a rotina nasce sem checkbox no painel.
-  A pausa mora na tabela `routines` (schema v9) como **override**: linha ausente
+  A pausa mora na tabela `routines` como **override**: linha ausente
   = ligada. Disparo automático **não** grava `runs`; só `trigger=manual` grava.
   Rotina de domínio entra por `Capability.routines`/`routine_handlers`.
 - **Nova automação (do núcleo):** `controller/initiative.py`; use `claim_meta`
@@ -269,16 +269,18 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
 ## Status e backlog
 
-- Control Center: fases A e B implementadas (`aya/control/`, `/control`);
-  fase C em andamento (schema v7, agendador único, retry com backoff em
-  `network`/`unknown`, notificação de falha no Telegram). Faltam em C: rotas
-  `run`/`pause`/`resume`/`runs` do painel, CRUD de skills e botões na UI do
-  `/control`. Fases D/E não implementadas.
+- Control Center: implementado em `aya/control/` + `/control/api/*` (overview,
+  engine, health, skills, automations, runs, errors, providers, settings,
+  secrets, models, session). O agendador é **único** (`controller/scheduler.py`)
+  com retry em `network`/`unknown` e notificação de falha no Telegram.
+  Pendente de produto (não de código): botões de `pause`/`resume` na UI — a rota
+  `POST /control/api/runs` só lista.
 - Segurança pendente: sandbox/env do `bash`, lock no `POST /turn`, aprovação
   remota vs. callback do Telegram, timeout de permissão,
   `docs/prompt-correcoes.md` (spec ativa: lembretes perdidos, `always` por
   sessão, truncamento do `bash` mantendo o fim).
-- Memória: o schema v6 (`facts`, `recall`, check-in 18h) **não** está
-  implementado; o código está no schema v5.
+- Memória: o schema atual é **v13** (inclui raciocínio no turno e executor do
+  backlog legado). O `facts`/`recall`/check-in 18h do plano antigo **não** está
+  implementado — é backlog de produto, não dívida de código.
 - O domínio (Agenda, backlog, estudos, carteira, vagas) vive no repositório do
   perfil, que não é público. Nada de vocabulário pessoal neste repo.

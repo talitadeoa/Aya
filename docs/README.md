@@ -4,6 +4,9 @@ Fonte de verdade para quem mexe no codigo: [`../AGENTS.md`](../AGENTS.md).
 Manual do usuario: [`../README.md`](../README.md). Regra geral: **se a doc
 divergir do codigo, o codigo vence** — corrige a doc na mesma mudanca.
 
+**Leia so esta tabela.** Papel e' papel: nada abaixo e' instrucao, e citacao de
+"fase", "schema vN" ou numero de linha em arquivo de plano envelhece rapido.
+
 ## Referencia viva (confie)
 
 | Arquivo | O que e |
@@ -13,8 +16,28 @@ divergir do codigo, o codigo vence** — corrige a doc na mesma mudanca.
 | [`../.env.example`](../.env.example) | todas as variaveis `AYA_*` do nucleo, comentadas |
 | [`perfil.md`](perfil.md) | perfil: `profile.toml`, pacote `Capability`, secoes de config do dominio |
 | [`automacoes-e-rotinas.md`](automacoes-e-rotinas.md) | automacoes com horario, rotinas continuas e proatividade |
-| [`prompt-correcoes.md`](prompt-correcoes.md) | spec ativa (nao aplicada): lembretes perdidos, `always` por sessao, truncamento do `bash` |
-| [`comparacao-agentes-chat.md`](comparacao-agentes-chat.md) | o que a Aya faz que um chat comum nao faz |
+| [`prompt-correcoes.md`](prompt-correcoes.md) | backlog tecnico ativo: lembretes perdidos, `always` por sessao, truncamento do `bash` |
+
+## Planos
+
+| Arquivo | Estado |
+|---|---|
+| [`plans/2026-12-06-arquitetura-v2.md`](plans/2026-12-06-arquitetura-v2.md) | **plano vivo.** Contrato de perfil (`Perfil`/`api`/`PROTOCOL=2`), fim do espelho, E0-E9 |
+| [`refatoracao.md`](refatoracao.md) | fases tecnicas F0-F7 do motor. Referencia, nao cronograma — leia o cabecalho de status primeiro |
+| [`plans/2026-12-05-recriar-do-zero.md`](plans/2026-12-05-recriar-do-zero.md) | spec de reconstrucao. **Nao seguir como instrucao**: a decisao foi evoluir, nao reescrever (ver §2 da v2) |
+| [`plans/2026-12-05-enxugar-testes.md`](plans/2026-12-05-enxugar-testes.md) | proposta de forma da suite (parcialmente executada na branch `poda-testes`) |
+
+## Onde foi parar o resto
+
+Removido em 2026-12-06 por ser historico de um produto que nao existe mais neste
+repo (duas maquinas, `mini`, SSH, deploy por timer) ou comparativo datado:
+`docs/acesso-mini.md`, `docs/limpeza-plano.md`, `docs/memoria-plano.md`,
+`docs/memoria-checkin-18h.md`, `docs/readme-antigo.md`,
+`docs/comparacao-agentes-chat.md`.
+
+O historico de sessoes do produto (35 planos de 2026-11/12) vive no repo do
+perfil, em `Aya-pessoal/docs/historico/` — com um `README.md` que diz o que ja
+foi decidido e nao se reabre.
 
 O nucleo e generico de proposito: Agenda, backlog, estudos, carteira e
 vocabulario de uma pessoa **nao** estao neste repositorio — entram pelo perfil
