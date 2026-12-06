@@ -31,10 +31,21 @@ from dataclasses import dataclass, field
 from typing import Any
 
 # Pacote que o repo privado instala/versiona com o perfil pessoal.
+# Continua sendo o default do caminho por nome; com o entry point em uso ele e'
+# so' compatibilidade (sai na E8).
 DEFAULT_PROFILE = "aya_personal"
 
 # Variavel que troca (ou desliga, com "") o perfil carregado.
 PROFILE_ENV = "AYA_PROFILE"
+
+# Grupo de entry point que um perfil instalado declara no proprio pyproject:
+#
+#     [project.entry-points."aya.profiles"]
+#     pessoal = "aya_personal"
+#
+# `uv pip install` basta: sem `sys.path` na mao, sem shim por symlink, sem
+# `AYA_PROFILE` apontando para nome de modulo.
+ENTRY_POINT_GROUP = "aya.profiles"
 
 
 @dataclass(frozen=True)
@@ -151,28 +162,36 @@ def configure(cfg: Any) -> None:
 
 
 def ensure_loaded() -> None:
-    """Importa o perfil uma vez. Ausente = nucleo puro, sem erro."""
+    """Importa o perfil uma vez. Ausente = nucleo puro, sem erro.
+
+    Duas portas, nesta ordem:
+
+    1. ``AYA_PROFILE`` (nome do pacote) — override explicito. So' a variavel
+       AUSENTE tenta a descoberta: ``""`` desliga o perfil e e' o que a suite
+       do repo publico usa;
+    2. entry point ``aya.profiles`` — o caminho normal de producao. O perfil
+       declara `[project.entry-points."aya.profiles"]` e `uv pip install`
+       basta; nada de `sys.path`, shim por symlink ou nome de modulo no
+       ambiente (``docs/plans/2026-12-06-arquitetura-v2.md`` §3.3).
+    """
     global _LOADED, _PROFILE
     if _LOADED:
         return
     _LOADED = True
 
-    # `AYA_PROFILE=""` desliga o perfil; so a variavel AUSENTE usa o padrao.
-    # (O `or` de antes transformava "" no pacote padrao e o repo publico
-    # carregaria `aya_personal` se ele estivesse instalado.)
     bruto = os.environ.get(PROFILE_ENV)
-    package = (DEFAULT_PROFILE if bruto is None else bruto).strip()
-    if not package:
+    if bruto is not None:
+        module = _importar_por_nome(bruto.strip())
+    else:
+        module = _importar_por_entry_point()
+        if module is None:
+            # Compatibilidade com a instalacao antiga: `aya_personal` instalado
+            # como pacote normal (sem entry point declarado). Ganha aviso para
+            # o dono migrar e sai na E8.
+            module = _importar_por_nome(DEFAULT_PROFILE)
+    if module is None:
         return
-    try:
-        module = importlib.import_module(package)
-    except ModuleNotFoundError as exc:
-        # Pacote do perfil ausente e o caso normal do repo publico. Erro de
-        # import *dentro* do perfil e bug do perfil: sobe, nao pode passar
-        # silencioso (seria o app rodando sem metade das capacidades).
-        if str(exc.name or "") != _root(package):
-            raise
-        return
+
     registrar = getattr(module, "register", None)
     if callable(registrar):
         registrar()
@@ -188,6 +207,56 @@ def ensure_loaded() -> None:
 
     # Fora do pacote do perfil: um perfil pode ser so TOML (sem codigo) e
     # declarar comandos em `[interface]`. Nada a fazer aqui nesse caso.
+
+
+def _importar_por_nome(package: str) -> Any | None:
+    """Perfil pelo nome do modulo (override `AYA_PROFILE` ou legado)."""
+    if not package:
+        return None
+    try:
+        return importlib.import_module(package)
+    except ModuleNotFoundError as exc:
+        # Pacote do perfil ausente e o caso normal do repo publico. Erro de
+        # import *dentro* do perfil e bug do perfil: sobe, nao pode passar
+        # silencioso (seria o app rodando sem metade das capacidades).
+        if str(exc.name or "") != _root(package):
+            raise
+        return None
+
+
+def _importar_por_entry_point() -> Any | None:
+    """Perfil instalado como distribuicao com entry point ``aya.profiles``.
+
+    Devolve ``None`` quando nenhum perfil declarou o grupo (o caso do repo
+    publico). Grupo com mais de um entry point e' erro do ambiente: o motor
+    carrega **um** perfil, e adivinhar qual seria pior que falhar.
+    """
+    from importlib import metadata
+
+    try:
+        pontos = list(metadata.entry_points(group=ENTRY_POINT_GROUP))
+    except Exception:  # metadata indisponivel: cai no caminho por nome
+        return None
+    if not pontos:
+        return None
+    if len(pontos) > 1:
+        nomes = ", ".join(sorted(p.name for p in pontos))
+        raise RuntimeError(
+            f"mais de um perfil instalado para {ENTRY_POINT_GROUP}: {nomes}. "
+            "Desinstale um ou escolha com AYA_PROFILE=<nome do entry point>."
+        )
+    ponto = pontos[0]
+    try:
+        carregado = ponto.load()
+    except Exception:
+        # Entry point quebrado e' bug do perfil: sobe, nao vira "sem perfil".
+        raise
+    # O entry point aponta para o **modulo** (`aya_personal:register` carrega a
+    # funcao; `aya_personal` carrega o pacote). O motor quer o modulo, porque
+    # le `register` e `boot` dele.
+    if not inspect.ismodule(carregado):
+        carregado = importlib.import_module(carregado.__module__)
+    return carregado
 
 
 def _install_commands() -> None:
@@ -413,6 +482,7 @@ def orchestrator_base(base: type) -> type:
 
 __all__ = [
     "DEFAULT_PROFILE",
+    "ENTRY_POINT_GROUP",
     "PROFILE_ENV",
     "Capability",
     "automations",

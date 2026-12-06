@@ -70,3 +70,10 @@ ignore = [
   "ASYNC240", # operacoes locais de pathlib sao triviais neste CLI
   "E501",     # largura tratada pelo formatador
 ]
+
+[tool.hatch.build.targets.wheel.force-include]
+# `py.typed` (PEP 561) e' o que faz `mypy` de quem depende do motor LER os
+# tipos em vez de tratar `aya.*` como `Any`. Ficou faltando enquanto o perfil
+# carregava uma copia de `aya/` como fonte; com o perfil instalado como
+# dependencia, sem esta marcacao o contrato inteiro vira `Any` do lado de fora.
+"aya/py.typed" = "aya/py.typed"

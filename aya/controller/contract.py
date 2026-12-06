@@ -117,8 +117,11 @@ class OrchestratorContract(ABC):
     _scheduler_task: asyncio.Task[None] | None
     _retry_plan: dict[str, tuple[float, int]]
     _backlog_worker: Any
-    # Colecao de pendencias: o perfil sobrescreve; o nucleo nao tem uma.
-    pending_create: Any
+    # `pending_create` NAO entra aqui de proposito: o nucleo acessa por
+    # `getattr(motor, "pending_create", None)` em `agent/tools/pendencias.py`,
+    # porque o corpo e' do perfil (`Capability.pending_label`). Declarar o
+    # atributo do nada — anotacao que ninguem le no nucleo — ainda colidia com
+    # o metodo do perfil no mypy (`Cannot determine type`).
     _proactive_count: int
     _proactive_day: date
     _last_proactive: float
