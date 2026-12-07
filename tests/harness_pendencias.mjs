@@ -50,7 +50,7 @@ globalThis.document = {
   activeElement: null,
 };
 for (const id of ["pendencias-tela", "pendencias-resumo", "pendencias-atualizar",
-                  "pendencias-chat", "pendencias-fechar", "pendencias-card"]) {
+                  "pendencias-chat", "pendencias-card"]) {
   const no = new NoFalso("div");
   no.id = id;
   porId.set(id, no);

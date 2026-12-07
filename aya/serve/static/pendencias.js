@@ -1062,8 +1062,6 @@ export function montar() {
   if (atualizar.addEventListener) {
     atualizar.addEventListener("click", (evento) => sincronizar(evento.currentTarget));
   }
-  const fechar = porId("pendencias-fechar");
-  if (fechar.addEventListener) fechar.addEventListener("click", () => voltarAoChat());
   const voltar = porId("pendencias-chat");
   if (voltar.addEventListener) voltar.addEventListener("click", () => voltarAoChat());
 }

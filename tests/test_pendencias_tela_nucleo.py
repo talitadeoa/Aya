@@ -122,11 +122,12 @@ def test_realce_roda_depois_do_redesenho():
 
 def test_index_tem_a_view_e_o_card_das_pendencias():
     texto = _html()
-    # A view completa (header.tela + resumo + fechar + container).
+    # A view completa (header.tela + resumo + container).
     assert 'id="view-pendencias"' in texto
     assert 'id="pendencias-tela"' in texto
     assert 'id="pendencias-resumo"' in texto
-    assert 'id="pendencias-fechar"' in texto
+    # O "x" do canto saiu: fechar e' o "voltar ao chat" do header.
+    assert 'id="pendencias-fechar"' not in texto
     # O slot do card no aside fica vazio no HTML (quem desenha e' o modulo).
     assert '<div id="pendencias-card"></div>' in texto
     # O hash e' do nucleo: `telaAtual()` le desse mapa.
