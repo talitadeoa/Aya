@@ -35,7 +35,7 @@ let irParaTela = () => {};
 let voltarAoChat = () => {};
 let cartao = (opcoes) => null;
 // Rotulo da colecao, do motor (`GET /pendencias`). O perfil pode trocar por
-// `Capability.pending_label`; sem perfil, o padrao continua "Pendências".
+// `Capability.pending_label`; sem perfil, o padrao do nucleo continua "Pendências".
 let rotulo = "Pendências";
 
 /** Estado da tela (modulo-level: a tela e a unica dona dele). */
@@ -136,9 +136,6 @@ async function sincronizar(botao) {
   botao.textContent = "consultando…";
   try {
     const resultado = await api("/pendencias/sync", { method: "POST", body: "{}" });
-    // O sync le os `.md`: grava, move (titulo/arquivo renomeado) e apaga o
-    // que saiu das fontes. A mensagem diz o que mudou, senao a pessoa clica
-    // em "atualizar" e nao entende por que a lista encolheu.
     const partes = [
       (resultado.pages || 0) + " arquivo(s)",
       (resultado.inserted || 0) + " novo(s)",
@@ -204,15 +201,82 @@ function tag(item) {
   return el("span", { class: "tag " + classe }, rotuloStatus);
 }
 
-/** Linha de um item: texto + status/PR/acao na linha de baixo.
+/** Constroi o botao/acao principal de um item. */
+function acaoPrincipal(item, { executavel, concluivel }) {
+  if (concluivel) {
+    return el("button", {
+      class: "pill acao-principal",
+      type: "button",
+      title: "marcar como feito (o .md ganha `- [x]`)",
+      onclick: (evento) => concluir(item, evento.currentTarget),
+    }, "concluir");
+  }
+  if (executavel) {
+    return el("button", {
+      class: "pill acao-principal",
+      type: "button",
+      title: "enviar este item ao pi (o executor do projeto decide o quê)",
+      onclick: (evento) => executar(item, evento.currentTarget),
+    }, "executar");
+  }
+  return null;
+}
+
+/** Constroi as acoes secundarias (copiar, esforço). */
+function acoesSecundarias(item, local) {
+  const artefato = texto(item.artifact);
+  const seletorEsforco = el("select", {
+    class: "esforco-sel",
+    title: "esforço do item (vai para o prompt do pi)",
+    onchange: (evento) => marcarEsforco(item, evento.target.value),
+  }, Object.entries(ESFORCOS).map(([valor, rotuloEsforco]) =>
+    el("option", {
+      value: valor,
+      ...(texto(item.size) === valor ? { selected: "selected" } : {}),
+    }, rotuloEsforco)));
+
+  const copiar = artefato
+    ? el("button", {
+        class: "pill icone",
+        type: "button",
+        title: "copiar o caminho do entregável: " + artefato,
+        onclick: () => copiarCaminho(artefato),
+      }, "⎘")
+    : null;
+
+  // Na tela grande, mostra as ações lado a lado; no card, agrupa num menu.
+  if (local === "card") {
+    const opcoes = [];
+    if (copiar) opcoes.push(el("option", { value: "copiar" }, "copiar caminho"));
+    opcoes.push(el("option", { value: "" }, "esforço: " + (ESFORCOS[item.size] || item.size || "—")));
+    Object.entries(ESFORCOS).forEach(([valor, rotuloEsforco]) => {
+      opcoes.push(el("option", { value: "esforco:" + valor }, "  → " + rotuloEsforco));
+    });
+
+    const menu = el("select", {
+      class: "pill menu-acoes",
+      title: "mais ações",
+      onchange: (evento) => {
+        const valor = evento.target.value;
+        evento.target.value = "";
+        if (valor === "copiar") copiarCaminho(artefato);
+        if (valor.startsWith("esforco:")) marcarEsforco(item, valor.split(":")[1]);
+      },
+    }, el("option", { value: "" }, "···"), ...opcoes);
+    return [menu];
+  }
+
+  return [copiar, seletorEsforco].filter(Boolean);
+}
+
+/** Linha de um item: cabecalho + meta + acoes.
  *
- * Duas linhas de proposito: no aside (320px) o titulo ocupa a largura toda e
- * o status nao espreme o texto em uma palavra por linha.
+ * No card (estreito) a meta fica escondida e as acoes secundarias viram um
+ * menu "···". Na tela, tudo aparece em blocos separados para ler sem pressa.
  */
-function linha(item) {
+function linha(item, local) {
   const { chave } = itemStatus(item);
   const ocupado = chave === "queued" || chave === "running";
-  // `manual` nao e despachado: o botao vira "concluir" (fecha no `.md`).
   const manual = texto(item.executor) === "manual";
   const executavel = !manual && (chave === "pending" || chave === "failed");
   const concluivel = manual && (chave === "pending" || chave === "failed");
@@ -233,50 +297,35 @@ function linha(item) {
   const erro = item.status === "failed" && item.error
     ? el("span", { class: "erro", title: texto(item.error) }, texto(item.error))
     : null;
-  return el("li", { "data-id": texto(item.id) },
-    el("span", { class: "texto" },
-      texto(item.title),
-      esforco ? el("span", { class: "esforco" }, esforco) : null,
-      detalhe ? el("small", { title: detalhe }, detalhe) : null),
-    el("span", { class: "meta" },
-      tag(item),
-      erro,
-      el("span", { class: "acoes" },
+
+  const cabecalho = el("div", { class: "item-cabecalho" },
+    el("span", { class: "texto", title: texto(item.title) }, texto(item.title)),
+    local === "card" ? tag(item) : null,
+  );
+
+  const temMeta = esforco || detalhe || pr || erro;
+  const meta = local !== "card" && temMeta
+    ? el("div", { class: "item-meta" },
+        esforco ? el("span", { class: "esforco" }, esforco) : null,
+        detalhe ? el("small", { title: detalhe }, detalhe) : null,
         pr,
-        artefato
-          ? el("button", {
-              class: "pill",
-              type: "button",
-              title: "copiar o caminho do entregável",
-              onclick: () => copiarCaminho(artefato),
-            }, "arquivo")
-          : null,
-        executavel
-          ? el("button", {
-              class: "pill",
-              type: "button",
-              title: "enviar este item ao pi (o executor do projeto decide o quê)",
-              onclick: (evento) => executar(item, evento.currentTarget),
-            }, "executar")
-          : null,
-        concluivel
-          ? el("button", {
-              class: "pill",
-              type: "button",
-              title: "marcar como feito (o .md ganha `- [x]`)",
-              onclick: (evento) => concluir(item, evento.currentTarget),
-            }, "concluir")
-          : null,
-        !manual ? el("select", {
-            class: "esforco-sel",
-            title: "esforço do item (vai para o prompt do pi)",
-            onchange: (evento) => marcarEsforco(item, evento.target.value),
-          }, Object.entries(ESFORCOS).map(([valor, rotuloEsforco]) =>
-            el("option", {
-              value: valor,
-              ...(texto(item.size) === valor ? { selected: "selected" } : {}),
-            }, rotuloEsforco))) : null,
-        ocupado ? el("span", { class: "dica" }, "aguarde") : null)),
+        erro,
+      )
+    : null;
+
+  const principal = acaoPrincipal(item, { executavel, concluivel });
+  const acoes = el("div", { class: "item-acoes" },
+    local !== "card" ? tag(item) : null,
+    principal,
+    ...(local !== "card" ? acoesSecundarias(item, local) : []),
+    ocupado && local !== "card" ? el("span", { class: "dica" }, "aguarde") : null,
+    local === "card" ? acoesSecundarias(item, local) : null,
+  );
+
+  return el("li", { "data-id": texto(item.id) },
+    cabecalho,
+    meta,
+    acoes,
   );
 }
 
@@ -371,7 +420,7 @@ function grupoDoProjeto(grupo, { local }) {
     .map(([chave, total]) => {
       const [rotuloStatus, classe, curto] = STATUS[chave] || [chave, "", chave];
       return el("span", { class: classe === "err" ? "erro-contagem" : "",
-                                      title: rotuloStatus + ": " + total },
+                          title: rotuloStatus + ": " + total },
         (local === "card" ? curto : rotuloStatus) + " " + total);
     });
   const aberto = chaveEstado in estado.grupos
@@ -405,7 +454,7 @@ function grupoDoProjeto(grupo, { local }) {
       ? el("p", { class: "descricao" }, texto(grupo.descricao))
       : null,
     itens.length
-      ? el("ul", {}, itens.map(linha))
+      ? el("ul", {}, itens.map((item) => linha(item, local)))
       : el("p", { class: "vazio" }, "nenhum item neste projeto"),
   );
   // Apagar o projeto: so' onde ele existe de verdade (arquivo ou registro).
@@ -582,8 +631,6 @@ function corpo(dados, { local }) {
     title: "projeto do item novo",
     onchange: (evento) => {
       rascunho.projeto = evento.target.value;
-      // Redesenha para a linha "definir repositorio" aparecer/sumir sem
-      // depender de outro evento (o foco volta no `pintar`).
       pintar(estado.dados);
     },
   }, (projetos.length ? projetos : ["chat"]).map((nome) =>
@@ -595,7 +642,7 @@ function corpo(dados, { local }) {
     id: "pendencias-novo-" + local,
     type: "text",
     value: rascunho.texto,
-    placeholder: "novo item (texto ou voz)…",
+    placeholder: "novo item…",
     "aria-label": "novo item das pendências",
     oninput: (evento) => { rascunho.texto = evento.target.value; },
   });
@@ -796,18 +843,11 @@ function corpo(dados, { local }) {
       el("button", { class: "pill", type: "button", onclick: adicionar }, "adicionar")),
     el("div", { class: "projeto-acoes" },
       el("button", { class: "pill", type: "button", onclick: alternarProjeto },
-        estado.projetoAberto ? "fechar projeto" : "novo/editar projeto"),
-      el("span", { class: "dica" },
-        "projeto = tipo + executor: PR no GitHub, arquivo na pasta, ou só a lista")),
+        estado.projetoAberto ? "fechar projeto" : "novo/editar projeto")),
     corpoProjeto,
-    dados.fontes && dados.fontes.length
-      ? el("p", { class: "dica" },
-          "os arquivos .md são a fonte: apagar um deles apaga o projeto aqui; "
-          + "renomear o título (# …) ou o arquivo move o grupo.")
-      : null,
     dados.prune_days
       ? el("p", { class: "dica" },
-          "itens concluídos somem daqui depois de " + dados.prune_days + " dias.")
+          "concluídos somem em " + dados.prune_days + " dias.")
       : null,
   );
 }
@@ -864,29 +904,83 @@ aside #pendencias-card .topo .resumo {
 .pendencias-card .contagem .erro-contagem { color: var(--err); }
 .pendencias-card ul { list-style: none; margin: 0; padding: 4px 10px 10px; display: flex;
                    flex-direction: column; gap: 6px; }
-/* \`flex-wrap\` + base em \`ch\`: no aside (320px) o texto desce para a linha de
-   baixo em vez de quebrar uma palavra por linha. */
-.pendencias-card li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
-                   font-size: 13px; padding: 6px 8px; border-radius: 8px;
+/* Cada item e' um bloco de 3 linhas (titulo, meta, acoes) que se adapta. */
+.pendencias-card li { display: flex; flex-direction: column; gap: 4px;
+                   font-size: 13px; padding: 8px 10px; border-radius: 8px;
                    background: var(--panel); }
-.pendencias-card li .texto { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
-.pendencias-card li .texto small { display: block; color: var(--dim); font-size: var(--fs-xs);
-                                font-family: var(--mono); margin-top: 2px; }
-.pendencias-card li .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-                         flex: 1 1 auto; min-width: 0; }
-.pendencias-card li .meta .erro { flex: 1 1 100%; order: 3; }
-.pendencias-card li .acoes { display: flex; gap: 6px; align-items: center; flex-shrink: 0;
-                          margin-left: auto; order: 2; }
-.pendencias-card li button { padding: 2px 10px; font-size: var(--fs-xs); }
+/* Tela aberta: mais ar entre as linhas do item. */
+.pendencias-card.pendencias-tela li .item-cabecalho,
+.pendencias-card.pendencias-tela li .item-meta,
+.pendencias-card.pendencias-tela li .item-acoes { gap: 10px; }
+.pendencias-card.pendencias-tela li .item-cabecalho { margin-bottom: 2px; }
+.pendencias-card.pendencias-tela li .item-acoes { margin-top: 2px; }
+.pendencias-card li .item-cabecalho {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+.pendencias-card li .item-cabecalho .texto {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-weight: 500;
+}
+.pendencias-card li .item-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  min-width: 0; color: var(--dim);
+}
+.pendencias-card li .item-meta small {
+  font-family: var(--mono); font-size: var(--fs-xs);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
+}
+.pendencias-card li .item-meta .esforco {
+  font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: 999px;
+  padding: 0 6px;
+}
+.pendencias-card li .item-meta .erro {
+  flex: 1 1 100%; color: var(--err); font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+.pendencias-card li .item-acoes {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+}
+.pendencias-card li .acao-principal {
+  font-weight: 600; padding: 2px 10px;
+}
+.pendencias-card li .acao-principal:hover {
+  border-color: var(--accent); color: var(--accent);
+}
+.pendencias-card li .pill.icone {
+  padding: 2px 8px; font-size: var(--fs-xs);
+}
+.pendencias-card li .menu-acoes {
+  padding: 2px 8px; font-size: var(--fs-xs);
+  background: var(--bg); color: var(--fg); border: 1px solid var(--line);
+  border-radius: var(--raio-total); cursor: pointer;
+}
+.pendencias-card li select.esforco-sel {
+  padding: 1px 4px; font-size: var(--fs-xs);
+  border-radius: 6px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--dim);
+}
 .pendencias-card li .pr { font-size: var(--fs-xs); color: var(--accent-txt); }
-.pendencias-card li .erro { color: var(--err); font-size: var(--fs-xs); overflow-wrap: anywhere;
-                         display: block; }
 /* Na tela propria (#pendencias) o corpo nao e um cartao: ja esta dentro de uma
    view com padding e cada projeto tem a sua borda. */
 .pendencias-card.pendencias-tela { border: 0; padding: 0; background: none; }
+/* Projetos na tela aberta precisam de ar: sem isso eles grudam uns nos outros. */
+.pendencias-card.pendencias-tela details.projeto { margin-bottom: 14px; }
+.pendencias-card.pendencias-tela details.projeto:last-child { margin-bottom: 0; }
+.pendencias-card.pendencias-tela ul { gap: 10px; padding: 10px 12px 14px; }
+.pendencias-card.pendencias-tela li { gap: 10px; padding: 12px 14px; }
 /* Na tela (#pendencias) nao ha cabecalho de card: o header.tela do nucleo
    mostra o titulo e os botoes. */
 .pendencias-card .novo { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+/* Tela aberta: o form de novo item ganha uma caixa propria, separado da lista. */
+.pendencias-card.pendencias-tela .novo {
+  margin-top: 14px; padding: 14px; gap: 10px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+}
+.pendencias-card.pendencias-tela .novo input { flex: 1 1 20ch; }
+.pendencias-card.pendencias-tela .projeto-acoes {
+  margin-top: 14px; padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
 /* Aside estreito: o campo ocupa a linha toda; seletor e botao dividem a de
    baixo, sem cortar o "adicionar" na borda. */
 aside .pendencias-card .novo input { order: -1; flex: 1 1 100%; }
@@ -896,13 +990,6 @@ aside .pendencias-card .novo select { flex: 1 1 auto; min-width: 0; }
 .pendencias-card .novo input { flex: 1 1 10ch; min-width: 0; padding: 6px 9px; border-radius: 8px;
                             border: 1px solid var(--line); background: var(--bg); color: var(--fg);
                             font: inherit; font-size: 12.5px; }
-/* Esforco do item (a tag [rapido]/[longo] do .md) e seletor no item. */
-.pendencias-card li .esforco { margin-left: 6px; font-size: var(--fs-xs); color: var(--dim);
-                            border: 1px solid var(--line); border-radius: 999px;
-                            padding: 0 6px; }
-.pendencias-card li select.esforco-sel { padding: 1px 4px; font-size: var(--fs-xs);
-                                      border-radius: 6px; border: 1px solid var(--line);
-                                      background: var(--bg); color: var(--dim); }
 /* Executor no summary do projeto: diz o que "executar" vai fazer. */
 .pendencias-card details.projeto > summary .executor {
   font-family: var(--mono); font-size: 10px; color: var(--dim);
@@ -918,6 +1005,9 @@ aside .pendencias-card .novo select { flex: 1 1 auto; min-width: 0; }
 .pendencias-card .projeto-novo { display: flex; flex-direction: column; gap: 6px;
                               border: 1px solid var(--line); border-radius: 10px;
                               padding: 8px; background: var(--bg); }
+/* Tela aberta: mais ar no formulario de projeto. */
+.pendencias-card.pendencias-tela .projeto-novo { gap: 12px; padding: 14px; }
+.pendencias-card.pendencias-tela .projeto-novo .linha { gap: 10px; }
 .pendencias-card .projeto-novo .linha { display: flex; gap: 6px; flex-wrap: wrap;
                                      align-items: center; }
 .pendencias-card .projeto-novo input,
