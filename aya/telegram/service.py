@@ -37,27 +37,63 @@ _SHELL_TOOLS = frozenset({"bash", "write", "edit"})
 _THINKING_COMMANDS = {"/pensando", "/pensar", "/thinking", "/raciocinio", "/raciocínio"}
 
 
-# Menu de comandos no botao ``/`` do chat. Alem destes, o bot responde a
-# comandos livres; a lista so torna os principais visiveis e descritinhos.
-_COMMANDS_MENU = [
-    ("ajuda", "lista dos comandos"),
-    ("status", "servidor, modelo, sessão e voz"),
-    ("tokens", "consumo de tokens por turno e total"),
-    ("novo", "nova conversa, contexto zerado"),
-    ("modelo", "lista ou troca o modelo"),
-    ("modo", "troca a persona (modo)"),
-    ("buscar", "pesquisa no Second Brain"),
-    ("nota", "lê uma nota do Second Brain"),
-    ("tarefas", "lista/sincroniza tarefas"),
-    ("metas", "painel de foco e metas"),
-    ("sonhar", "gera o sonho do dia"),
-    ("lembrar", "cria um lembrete"),
-    ("audiobook", "narra um PDF/TXT ou texto colado"),
-    ("audiobooks", "gera os audiobooks da pasta"),
-    ("proativo", "liga/desliga a iniciativa"),
-    ("pensando", "mostra/oculta o raciocínio"),
-    ("sair", "encerra"),
-]
+# Comandos do menu do botao ``/`` do chat. A descricao NAO mora aqui: sai do
+# catalogo unico (``controller/command_catalog.py``), senao o menu do Telegram
+# mentia sobre o nucleo (``/tarefas`` e ``/metas`` sao do perfil e saiam no
+# menu de qualquer instalacao). Ordem = o que mais se usa no chat.
+_MENU_COMMANDS = (
+    "/ajuda",
+    "/status",
+    "/novo",
+    "/modelo",
+    "/modo",
+    "/pensando",
+    "/lembrar",
+    "/lembretes",
+    "/buscar",
+    "/nota",
+    "/pendencias",
+    "/sonhar",
+    "/audiobook",
+    "/audiobooks",
+    "/proativo",
+    "/sair",
+)
+
+
+def commands_menu(extra: tuple[Any, ...] = ()) -> list[tuple[str, str]]:
+    """Menu do Telegram: catalogo do nucleo + comandos do perfil.
+
+    O nome vai sem a barra (e o que a API espera) e a primeira ocorrencia vence
+    -- ``/novo · /nova`` entra como ``novo``. Comando do perfil entra no fim,
+    com a descricao que ele publicou.
+    """
+    from aya.controller.command_catalog import all_commands
+
+    por_nome: dict[str, str] = {}
+    for command in all_commands():
+        nome = command.names[0].lstrip("/")
+        por_nome.setdefault(nome, command.summary)
+    menu: list[tuple[str, str]] = []
+    vistos: set[str] = set()
+    for usage in _MENU_COMMANDS:
+        nome = usage.lstrip("/")
+        descricao = por_nome.get(nome)
+        if descricao is None:
+            continue
+        # O menu do Telegram corta em 256 chars; encurta a descricao.
+        limpo = descricao.strip()
+        if len(limpo) > 60:
+            limpo = limpo[:57].rstrip() + "…"
+        menu.append((nome, limpo.replace("/", "")))
+        vistos.add(nome)
+    for command in extra:
+        nome = str(command.names[0]).lstrip("/")
+        if nome in vistos:
+            continue
+        menu.append((nome, str(command.summary)[:60]))
+        vistos.add(nome)
+    return menu
 
 
 def telegram_permission(cfg: TelegramConfig) -> Callable[[str, list[str]], str]:
@@ -102,7 +138,14 @@ class TelegramService:
         transcriber: WhisperTranscriber,
         ui: Any,
         logger: logging.Logger,
+        captura: Any,
     ):
+        """``captura`` e a UI que o motor usa para escrever (quem monta o app
+        escolhe: no Telegram, uma UI que acumula texto em vez de descartar).
+
+        O import dela fica com o CLI, nao aqui: quem monta a interface nao e o
+        canal (ver ``tests/test_camadas.py``).
+        """
         self.cfg = cfg
         self.orchestrator = orchestrator
         self.client = client
@@ -112,9 +155,22 @@ class TelegramService:
         self._chat_id: str | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
         self._background: set[asyncio.Task] = set()
+        # Saida dos comandos de barra. O comando escreve em ``ui.*`` e devolve
+        # texto vazio; sem esta captura o chat recebia "Concluído." para
+        # /status, /ajuda, /lembretes... (a UI quiet descarta tudo).
+        self._captura = captura
+        # Ultimo id de ``records`` antes do turno: o que vier depois e arquivo
+        # novo que merece aviso no chat.
+        self._marco_records = 0
         ganchos = getattr(getattr(orchestrator, "client", None), "set_canal", None)
         if callable(ganchos):
             ganchos(audiobook_watch=self._watch_audiobook)
+
+    def _menu(self) -> list[tuple[str, str]]:
+        """Menu do botao ``/``: catalogo do nucleo + comandos do perfil."""
+        from aya import capabilities
+
+        return commands_menu(capabilities.commands())
 
     async def run(self) -> None:
         self._loop = asyncio.get_running_loop()
@@ -128,7 +184,7 @@ class TelegramService:
             # O loop de getUpdates abaixo ja trata falha com backoff.
             self.logger.warning("getMe falhou no boot: %s", exc)
         try:
-            await self.client.set_my_commands(_COMMANDS_MENU)
+            await self.client.set_my_commands(self._menu())
         except TelegramError as exc:
             # Se falhar (rede/API), nao derruba o boot: o bot continua, so
             # sem o menu; a proxima subida tenta de novo.
@@ -216,13 +272,46 @@ class TelegramService:
             self.logger.debug("falha ao salvar o offset", exc_info=True)
 
     def _allowed(self, chat_id: Any) -> bool:
+        """Chat autorizado: ``allowed_chat_id`` ou o primeiro que falou.
+
+        Sem chat fixado no TOML, o primeiro que fala vira o dono. Isso **fica no
+        banco** (``telegram:chat_id``): antes era so memoria e o id se perdia a
+        cada restart -- o offset sim era salvo, entao a mensagem nao voltava e o
+        dono nunca mais era reconhecido.
+        """
         allowed = str(self.cfg.telegram.allowed_chat_id or "").strip()
         if allowed:
             return str(chat_id) == allowed
         if self._chat_id is None:
+            self._chat_id = self._ler_chat_salvo()
+        if self._chat_id is None:
             self._chat_id = str(chat_id)
+            self._salvar_chat(self._chat_id)
             self.ui.info(f"chat autorizado automaticamente: {self._chat_id}")
+            self.logger.info("telegram: chat %s adotado e salvo no banco", self._chat_id)
         return str(chat_id) == self._chat_id
+
+    def _ler_chat_salvo(self) -> str | None:
+        store = getattr(self.orchestrator, "store", None)
+        get_meta = getattr(store, "get_meta", None)
+        if not callable(get_meta):
+            return None
+        try:
+            valor = get_meta("telegram:chat_id")
+        except Exception:  # pragma: no cover - schema de outra versao
+            self.logger.debug("chat salvo indisponivel", exc_info=True)
+            return None
+        return str(valor) if valor else None
+
+    def _salvar_chat(self, chat_id: str) -> None:
+        store = getattr(self.orchestrator, "store", None)
+        set_meta = getattr(store, "set_meta", None)
+        if not callable(set_meta):
+            return
+        try:
+            set_meta("telegram:chat_id", chat_id)
+        except Exception:  # pragma: no cover - nunca derruba o canal
+            self.logger.debug("falha ao salvar o chat adotado", exc_info=True)
 
     async def _handle_update(self, update: dict[str, Any]) -> None:
         message = update.get("message") or {}
@@ -276,6 +365,8 @@ class TelegramService:
         # gancho e ligado aqui e desligado no finally, senao uma reacao de
         # outro turno marcaria a mensagem errada.
         self._bind_reaction(message.get("message_id"), chat_id)
+        banco = getattr(self.orchestrator, "store", None)
+        self._marcar_records(banco)
         try:
             stream = getattr(self.orchestrator, "answer_stream", None)
             if sink is not None and callable(stream):
@@ -289,6 +380,12 @@ class TelegramService:
             self._bind_reaction(None, None)
             if sink is not None:
                 await sink.aclose()
+        # Comando de barra devolve "" e escreve na UI: e essa saida que a
+        # pessoa do outro lado do chat precisa ver.
+        saida = self._captura.drain()
+        if saida:
+            answer = f"{saida}\n\n{answer}" if answer else saida
+        await self._anunciar_retorno(chat_id, banco)
 
         if answer:
             await self.client.send_message(answer, chat_id=chat_id)
@@ -299,7 +396,54 @@ class TelegramService:
                 f"Não consegui responder: {self.orchestrator.last_error}", chat_id=chat_id
             )
         else:
+            # So chega aqui sem texto E sem saida de comando: o turno realmente
+            # nao produziu nada.
             await self.client.send_message("Concluído.", chat_id=chat_id)
+
+    def _retornos_pendentes(self, store: Any) -> set[str]:
+        """Arquivos registrados no projeto desde o marco do turno.
+
+        Uma relacao em Markdown pedida no chat ("faz a lista dos bancos")
+        morria no disco: a resposta vinha vazia e o chat dizia "Concluído.".
+        Sem store (teste, CLI) devolve vazio.
+        """
+        if store is None:
+            return set()
+        listar = getattr(store, "record_paths", None)
+        if not callable(listar):
+            return set()
+        try:
+            return {str(item) for item in listar(after_id=self._marco_records)}
+        except Exception:  # pragma: no cover - schema de outra versao
+            self.logger.debug("registros do turno indisponiveis", exc_info=True)
+            return set()
+
+    def _marcar_records(self, store: Any) -> None:
+        """Marco do turno: so o que for registrado depois disto e "novo"."""
+        ultimo = getattr(store, "last_record_id", None)
+        if not callable(ultimo):
+            self._marco_records = 0
+            return
+        try:
+            self._marco_records = int(ultimo())
+        except Exception:  # pragma: no cover
+            self._marco_records = 0
+
+    async def _anunciar_retorno(self, chat_id: Any, store: Any) -> None:
+        """Avisa no chat o arquivo que o turno criou (falha nao derruba o chat)."""
+        novos = sorted(self._retornos_pendentes(store))
+        if not novos:
+            return
+        if len(novos) > 5:
+            resumo = "\n".join(novos[:5]) + f"\n… e mais {len(novos) - 5}"
+        else:
+            resumo = "\n".join(novos)
+        try:
+            await self.client.send_message(
+                f"📄 arquivo(s) no projeto:\n{resumo}", chat_id=chat_id
+            )
+        except TelegramError as exc:
+            self.logger.debug("aviso de arquivo novo falhou: %s", exc)
 
     def _bind_reaction(self, message_id: Any, chat_id: Any) -> None:
         """Liga/desliga o gancho da ferramenta `reagir` para este turno.

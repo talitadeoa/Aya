@@ -144,6 +144,7 @@ async def _serve_command(
 
 
 async def _rodar_telegram(cfg: Config, orchestrator: Any, ui: RemoteUI) -> None:
+    from aya.interface.plain import PlainTextUI
     from aya.telegram.client import TelegramClient
 
     client = TelegramClient(cfg.telegram)
@@ -154,6 +155,7 @@ async def _rodar_telegram(cfg: Config, orchestrator: Any, ui: RemoteUI) -> None:
         orchestrator.transcriber,
         ui,
         logging.getLogger("aya.telegram"),
+        captura=PlainTextUI(),
     )
     try:
         await servico.run()

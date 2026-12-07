@@ -387,7 +387,12 @@ class Orchestrator(
     async def answer_once(
         self, text: str, speak: bool = False, close: bool = True
     ) -> str:
-        """Responde uma instrução externa (ex.: Telegram) e devolve o texto."""
+        """Responde uma instrução externa (ex.: Telegram) e devolve o texto.
+
+        Comando de barra devolve a propria saida (o que ele escreveu em
+        ``ui.*`` quando o canal usa uma UI que captura texto, como
+        ``PlainTextUI``), nao ``""``: quem chamou e um chat e precisa do texto.
+        """
         if not close:
             self._start_background_workers()
         if not self.session_id:
@@ -398,7 +403,8 @@ class Orchestrator(
                 return ""
             if raw.startswith("/"):
                 await self._handle_command(raw)
-                return ""
+                drenar = getattr(self.ui, "drain", None)
+                return str(drenar() or "") if callable(drenar) else ""
             assert self.conversation_id is not None
             self.store.add_turn(self.conversation_id, "user", raw)
             return await self._dispatch(raw) if speak else await self._dispatch_silent(raw)

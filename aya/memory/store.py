@@ -670,6 +670,24 @@ class MemoryStore:
                 "SELECT * FROM records ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
 
+    def record_paths(self, after_id: int = 0) -> list[str]:
+        """Caminhos registrados depois de ``after_id`` (registros sao crescentes).
+
+        O canal remoto compara antes/depois do turno para anunciar no chat o
+        arquivo que o agente escreveu: a resposta do modelo pode vir vazia
+        quando o trabalho foi so o arquivo.
+        """
+        with self._lock:
+            linhas = self._conn.execute(
+                "SELECT path FROM records WHERE id > ? ORDER BY id ASC", (after_id,)
+            ).fetchall()
+        return [str(linha["path"]) for linha in linhas]
+
+    def last_record_id(self) -> int:
+        with self._lock:
+            linha = self._conn.execute("SELECT MAX(id) AS m FROM records").fetchone()
+        return int(linha["m"] or 0) if linha is not None else 0
+
     # ----------------------------------------------------------------- reminders
     def add_reminder(self, text: str, due_at: str) -> int:
         with self._lock, self._conn:

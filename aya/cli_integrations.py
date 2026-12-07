@@ -112,8 +112,14 @@ async def _telegram_poll(client: TelegramClient, ui: TerminalUI, echo: bool = Fa
 
 
 async def _telegram_serve(cfg: Config, ui: TerminalUI, args, client: TelegramClient) -> None:
+    # UI que captura texto (``PlainTextUI``): o Telegram nao tem tela, e a saida
+    # de um comando de barra tem de virar mensagem no chat, nao lixo descartado.
+    from aya.interface.plain import PlainTextUI
+
+    captura = PlainTextUI()
+
     orchestrator, store, index = _build_app(
-        cfg, args.verbose, voice=True, quiet=True, channel="telegram"
+        cfg, args.verbose, voice=True, quiet=True, channel="telegram", ui=captura
     )
     orchestrator.ui.permission_callback = telegram_permission(cfg.telegram)
     service = TelegramService(
@@ -123,6 +129,7 @@ async def _telegram_serve(cfg: Config, ui: TerminalUI, args, client: TelegramCli
         orchestrator.transcriber,
         ui,
         logging.getLogger("aya.telegram"),
+        captura=captura,
     )
     try:
         await service.run()
