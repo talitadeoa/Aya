@@ -141,15 +141,18 @@ class RemoteUI:
         self.history: deque[dict[str, Any]] = deque(maxlen=HISTORY)
         self._subscribers: list[Queue[dict[str, Any]]] = []
         self.console = _ConsoleShim(self)
-        # Compatibilidade com o hook que `TerminalUI` expoe: o caminho remoto
-        # nao o usa (o runtime emite `PermissionAsked`), mas existir evita
-        # quebra em quem testa `hasattr`.
+        # Politica do canal (Telegram) para quando o cliente remoto nao
+        # responde: ver `permission()`.
         self.permission_callback: Any = None
         # Pedidos de permissao esperando decisao do cliente remoto.
         self._pendentes: dict[str, threading.Event] = {}
         self._decisoes: dict[str, str] = {}
         self._permission_lock = threading.Lock()
         self.permission_timeout = 300.0
+        # Janela em que o cartao do cliente tem prioridade sobre o callback do
+        # canal. O Telegram paga essa espera quando e' canal unico; e' o preco
+        # de o web nao ficar sem cartao (ver `permission()`).
+        self.permission_callback_grace = 20.0
         self._seq = 0
         self._streaming = False
 
@@ -294,29 +297,79 @@ class RemoteUI:
         bloquear aqui não trava o loop do agente. Sem `request_id` (interface
         local não é o caso remoto) ou sem decisão a tempo, nega — negar é o
         padrão seguro.
+
+        **A ordem das duas portas e' o que decide se o cartao aparece.** Com o
+        Telegram embutido no mesmo processo (`[serve] telegram = true`) a
+        politica do chat entra como `permission_callback`. Consultar o callback
+        **antes** de emitir fazia o `emit("permission")` nunca sair: o cartao
+        "uma vez / sempre / recusar" do web nao era desenhado e a resposta era o
+        `reject` instantaneo de `telegram_permission` (`auto_approve = false`,
+        `shell_access = false`). Agora o pedido vai para os clientes primeiro e o
+        callback so' responde quando nao ha' ninguem para desenhar o cartao ou
+        quando ninguem decide dentro de `permission_callback_grace`.
         """
-        # Com Telegram embutido no mesmo processo, a política do chat vale: o
-        # `telegram_permission` decide (auto_approve + allowed_chat_id) em vez
-        # de esperar um cliente HTTP que pode não existir.
-        if self.permission_callback is not None:
-            return self.permission_callback(tool, list(patterns))
         if not request_id:
             self.emit("permission_ignored", tool=tool, resources=patterns)
             return "reject"
+        # Ninguem para desenhar o cartao (canal unico = Telegram): a politica do
+        # chat decide na hora, como antes.
+        # Ninguem para desenhar o cartao (canal unico = Telegram): a politica do
+        # chat decide na hora, como antes.
+        do_canal = self.permission_callback is not None
+        grace = self._callback_grace() if do_canal else 0.0
+        if do_canal and grace <= 0:
+            return self._pela_politica(tool, patterns)
         evento = threading.Event()
         with self._permission_lock:
             self._pendentes[request_id] = evento
         self.emit(
             "permission", request_id=request_id, tool=tool, resources=patterns
         )
-        decidiu = evento.wait(timeout=self.permission_timeout)
+        # Com uma segunda porta, esperar pelo cliente tem teto: passada a
+        # janela, quem responde e' a politica do canal (o turno nao fica preso
+        # pelos 300 s de `permission_timeout` por causa de uma aba dormindo).
+        espera = grace if do_canal else self.permission_timeout
+        decidiu = evento.wait(timeout=espera)
+        if not decidiu:
+            # Cliente conectado que nao respondeu (aba dormindo, celular fora da
+            # rede). Se alguem destravou entre o timeout e o lock, a decisao e'
+            # dele e cai no fim.
+            with self._permission_lock:
+                ainda_esperando = self._pendentes.pop(request_id, None) is not None
+            if ainda_esperando and do_canal:
+                return self._pela_politica(tool, patterns)
+            if ainda_esperando:
+                self.emit("permission_timeout", request_id=request_id)
+                return "reject"
         with self._permission_lock:
             self._pendentes.pop(request_id, None)
             decisao = self._decisoes.pop(request_id, "reject")
-        if not decidiu:
-            self.emit("permission_timeout", request_id=request_id)
-            return "reject"
         return decisao if decisao in {"once", "always", "reject"} else "reject"
+
+    def _callback_grace(self) -> float:
+        """Segundos de espera pelo cliente antes de a politica do canal decidir.
+
+        Zero quando esperar nao faz sentido: sem callback instalado (nao ha'
+        segunda porta) ou sem ninguem para desenhar o cartao (nenhum assinante
+        de SSE e nenhum evento na fila, ou seja, nao existe tela escutando).
+        """
+        if self.permission_callback is None:
+            return 0.0
+        if self._subscribers or self.events.qsize():
+            return max(0.0, float(self.permission_callback_grace))
+        return 0.0
+
+    def _pela_politica(self, tool: str, patterns: list[str]) -> str:
+        """Deixa a politica do canal (Telegram) responder, avisando a tela.
+
+        `permission_ignored` e' o canal que o web ja' trata: sem ele a tela
+        ficaria com um cartao pendente para uma permissao ja' respondida.
+        """
+        callback = self.permission_callback
+        if callback is None:  # pragma: no cover - `_callback_grace` ja' barrou
+            return "reject"
+        self.emit("permission_ignored", tool=tool, resources=patterns)
+        return callback(tool, list(patterns))
 
     def resolve_permission(self, request_id: str, decision: str) -> bool:
         """Destrava o `permission()` que está esperando. False = ninguém esperava."""
