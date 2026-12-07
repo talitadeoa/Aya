@@ -169,8 +169,19 @@ fast_smalltalk = true      # saudações respondem na hora, sem chamar o modelo
 chinese_echo = false       # mostra chinês + pinyin de cada mensagem
 echo_language = "zh"       # idioma do eco: zh | en | fr
 markdown_render = true     # respostas em Markdown (títulos, ênfase, código)
-default_mode = "assistente"     # pesquisadora | trabalhadora | investidora | assistente
+# Modo inicial. O nucleo traz "assistente"; outros modos voce declara em
+# `personas` abaixo (ou o perfil publica em Capability.personas).
+default_mode = "assistente"
 user_name = ""               # seu nome no prompt, no histórico e nos cards (vazio = "você")
+# Personas escritas aqui (somam-se a `assistente`, do nucleo). Item:
+# { key, name, summary, directive }. Ex.:
+# personas = [
+#   { key = "pesquisadora", name = "Pesquisadora", summary = "pesquisa e escrita",
+#     directive = "Ajude com pesquisa, fichamento e metodologia." },
+# ]
+personas = []
+# Sinonimos falados: [{ alias = "academica", key = "pesquisadora" }].
+persona_aliases = []
 
 [whatsapp]
 enabled = false
