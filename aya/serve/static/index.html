@@ -92,15 +92,14 @@
   #view-automacoes h2, #view-pendencias h2, [data-view] h2 {
     font-size: var(--fs-l); margin: 0; letter-spacing: .03em;
   }
-  /* Fechar a tela: um "x" no canto superior direito, como nos dialogos.
-     O botao "voltar para a home" do header leva ao mesmo lugar; o x existe
-     porque e ali que a mao procura o fechar, sem ler rotulo. O `padding`
-     reserva o canto para o x nao encostar no "atualizar". */
+  /* Fechar a tela: so os botoes do header ("voltar para a home" aqui,
+     "voltar ao chat" nas pendencias). O "x" do canto saiu da tela de
+     automacoes: eram dois controles para a mesma acao, e o do header e o que
+     tem rotulo. Nas pendencias ele fica — o `padding-right` reserva o canto
+     para o x nao encostar no "atualizar". */
   #view-automacoes, #view-pendencias { position: relative; }
-  #view-automacoes > header.tela, #view-pendencias > header.tela {
-    padding-right: 34px;
-  }
-  #auto-fechar, #pendencias-fechar {
+  #view-pendencias > header.tela { padding-right: 34px; }
+  #pendencias-fechar {
     position: absolute; top: 10px; right: 10px;
     display: inline-flex; align-items: center; justify-content: center;
     width: 26px; height: 26px; padding: 0;
@@ -109,7 +108,7 @@
     border: 1px solid transparent; border-radius: var(--raio-total);
     cursor: pointer;
   }
-  #auto-fechar:hover, #pendencias-fechar:hover {
+  #pendencias-fechar:hover {
     color: var(--fg); background: var(--panel2); border-color: var(--line);
   }
   .auto-card {
@@ -533,10 +532,6 @@
             title="voltar para a conversa">voltar para a home</button>
     <button id="auto-atualizar" class="pill" type="button" title="consultar de novo">atualizar</button>
   </header>
-  <!-- `×`: fecha a tela (volta ao chat pelo hash, como o botao do header).
-       `type=button` e `aria-label` porque o rotulo e so o simbolo. -->
-  <button id="auto-fechar" type="button"
-          aria-label="fechar a tela de automações">&times;</button>
   <div id="auto-proativo" class="auto-card"></div>
   <!-- Criar pelo pedido: a rota estruturada (`POST /automations/create`) roda o
        parser deterministico, nao o modelo. Zero token; a conversa continua
@@ -574,7 +569,8 @@
     <button id="pendencias-atualizar" class="pill" type="button"
             title="ler os arquivos .md das pendências e atualizar a lista">atualizar</button>
   </header>
-  <!-- `×`: fecha a tela (volta ao chat pelo hash), como na tela de automacoes. -->
+  <!-- `×`: fecha a tela (volta ao chat pelo hash), alem do "voltar ao chat"
+       do header. -->
   <button id="pendencias-fechar" type="button"
           aria-label="fechar a tela de pendências">&times;</button>
   <div id="pendencias-tela"></div>
@@ -3438,10 +3434,9 @@ $("#auto-atualizar").addEventListener("click", () => {
   carregarTelaAutomacoes();
   carregarCardsDoPerfil();
 });
-// Fechar a tela: o "x" do canto e o "voltar para a home" do header levam ao
-// mesmo lugar que o botao "chat" da barra de telas (`voltarAoChat`, que usa
-// `replace` e nao empilha historico).
-$("#auto-fechar").addEventListener("click", voltarAoChat);
+// Fechar a tela: o "voltar para a home" do header leva ao mesmo lugar que o
+// botao "chat" da barra de telas (`voltarAoChat`, que usa `replace` e nao
+// empilha historico).
 $("#auto-home").addEventListener("click", voltarAoChat);
 $("#auto-nova").addEventListener("submit", criarAutomacaoDoPedido);
 $("#automacoes").addEventListener("click", () => irParaTela("#automacoes"));
