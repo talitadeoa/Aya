@@ -679,6 +679,13 @@ class OrchestratorTarget:
 
     # ------------------------------------------------------------------ interno
     async def _executar(self, text: str) -> None:
+        """Um turno do `POST /turn`: emite `run_finished` **ou** `aborted`, nunca os dois.
+
+        O turno interrompido (botao "parar") tambem devolve texto vazio, entao
+        quem sabe se houve interrupcao e' o motor (`last_turn_interrupted`). Sem
+        essa distincao a tela fecharia um abort como se fosse resposta vazia e o
+        aviso de "turno interrompido" nunca aparecia.
+        """
         try:
             resposta = await self.orch.answer_once(text, speak=False, close=False)
         except Exception as exc:  # nao derruba o servidor por um turno ruim
@@ -689,15 +696,25 @@ class OrchestratorTarget:
             # Fim do turno = fim da janela da reacao: senao um turno seguinte
             # marcaria a mensagem errada (ou uma mensagem que ja saiu da tela).
             self._unbind_reaction()
+        if bool(getattr(self.orch, "last_turn_interrupted", False)):
+            self.ui.emit("aborted")
+            return
         self.ui.emit("run_finished", ok=True, text=resposta or "")
         if resposta:
             self.echo_chinese("aya", resposta)
 
     async def _abortar(self) -> None:
+        """`POST /abort`: pede a interrupcao e **nao** emite evento.
+
+        Quem fecha o turno e' o `_executar` (dono do ciclo de vida): se os dois
+        emitissem, a tela receberia dois `aborted` no mesmo turno, escrevendo
+        "turno interrompido" duas vezes e finalizando a bolha em dobro. Aqui so'
+        se pede a parada; o encerramento chega pelo stream, como qualquer outro
+        fim de turno.
+        """
         abort = getattr(self.orch.client, "abort", None)
         if abort is None:
             return
         resultado = abort(self.orch.session_id)
         if inspect.isawaitable(resultado):
             await resultado
-        self.ui.emit("aborted")

@@ -444,6 +444,11 @@ class AgentClient:
         session.permissions.clear()
         if session.task is not None and not session.task.done():
             session.task.cancel()
+            # A task cancelada emite `TurnCancelled` no `finally` do turno; o
+            # `await` aqui garante que o evento ja' esta' na fila quando o
+            # abort retorna (o consumidor pode pedir outro turno em seguida).
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await asyncio.wait_for(asyncio.shield(session.task), timeout=5.0)
 
     # ------------------------------------------------------------------ prompts
     async def prompt_async(
@@ -878,7 +883,13 @@ class AgentClient:
                         )
                     )
             raise AgentError("o agente nao concluiu o turno")
-        except AgentCancelled:
+        except (AgentCancelled, asyncio.CancelledError):
+            # `abort()` cancela a task, e `CancelledError` e' BaseException: sem
+            # este `except` explicito nenhum evento terminal saia daqui. Quem
+            # consome o turno (controller, serve) ficava esperando o
+            # `stall_timeout` (90 s) para descobrir que o turno tinha morrido --
+            # era isso que deixava o botao "parar" com cara de travado e a
+            # mensagem seguinte com 409 "ainda esta no turno anterior".
             emit(TurnCancelled(session_id=session.id))
             raise
         except AgentError as exc:

@@ -177,6 +177,9 @@ class TurnMixin(OrchestratorContract):
             return message
         assert self.conversation_id is not None
         self._last_error = ""
+        # Cada turno comeca "nao interrompido": a marca e' por turno, senao um
+        # abort antigo faria o turno seguinte (que deu certo) fechar como abort.
+        self._last_turn_interrupted = False
         if self._session_dirty:
             await self._clear_stale_session()
             self._session_dirty = False
@@ -280,12 +283,14 @@ class TurnMixin(OrchestratorContract):
             )
         except TurnInterrupted:
             self._session_dirty = True
+            self._last_turn_interrupted = True
             self.ui.clear_status()
             self.ui.warning("execução interrompida; a sessão foi preservada")
             await self._stop_speech_streaming()
             return ""
         except (KeyboardInterrupt, asyncio.CancelledError):
             self._session_dirty = True
+            self._last_turn_interrupted = True
             self.ui.clear_status()
             await self.client.abort(session_id)
             self.tts.stop()
@@ -533,7 +538,11 @@ class TurnMixin(OrchestratorContract):
                 elif isinstance(event, TurnFailed):
                     raise AgentError(event.message)
                 elif isinstance(event, TurnCancelled):
-                    break
+                    # Quem pediu o abort (botao parar, Escape, /interromper)
+                    # espera o turno terminar aqui: sem marcar a sessao, o
+                    # proximo turno so' destravaria depois do `stall_timeout`.
+                    self._session_dirty = True
+                    raise TurnInterrupted()
                 elif isinstance(event, ModelFallback):
                     # O turno seguiu noutro modelo por credencial recusada. A
                     # pessoa precisa saber: a resposta nao veio do modelo que

@@ -162,6 +162,10 @@ class Orchestrator(
         self._last_turn_reasoning = ""
         self._session_dirty = False
         self._last_assistant_message_id: str | None = None
+        # O turno terminou por interrupcao (botao parar, Escape, /interromper)?
+        # Quem consome a resposta de um turno cancelado precisa distinguir
+        # "resposta vazia" de "abortado": o texto devolvido e' o mesmo nos dois.
+        self._last_turn_interrupted = False
         # Serializa troca de modo/conversa/sessao. Sem isso, dois workers do TUI
         # podem intercalar os awaits e gravar a sessao de um modo na conversa
         # de outro.
@@ -420,6 +424,11 @@ class Orchestrator(
     def last_error(self) -> str:
         """Ultimo erro do turno; o Telegram mostra isso em vez de 'Concluido.'."""
         return self._last_error
+
+    @property
+    def last_turn_interrupted(self) -> bool:
+        """O ultimo turno terminou cancelado? (o `serve` fecha como `aborted`)"""
+        return self._last_turn_interrupted
 
     async def prepare(self) -> None:
         """Sobe servidor/sessão antes do primeiro uso (aquece a TUI)."""

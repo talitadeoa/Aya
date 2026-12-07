@@ -91,6 +91,8 @@ class OrchestratorContract(ABC):
     _busy: bool
     _restart_requested: bool
     _last_error: str
+    #: O ultimo turno terminou cancelado (botao parar, Escape, /interromper).
+    _last_turn_interrupted: bool
     _recording: bool
     _listening: bool
     _voice_mode: bool
