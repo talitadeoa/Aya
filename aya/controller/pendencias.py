@@ -314,6 +314,55 @@ class PendenciasService:
         )
         return {**resultado, "note": aviso}
 
+    def editar_texto(self, item_id: int, texto: str) -> dict[str, Any]:
+        """Troca o texto do item e avisa a tela."""
+        item = self.facade().editar_texto(int(item_id), texto)
+        self._avisar(
+            event="edited",
+            id=str(item_id),
+            project=str(item.get("project") or ""),
+            status=str(item.get("status") or ""),
+            ok=True,
+        )
+        return item
+
+    def mover(self, item_id: int, projeto: str) -> dict[str, Any]:
+        """Muda o item de projeto e avisa a tela (o grupo antigo e o novo)."""
+        item = self.facade().mover(int(item_id), projeto)
+        self._avisar(
+            event="moved",
+            id=str(item_id),
+            project=str(item.get("project") or ""),
+            ok=True,
+        )
+        return item
+
+    def renomear_projeto(self, projeto: str, novo: str) -> dict[str, Any]:
+        """Renomeia o projeto: `.md`, itens, registro e TOML, na mesma ordem.
+
+        O arquivo e' a fonte: o `.md` muda de nome primeiro (o titulo `# ...`
+        tambem), depois os itens trocam de grupo no banco e o registro e'
+        reescrito. Renomear para um nome que ja' existe e' ``ValueError`` —
+        juntar dois projetos esconderia itens sem a pessoa saber.
+        """
+        nome = " ".join(str(projeto or "").split())
+        alvo = " ".join(str(novo or "").split())
+        if not nome or not alvo:
+            raise ValueError("informe o projeto e o novo nome")
+        if nome.lower() == alvo.lower():
+            raise ValueError("o nome novo e' igual ao atual")
+        if self.pending.projeto(alvo) is not None:
+            raise ValueError(f"ja' existe um projeto chamado {alvo}")
+        resultado = self.facade().renomear_projeto(nome, alvo)
+        aviso = self._persistir_projetos()
+        self._avisar(
+            event="project_renamed",
+            project=alvo,
+            ok=True,
+            note=aviso,
+        )
+        return {**resultado, "note": aviso}
+
     def remover_projeto(self, projeto: str) -> dict[str, Any]:
         """Apaga o projeto (itens, `.md` para o lixo e registro no TOML)."""
         resultado = self.facade().remover_projeto(projeto, trash=self._trash())
@@ -395,6 +444,18 @@ class PendenciasService:
                 "id": item_id,
                 "message": "removida",
             }
+        if verbo in {"edit", "editar", "renomear", "renomeia"}:
+            novo = str(campos.get("novo") or campos.get("texto_novo") or "").strip()
+            if not novo:
+                raise ValueError("diga o novo texto do item (\"… para <texto>\")")
+            item = self.editar_texto(self._alvo(campos), novo)
+            return {"ok": True, "action": "edit", "item": item, "message": "editada"}
+        if verbo in {"move", "mover", "mudar_projeto"}:
+            nome = " ".join(str(campos.get("projeto") or "").split())
+            if not nome:
+                raise ValueError("informe o projeto de destino")
+            item = self.mover(self._alvo(campos), nome)
+            return {"ok": True, "action": "move", "item": item, "message": "movida"}
         if verbo in {"project_add", "projeto", "novo_projeto", "criar_projeto"}:
             dados = dict(campos.get("projeto_dados") or {})
             nome = str(campos.get("projeto") or campos.get("nome") or "").strip()
@@ -414,6 +475,19 @@ class PendenciasService:
                 "project": nome,
                 "result": salvo,
                 "message": "projeto salvo",
+            }
+        if verbo in {"project_edit", "editar_projeto", "renomear_projeto"}:
+            nome = " ".join(str(campos.get("projeto") or campos.get("nome") or "").split())
+            novo = " ".join(str(campos.get("novo") or "").split())
+            if not nome or not novo:
+                raise ValueError("diga o projeto e o novo nome (\"renomeia o projeto X para Y\")")
+            salvo = self.renomear_projeto(nome, novo)
+            return {
+                "ok": True,
+                "action": "project_edit",
+                "project": novo,
+                "result": salvo,
+                "message": "projeto renomeado",
             }
         if verbo in {"project_remove", "apagar_projeto", "remover_projeto"}:
             nome = str(campos.get("projeto") or campos.get("nome") or "").strip()

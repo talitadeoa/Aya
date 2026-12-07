@@ -239,6 +239,18 @@ _REMOVE_VERB_RE = re.compile(
     r"deletar|delete|exclui|excluir|exclua|tira|tirar|tire)\b",
     re.IGNORECASE,
 )
+# Editar: "muda o texto da 3 para X", "renomeia a tarefa 3 para X", "edita a 3
+# para X". O verbo sozinho nao basta (checar abaixo), mas o par com `para X` e'
+# o pedido completo.
+_EDIT_VERB_RE = re.compile(
+    r"^\s*(?:aya[,\s]+)?(?:muda|mudar|mude|altera|alterar|altere|edita|editar|"
+    r"edite|renomeia|renomear|renomeie|troca|trocar|troque|atualiza|atualizar|"
+    r"atualize)\b",
+    re.IGNORECASE,
+)
+# "… para X" / "… por X" / "… como X": onde o texto novo comeca.
+_NOVO_RE = re.compile(r"\b(?:para|pra|por|como)\s+(.+)$", re.IGNORECASE)
+
 _ADD_VERB_RE = re.compile(
     r"^\s*(?:aya[,\s]+)?(?:adiciona|adicionar|adicione|acrescenta|acrescentar|"
     r"nova|novo|cria|criar|crie|anota|anotar|anote)\b",
@@ -260,8 +272,10 @@ _PROJECT_CUT_RE = re.compile(r"\s+(?:para|pra|que|com|por|onde)\b", re.IGNORECAS
 class PendingIntent:
     """Pedido explicito de mexer na colecao de pendencias.
 
-    ``action`` e' a acao da ferramenta do motor (``add | done | remove |
-    project_add | project_remove``); os campos so' existem quando a acao usa.
+    ``action`` e' a acao da ferramenta do motor (``add | done | remove | edit |
+    move | project_add | project_remove``); os campos so' existem quando a acao
+    usa. ``novo`` e' o texto/projeto de destino, separado do alvo (``id`` /
+    ``texto`` / ``projeto``): "renomeia a tarefa 3 para **comprar pao**".
     """
 
     action: str
@@ -271,6 +285,7 @@ class PendingIntent:
     descricao: str = ""
     executor: str = ""
     repo: str = ""
+    novo: str = ""
 
 
 def _pendencia_alvo(text: str) -> tuple[int, str]:
@@ -324,7 +339,7 @@ def parse_pending_intent(text: str) -> PendingIntent | None:
     projeto = _PROJECT_WORD_RE.search(raw)
     falando_do_item = bool(pendencia and projeto and pendencia.start() < projeto.start())
 
-    # Projeto: o alvo e' o nome, e o verbo decide criar ou apagar.
+    # Renomear/apagar projeto: o alvo e' o nome, e o verbo decide o que fazer.
     if projeto and not falando_do_item:
         nome_match = _PROJECT_NAME_RE.search(raw)
         bruto = ""
@@ -333,12 +348,48 @@ def parse_pending_intent(text: str) -> PendingIntent | None:
         nome = _PROJECT_CUT_RE.split(bruto, maxsplit=1)[0].strip(" ,.;:-")
         remover = bool(_REMOVE_VERB_RE.match(raw))
         criar = bool(_ADD_VERB_RE.match(raw))
+        # "renomeia o projeto site para blog": edicao, nao criacao.
+        if nome and _EDIT_VERB_RE.match(raw):
+            novo_match = _NOVO_RE.search(raw)
+            if novo_match:
+                novo = novo_match.group(1).strip(" ,.;:-\"'“”")
+                if novo and novo.lower() != nome.lower():
+                    return PendingIntent(action="project_edit", projeto=nome, novo=novo)
         if nome and (remover or criar):
             return PendingIntent(
                 action="project_remove" if remover else "project_add",
                 projeto=nome,
                 descricao=_descricao_do_projeto(raw, nome),
             )
+
+    # Editar item: verbo de edicao + alvo + "para X". O destino e' o resto.
+    if _EDIT_VERB_RE.match(raw):
+        novo_match = _NOVO_RE.search(raw)
+        if novo_match:
+            # O alvo e' o que ficou entre o verbo e o "para X".
+            cabeca = raw[: novo_match.start()]
+            id_alvo, texto_alvo = _pendencia_alvo(cabeca)
+            novo = novo_match.group(1).strip(" ,.;:-\"'“”")
+            # "... para o projeto blog": mudar de projeto, nao de texto.
+            projeto_destino = _projeto_do_pedido(novo) or _projeto_apos_para(novo)
+            if projeto_destino:
+                return PendingIntent(
+                    action="move",
+                    id=id_alvo,
+                    texto=texto_alvo,
+                    projeto=projeto_destino,
+                )
+            # "... de <texto> para ...": o alvo vem depois do "de"/"da".
+            if not id_alvo and not texto_alvo:
+                achado = re.search(
+                    r"\b(?:de|da|do)\s+[\"“']?(.+?)[\"”']?\s*$", cabeca, re.IGNORECASE
+                )
+                if achado:
+                    texto_alvo = achado.group(1).strip(" ,.;:-\"'“”")
+            if (id_alvo or texto_alvo) and novo:
+                return PendingIntent(
+                    action="edit", id=id_alvo, texto=texto_alvo, novo=novo
+                )
 
     identificador, alvo_texto = _pendencia_alvo(raw)
     # Sem o substantivo da colecao, so' passa o verbo que nao tem outro
@@ -368,6 +419,16 @@ def parse_pending_intent(text: str) -> PendingIntent | None:
         if resto:
             return PendingIntent(action="add", texto=resto, projeto=projeto_item)
     return None
+
+
+def _projeto_apos_para(texto: str) -> str:
+    """``"o projeto blog"`` / ``"projeto blog"`` -> ``"blog"`` (destino do move)."""
+    match = re.search(
+        r"^\s*(?:o\s+|a\s+)?projeto\s+[\"“']?([^\"”'\n]+?)[\"”']?\s*$",
+        texto,
+        re.IGNORECASE,
+    )
+    return match.group(1).strip(" ,.;:-") if match else ""
 
 
 def _sem_projeto_no_texto(texto: str) -> str:

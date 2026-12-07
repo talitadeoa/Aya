@@ -236,6 +236,28 @@ class BacklogService:
                 (str(executor or "").strip().lower(), momento, int(item_id)),
             )
 
+    def set_title(self, item_id: int, title: str) -> None:
+        """Troca o texto do item (o `.md` escreve a mesma coisa antes)."""
+        limpo = " ".join(str(title or "").split())
+        if not limpo:
+            raise ValueError("titulo vazio")
+        momento = _now()
+        with self.store._lock, self._conn() as conn:
+            conn.execute(
+                "UPDATE pending_items SET title = ?, fingerprint = ?, updated_at = ? "
+                "WHERE id = ?",
+                (limpo, fingerprint(limpo), momento, int(item_id)),
+            )
+
+    def set_project(self, item_id: int, project: str) -> None:
+        """Muda o item de grupo (o `page_id` do destino e' reescrito no sync)."""
+        momento = _now()
+        with self.store._lock, self._conn() as conn:
+            conn.execute(
+                "UPDATE pending_items SET project = ?, updated_at = ? WHERE id = ?",
+                (" ".join(str(project or "").split()), momento, int(item_id)),
+            )
+
     def set_size(self, item_id: int, size: str) -> None:
         """Tamanho do item (`rapido`/`chato`/`criativo`/`longo`), do `.md`."""
         momento = _now()

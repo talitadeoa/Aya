@@ -87,6 +87,13 @@ class Documento:
         return str(self.caminho.resolve())
 
 
+# Tag de tamanho escrita por quem usa (`[chato]`, `[tamanho:longo]`) — pode
+# estar sem o prefixo `tamanho:`, e por isso nao serve o `_SIZE_RE` do parse.
+_SIZE_QUALQUER_RE = re.compile(
+    r"\[(?:tamanho\s*:\s*)?(?:" + "|".join(_SIZES) + r")\]", re.IGNORECASE
+)
+
+
 def _marcadores(corpo: str) -> tuple[str, str, int]:
     """``(texto, tamanho, id)`` depois de tirar `[rapido]` e `[id:12]`."""
     tamanho = ""
@@ -507,6 +514,69 @@ def marcar_concluido(caminho: Path, item_id: int, *, texto: str = "") -> bool:
                 linhas[indice] = _checar(linha)
                 caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
                 return True
+    return False
+
+
+def gravar_titulo(caminho: Path, titulo: str) -> bool:
+    """Troca a linha ``# titulo`` (o grupo de um projeto segue o titulo)."""
+    if not caminho.is_file():
+        return False
+    linhas = caminho.read_text(encoding="utf-8").splitlines()
+    novo = " ".join(str(titulo or "").split())
+    if not novo:
+        return False
+    for indice, linha in enumerate(linhas):
+        if linha.lstrip().startswith("# "):
+            linhas[indice] = f"# {novo}"
+            caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+            return True
+    linhas.insert(0, f"# {novo}")
+    caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+    return True
+
+
+def renomear_item(
+    caminho: Path, item_id: int, texto: str, *, antigo: str = ""
+) -> bool:
+    """Troca o texto do item mantendo recuo, marcador, ``[x]``, tamanho e id.
+
+    Cirurgico: so' o trecho do titulo muda. O ``[id:N]``/``<!-- aya:N -->`` e'
+    reassentado no fim, porque o marcador de tamanho e o comentario moram nos
+    extremos da linha e nao podem se perder na troca.
+    """
+    novo = " ".join(str(texto or "").split())
+    if not caminho.is_file() or not novo:
+        return False
+    linhas = caminho.read_text(encoding="utf-8").splitlines()
+    alvo = int(item_id or 0)
+    procurado = " ".join(str(antigo or "").split()).lower()
+    for indice, linha in enumerate(linhas):
+        limpa = linha.strip()
+        if not limpa.startswith(_ITEM_MARKS) or _ID_RE.sub("", limpa) is None:
+            continue
+        achado = _id_da_linha(linha)
+        corpo, _, _ = _marcadores(limpa[1:].strip())
+        item, _ = normalize_item(corpo)
+        if not ((alvo and achado == alvo) or (not alvo and procurado and item.lower() == procurado)):
+            continue
+        # Preserva: recuo, marcador (`-`/`*`), estado ([x]), tamanho e o id.
+        # Recuo de lista aninhada: sai do corpo da LINHA (o `limpa` ja' perdeu).
+        recuo = linha[: len(linha) - len(linha.lstrip())]
+        marca = re.match(r"^([-*+])\s+", limpa)
+        marcador = marca.group(1) if marca else "-"
+        feito = bool(re.match(r"^[-*+]\s+\[x\]", limpa, re.IGNORECASE))
+        # `[chato]` escrito a mao nao tem o `tamanho:` do prefixo: usar o
+        # `_SIZE_RE` aqui perderia a tag ao renomear.
+        tamanho = _SIZE_QUALQUER_RE.search(linha)
+        identificador = _ID_RE.search(linha)
+        partes = [f"{recuo}{marcador} {'[x]' if feito else '[ ]'} {novo}"]
+        if tamanho:
+            partes.append(tamanho.group(0))
+        if identificador:
+            partes.append(identificador.group(0))
+        linhas[indice] = " ".join(partes)
+        caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
+        return True
     return False
 
 

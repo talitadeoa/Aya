@@ -562,6 +562,58 @@ class BacklogFacade:
         self._descricoes.clear()
         return {**resultado, "project": nome, "path": str(caminho)}
 
+    def renomear_projeto(self, projeto: str, novo: str) -> dict[str, Any]:
+        """Renomeia o projeto: `.md` (nome e titulo), itens e registro.
+
+        A ordem e' a que nao perde dado: o arquivo muda primeiro (sem ele o
+        projeto nao existe), depois os itens trocam de grupo no banco (sem isso
+        o sync os veria como "sumidos" no arquivo novo e recriaria), e o
+        registro em memoria por ultimo.
+        """
+        if not self.enabled:
+            raise RuntimeError("backlog desligado (backlog.enabled = false)")
+        nome = " ".join(str(projeto or "").split())
+        alvo = " ".join(str(novo or "").split())
+        if not nome or not alvo:
+            raise ValueError("informe o projeto e o novo nome")
+        if nome.lower() == alvo.lower():
+            raise ValueError("o nome novo e' igual ao atual")
+        if do_projeto(self.cfg, alvo) is not None:
+            raise ValueError(f"ja' existe um projeto chamado {alvo}")
+        caminho = self.arquivo_do_projeto(nome)
+        movido = ""
+        if caminho is not None:
+            destino = caminho.with_name(f"{markdown._slug(alvo)}.md")
+            if destino != caminho:
+                if destino.exists():
+                    raise ValueError(
+                        f"ja' existe o arquivo {destino.name}; apague ou renomeie antes"
+                    )
+                caminho.replace(destino)
+                movido = str(destino)
+            # O titulo `# ...` vence o nome do arquivo: sem trocar, o grupo
+            # continuaria com o nome antigo.
+            markdown.gravar_titulo(destino if destino.exists() else caminho, alvo)
+        self.service().move_project(nome, alvo)
+        if self._on_save_project is not None:
+            # Reescreve o registro com o nome novo (o `on_save_project` do
+            # motor valida e guarda; o TOML e' gravado pelo chamador).
+            dados = do_projeto(self.cfg, nome)
+            payload = dados.to_dict() if dados is not None else {}
+            payload.pop("nome", None)
+            payload.pop("project", None)
+            self._on_save_project(alvo, payload)
+        if self._on_remove_project is not None:
+            self._on_remove_project(nome)
+        self._descricoes.clear()
+        return {
+            "ok": True,
+            "project": alvo,
+            "from": nome,
+            "items": self.service().counts().get("total", 0),
+            "path": movido,
+        }
+
     def remover_projeto(self, projeto: str, *, trash: Path | None = None) -> dict[str, Any]:
         """Apaga o projeto: itens do banco, `.md` (para o ``trash``) e registro.
 
@@ -644,6 +696,92 @@ class BacklogFacade:
         markdown.gravar_tamanho(
             caminho, int(item.get("id") or 0), tamanho, texto=str(item.get("title") or "")
         )
+
+    def editar_texto(self, item_id: int, texto: str) -> dict[str, Any]:
+        """Troca o texto do item (banco + linha do `.md`).
+
+        O arquivo vem primeiro pela mesma razao do ``remover``: se o banco
+        mudasse e o `.md` nao, o proximo sync desfaria a edicao (o arquivo e'
+        a fonte).
+        """
+        if not self.enabled:
+            raise RuntimeError("backlog desligado (backlog.enabled = false)")
+        novo = " ".join(str(texto or "").split())
+        if not novo:
+            raise ValueError("texto vazio: diga o novo texto do item")
+        service = self.service()
+        item = service.get(int(item_id))
+        if item is None:
+            raise KeyError(item_id)
+        caminho = self.arquivo_do_projeto(str(item.get("project") or ""))
+        if caminho is not None and caminho.is_file():
+            try:
+                markdown.renomear_item(
+                    caminho,
+                    int(item_id),
+                    novo,
+                    antigo=str(item.get("title") or ""),
+                )
+            except OSError as exc:
+                raise RuntimeError(
+                    f"nao consegui editar o .md ({exc}); o item continua como estava"
+                ) from exc
+        service.set_title(int(item_id), novo)
+        atual = service.get(int(item_id)) or item
+        return {
+            **atual,
+            "status_label": STATUS_LABELS.get(str(atual.get("status")), ""),
+        }
+
+    def mover(self, item_id: int, projeto: str) -> dict[str, Any]:
+        """Muda o item de projeto (banco + linha no `.md` de destino).
+
+        Sai do arquivo antigo e entra no novo com o **mesmo** ``[id:N]``, entao
+        o estado de despacho (fila, PR) acompanha. Projeto vazio = item solto
+        do grupo ``chat``.
+        """
+        if not self.enabled:
+            raise RuntimeError("backlog desligado (backlog.enabled = false)")
+        nome = " ".join(str(projeto or "").split())
+        service = self.service()
+        item = service.get(int(item_id))
+        if item is None:
+            raise KeyError(item_id)
+        if nome and do_projeto(self.cfg, nome) is None:
+            conhecidos = sorted(para_mapa(self.cfg)) or ["(nenhum)"]
+            raise ValueError(
+                f"projeto desconhecido: {nome} (existem: {', '.join(conhecidos)})"
+            )
+        atual = str(item.get("project") or "")
+        if atual == nome:
+            return item
+        # 1. tira do `.md` antigo (se houver arquivo para ele).
+        if atual:
+            antigo = self.arquivo_do_projeto(atual)
+            if antigo is not None and antigo.is_file():
+                try:
+                    markdown.remover_item(antigo, int(item_id))
+                except OSError as exc:
+                    raise RuntimeError(f"nao consegui tirar do .md antigo: {exc}") from exc
+        # 2. entra no `.md` do destino, criando o arquivo se preciso.
+        if nome:
+            destino = do_projeto(self.cfg, nome)
+            try:
+                self._gravar_no_arquivo(
+                    str(item.get("title") or ""),
+                    nome,
+                    tamanho=str(item.get("size") or ""),
+                    item_id=int(item_id),
+                    tipo=(destino.tipo if destino is not None else ""),
+                )
+            except (OSError, RuntimeError) as exc:
+                raise RuntimeError(f"nao consegui escrever no .md do destino: {exc}") from exc
+        service.set_project(int(item_id), nome)
+        atualizado = service.get(int(item_id)) or item
+        return {
+            **atualizado,
+            "status_label": STATUS_LABELS.get(str(atualizado.get("status")), ""),
+        }
 
     def concluir(self, item_id: int) -> dict[str, Any]:
         """Marca o item como concluido (e fecha a linha do `.md`).
