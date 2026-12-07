@@ -6,8 +6,16 @@ texto de volta para a pessoa. Nada aqui edita ou apaga automacao existente:
 pedido repetido devolve a que ja existe e o painel continua sendo o lugar de
 pausar/mudar horario.
 
-``requires_approval=True`` porque a acao muda o que a Aya faz sozinha, igual
-a ``bash``/``write``/``edit``.
+``requires_approval=False``: criar uma automacao **nao** altera o mundo. Ela
+grava uma linha no banco com o horario que a frase ja' disse, e a frase veio da
+propria pessoa — o mesmo criterio de ``anotar_pendencia``. O que muda o mundo e'
+o que a automacao *executa* (rede, arquivo), e isso continua passando pela
+aprovacao de cada ferramenta que ela chamar. Pedir confirmacao aqui so' piorava:
+a criacao de baixa confianca ja' nasce pausada e o resto aparece na tela na
+hora, sem um dialogo no meio.
+
+Apagar/editar continua sendo do painel/tela (`POST /automations/set` e
+`/automations/delete`): esta ferramenta nunca apaga uma existente.
 """
 
 from __future__ import annotations
@@ -115,7 +123,7 @@ AUTOMATION_TOOLS: tuple[dict[str, Any], ...] = (
             ["pedido"],
         ),
         handler=criar_automacao,
-        requires_approval=True,
+        requires_approval=False,
     ),
 )
 

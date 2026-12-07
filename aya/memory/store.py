@@ -1007,6 +1007,19 @@ class MemoryStore:
                 ),
             )
 
+    def delete_automation(self, automation_id: str) -> bool:
+        """Apaga uma automacao da tabela; ``False`` se ela nao existia.
+
+        So' as ``user:*`` sao apagaveis pelo chat/tela: as do registry voltam
+        no proximo ``seed`` (o descritor mora no codigo) e apagar daria a
+        impressao falsa de que sumiram. Quem chama valida isso antes.
+        """
+        with self._lock, self._conn:
+            cursor = self._conn.execute(
+                "DELETE FROM automations WHERE id = ?", (automation_id,)
+            )
+            return cursor.rowcount > 0
+
     def update_automation(self, automation_id: str, **campos: Any) -> bool:
         """Edicao parcial (so as colunas enviadas); False se nao existe."""
         permitidas = {

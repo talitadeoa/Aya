@@ -356,3 +356,79 @@ def test_o_turno_responde_sem_chamar_o_modelo(motor):
     evento = motor.eventos[-1][1]  # type: ignore[attr-defined]
     assert evento["event"] == "added"
     assert evento["id"] == "1"
+
+
+# ------------------------------------------------------ automacoes apagar ---
+
+
+def test_apagar_automacao_so_aceita_id_do_chat(tmp_path):
+    from aya.control.center import ControlCenter
+
+    centro = ControlCenter.__new__(ControlCenter)
+    centro.store = MemoryStore(tmp_path / "aya.db")
+    try:
+        with pytest.raises(ValueError, match="codigo"):
+            centro.delete_automation("memory:daily")
+        with pytest.raises(KeyError):
+            centro.delete_automation("user:nao-existe")
+        centro.store.upsert_automation(
+            id="user:estudar",
+            skill="reminder",
+            days="0,2,4",
+            at="09:00",
+            name="estudar",
+        )
+        assert centro.delete_automation("user:estudar")["deleted"] is True
+        assert centro.store.get_automation("user:estudar") is None
+    finally:
+        centro.store.close()
+
+
+def test_rota_apagar_automacao(tmp_path):
+    from aya.interface.remote import RemoteUI
+    from aya.serve.server import ServeServer
+    from tests.http_de_teste import pedir
+
+    class Alvo:
+        def health(self):
+            return {"model": "fake"}
+
+        def sessions(self):
+            return []
+
+        def models(self):
+            return []
+
+        def switch_model(self, slug):
+            return []
+
+        def search(self, query, limit=8):
+            return []
+
+        def turn(self, text):
+            return "r1"
+
+        def decide(self, request_id, decision):
+            return None
+
+        def abort(self):
+            return None
+
+        class Centro:
+            def delete_automation(self, automation_id: str):
+                if automation_id.startswith("user:"):
+                    return {"deleted": True, "id": automation_id}
+                raise ValueError("automacao do codigo: pause no painel")
+
+        centro = Centro()
+
+    servidor = ServeServer(Alvo(), RemoteUI(), host="127.0.0.1", port=0)  # type: ignore[arg-type]
+    base = servidor.start()
+    try:
+        resposta = pedir(base, "POST", "/automations/delete", {"id": "user:x"})
+        assert resposta.status == 503  # sem Control Center no alvo falso
+        assert resposta.corpo["error"] == "no_center"
+    finally:
+        servidor.shutdown()
+
+

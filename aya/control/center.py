@@ -418,6 +418,35 @@ class ControlCenter:
             raise RuntimeError("motor sem banco: agenda indisponivel")
         return automations_mod.update(self.store, self.cfg, automation_id, payload)
 
+    def delete_automation(self, automation_id: str) -> dict[str, Any]:
+        """Apaga uma automacao criada pelo chat (id ``user:*``).
+
+        Rotina continua nao entra aqui (o registro e' do codigo) e automacao do
+        registry tambem nao: ela voltaria no proximo ``seed``. Nesses casos e'
+        ``ValueError`` com o motivo, em vez de apagar e mentir.
+        """
+        from aya.control import routines as routines_mod
+        from aya.control.automations import USER_PREFIX
+
+        if self.store is None:
+            raise RuntimeError("motor sem banco: agenda indisponivel")
+        alvo = str(automation_id or "").strip()
+        if not alvo:
+            raise ValueError("informe o id da automacao")
+        if routines_mod.find(alvo) is not None:
+            raise ValueError(
+                f"\"{alvo}\" e uma rotina do codigo: ela nao pode ser apagada "
+                "(pause no painel)"
+            )
+        if not alvo.startswith(USER_PREFIX):
+            raise ValueError(
+                f"\"{alvo}\" e uma automacao do codigo: apagar nao adianta "
+                "(ela voltaria no proximo boot). Pause no painel."
+            )
+        if not self.store.delete_automation(alvo):
+            raise KeyError(alvo)
+        return {"deleted": True, "id": alvo}
+
     async def run_automation(self, automation_id: str) -> dict[str, Any]:
         """Executa a rotina agora (``trigger=manual``) e devolve o run.
 

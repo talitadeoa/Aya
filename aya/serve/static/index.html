@@ -427,9 +427,26 @@
   button.voz.silenciado { color: var(--err); border-color: var(--err); }
   button.voz.ouvindo img { animation: pulso 1.6s ease-in-out infinite; }
   @keyframes pulso { 50% { opacity: .55; } }
+
+  /* ------------------------------------------------------------ mudanca na tela */
+  /* Uma linha do card acabou de mudar pelo chat (`evento backlog`). O realce
+     e' um pulso unico e curto: o bastante para o olho achar o que mudou sem
+     virar pisca-pisca. A classe sai sozinha no fim da animacao (`animationend`
+     em `marcarMudanca`), entao o proximo evento anima de novo. */
+  @keyframes mudou {
+    0% { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+    100% { background: transparent; }
+  }
+  .mudou {
+    animation: mudou .55s ease-out 1;
+    border-radius: var(--raio-p);
+  }
   @media (prefers-reduced-motion: reduce) {
     button.voz.ouvindo { animation: none; }
     button.voz.ouvindo img { animation: none; }
+    /* Sem animacao, o realce fica um instante e sai: quem pediu menos
+       movimento ainda precisa saber o que mudou. */
+    .mudou { animation: none; outline: 1px solid var(--accent); }
   }
 </style>
 </head>
@@ -651,6 +668,10 @@ const estado = {
   ferramentas: [],  // chips "running" deste turno
   respondeu: false, // texto final deste turno ja foi desenhado
   engine: null,
+  // Realce do que acabou de mudar (`evento backlog`): ids e projeto na fila,
+  // consumidos por `pintarMudancas` depois do redesenho da tela.
+  mudou: new Set(),
+  mudouProjeto: null,
   conectando: false,
   comandos: [],     // catalogo de `GET /commands` (paleta do "/")
   comandosFiltrados: [],
@@ -1220,6 +1241,50 @@ function carregarCardsDoPerfil() {
   }
 }
 
+/**
+ * Pede que o item `id` pisque quando a tela do perfil redesenhar.
+ *
+ * O redesenho do card/janela recria os elementos, entao aplicar a classe
+ * agora nao adianta. O id fica na fila (`estado.mudou`) e `pintarMudancas`
+ * pinta o que existir no DOM depois do redesenho — sem o modulo do perfil
+ * precisar saber onde esta o item.
+ */
+function marcarMudanca(id) {
+  estado.mudou.add(String(id));
+  // Um tique depois, o DOM do redesenho ja existe: pinta o que estiver la.
+  setTimeout(() => pintarMudancas(), 0);
+}
+
+function marcarMudancaProjeto(projeto, atraso = 60) {
+  estado.mudouProjeto = String(projeto);
+  setTimeout(() => pintarMudancas(), atraso);
+}
+
+/** Aplica o realce nos elementos que carregam `data-id`/`data-projeto`. */
+function pintarMudancas() {
+  const ids = estado.mudou;
+  const projeto = estado.mudouProjeto;
+  for (const no of document.querySelectorAll("[data-id]")) {
+    if (!ids.has(String(no.dataset.id))) continue;
+    no.classList.remove("mudou");
+    // `offsetWidth` forca o reflow: sem isso a classe ja' esta la e a animacao
+    // nao roda de novo no segundo evento seguido no mesmo item.
+    void no.offsetWidth;
+    no.classList.add("mudou");
+    no.addEventListener(
+      "animationend",
+      () => no.classList.remove("mudou"),
+      { once: true },
+    );
+  }
+  for (const no of document.querySelectorAll("[data-projeto]")) {
+    if (!projeto || String(no.dataset.projeto) !== projeto) continue;
+    no.classList.add("mudou");
+  }
+  ids.clear();
+  estado.mudouProjeto = null;
+}
+
 /** Repassa um evento SSE para a tela do perfil que o declarou. */
 function eventoDaTelaDoPerfil(tipo, evento) {
   for (const modulo of Object.values(modulosDoPerfil)) {
@@ -1470,7 +1535,17 @@ function linhaAutomacao(item) {
         type: "button",
         title: "executar esta automação agora, sem esperar a janela de horário",
         onclick: (evento) => rodarAutomacao(item, evento.currentTarget),
-      }, "rodar agora")),
+      }, "rodar agora"),
+      // Apagar só as criadas pelo chat (`user:*`): as do código voltam no
+      // próximo boot, e o botão que não faz nada é pior que botão nenhum.
+      String(item.id || "").startsWith("user:")
+        ? window.Aya.el("button", {
+            class: "pill perigo apagar-automacao",
+            type: "button",
+            title: "apagar esta automação (não dá para desfazer)",
+            onclick: (evento) => apagarAutomacao(item, evento.currentTarget),
+          }, "apagar")
+        : null),
     window.Aya.el("div", { class: "linha-meta" }, meta),
     window.Aya.el("div", {
       class: "ultima " + (falhou ? "falhou" : (ultima && ultima.status === "completed" ? "ok" : "")),
@@ -1612,6 +1687,31 @@ async function alternarAutomacao(item, caixa) {
     aviso("error", "não foi possível mudar a automação: " + texto(erro.message));
   } finally {
     caixa.disabled = false;
+  }
+}
+
+/** Apaga uma automacao criada pelo chat (`POST /automations/delete`). */
+async function apagarAutomacao(item, botao) {
+  const ok = window.confirm(
+    'Apagar "' + (item.name || item.id) + '"?\n\n'
+    + "Ela sai da agenda e não volta. Não dá para desfazer.",
+  );
+  if (!ok) return;
+  botao.disabled = true;
+  botao.textContent = "apagando…";
+  try {
+    await api("/automations/delete", {
+      method: "POST",
+      body: JSON.stringify({ id: item.id }),
+    });
+    aviso("success", (item.name || item.id) + " apagada.");
+    await carregarAutomacoes();
+    if (telaAtual() === "automacoes") carregarTelaAutomacoes();
+  } catch (erro) {
+    if (erro.status === 401) return tratar401(erro);
+    aviso("error", "não foi possível apagar: " + texto(erro.message));
+    botao.disabled = false;
+    botao.textContent = "apagar";
   }
 }
 
@@ -1866,9 +1966,13 @@ function tratarEvento(evento) {
       carregarAutomacoes();
       break;
     case "backlog":
-      // O worker avisa quando pega/termina um item. O nucleo nao conhece o
-      // assunto: repassa para a tela do perfil que declarou o evento (o card
-      // se redesenha sem esperar o polling).
+      // Algo da colecao mudou: o worker pegou/terminou um item, ou o chat
+      // acabou de criar/concluir/apagar (rota, ferramenta ou atalho de
+      // conversa). `evento` diz o que foi, e a tela do perfil que declarou o
+      // canal (`#backlog`) redesenha sem F5. O realce rola ANTES do redesenho
+      // pedido a ela, para o item recem-tocado aparecer pulsando.
+      if (evento.id) marcarMudanca(evento.id);
+      if (evento.project) marcarMudancaProjeto(evento.project);
       eventoDaTelaDoPerfil("backlog", evento);
       break;
     case "stream_begin":

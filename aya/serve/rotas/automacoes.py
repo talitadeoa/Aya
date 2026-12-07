@@ -135,6 +135,42 @@ def post_automation_set(ctx: Ctx) -> None:
         ) from exc
 
 
+def post_automation_delete(ctx: Ctx) -> None:
+    """`POST /automations/delete`: apaga a automacao criada pelo chat.
+
+    So' as ``user:*`` sao apagaveis: as do registry voltam no proximo ``seed``
+    (o descritor mora no codigo) e apagar mentiria para a pessoa. Quem decide
+    e o ``ControlCenter``; aqui so' traduzimos o motivo em 422.
+    """
+    centro = ctx.centro
+    if centro is None:
+        raise ErroHttp(
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            "no_center",
+            "apagar automacao exige AYA_CONTROL_TOKEN configurado",
+        )
+    automation_id = ctx.texto("id")
+    if not automation_id:
+        raise ErroHttp(HTTPStatus.BAD_REQUEST, "missing_id", "informe id")
+    try:
+        resultado = centro.delete_automation(automation_id)
+    except KeyError as exc:
+        raise ErroHttp(
+            HTTPStatus.NOT_FOUND,
+            "unknown_automation",
+            f"automacao desconhecida: {automation_id}",
+        ) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise ErroHttp(
+            HTTPStatus.UNPROCESSABLE_ENTITY, "invalid_automation", str(exc)
+        ) from exc
+    except Exception as exc:
+        raise ErroHttp(
+            HTTPStatus.INTERNAL_SERVER_ERROR, "automation_failed", str(exc)
+        ) from exc
+    ctx.json(HTTPStatus.OK, {"ok": True, **dict(resultado or {})})
+
+
 def post_automation_run(ctx: Ctx) -> None:
     """Executa automacao (ou rotina) agora e devolve o run registrado.
 
@@ -261,6 +297,7 @@ ROTAS = (
     Rota("GET", "/switching", get_switching),
     Rota("POST", "/automations/create", post_automation_create, corpo=Corpo.JSON),
     Rota("POST", "/automations/set", post_automation_set, corpo=Corpo.JSON),
+    Rota("POST", "/automations/delete", post_automation_delete, corpo=Corpo.JSON),
     Rota("POST", "/automations/run", post_automation_run, corpo=Corpo.JSON),
     Rota("POST", "/proactive", post_proactive, corpo=Corpo.JSON),
 )
