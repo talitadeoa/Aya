@@ -26,7 +26,12 @@ from aya.pendencias import markdown
 from aya.pendencias.config import PendingConfig
 from aya.pendencias.projects import Projeto, do_projeto, para_mapa
 from aya.pendencias.repos import validate_repo
-from aya.pendencias.service import BacklogService, BacklogUnavailable, fingerprint
+from aya.pendencias.service import (
+    STATUSES,
+    BacklogService,
+    BacklogUnavailable,
+    fingerprint,
+)
 
 logger = logging.getLogger("aya.pendencias")
 
@@ -105,31 +110,12 @@ class BacklogFacade:
         for grupo in grupos:
             projeto = do_projeto(self.cfg, str(grupo.get("project") or ""))
             dados = projeto.to_dict() if projeto is not None else {}
-            # O grupo leva o que a tela precisa decidir sem reimplementar regra:
-            # executor, repo, pasta, tipo e se falta algo para despachar.
-            grupo["repo"] = str(dados.get("repo") or self.cfg.repo_for(
-                str(grupo.get("project") or "")))
-            # Executor declarado do projeto; sem registro, o default continua
-            # sendo `pr` (o comportamento antigo: repo -> clone -> PR). Projeto
-            # nao-codigo declara `pasta`/`manual` no registro.
-            grupo["executor"] = str(
-                dados.get("executor") or grupo.get("executor") or "pr"
-            )
-            grupo["tipo"] = str(dados.get("tipo") or "")
-            grupo["pasta"] = str(dados.get("pasta") or "")
-            grupo["artefatos"] = str(dados.get("artefatos") or "")
-            grupo["descricao"] = self._descricao_do_projeto(
-                str(grupo.get("project") or "")
-            )
-            # Projeto sem o que o executor precisa: a tela mostra "falta" e o
-            # item nao despacha ate alguem preencher.
-            grupo["needs_repo"] = _precisa_repo(grupo)
-            grupo["needs_pasta"] = _precisa_pasta(grupo)
-            grupo["needs_setup"] = bool(grupo["needs_repo"] or grupo["needs_pasta"])
-            for item in grupo["items"]:
-                item["status_label"] = STATUS_LABELS.get(str(item.get("status")), "")
-                if not item.get("executor"):
-                    item["executor"] = grupo["executor"]
+            self._completar_grupo(grupo, dados)
+        # Projeto do registro que ainda nao tem item nenhum entra vazio: criar
+        # um projeto pelo chat/zap/card tem de aparecer no card **na hora**, e
+        # nao so' no seletor de "novo item". O `.js` ja' desenha o grupo sem
+        # itens ("nenhum item neste projeto").
+        grupos.extend(self._grupos_vazios(grupos))
         return {
             "enabled": self.enabled,
             "reason": "" if self.enabled else "backlog desligado (backlog.enabled = false)",
@@ -158,6 +144,69 @@ class BacklogFacade:
             return self.service().list_items(include_concluded=include_concluded)
         except BacklogUnavailable:
             return []
+
+    def _completar_grupo(
+        self, grupo: dict[str, Any], dados: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Campos que a tela usa para decidir o que fazer com o projeto.
+
+        Um lugar so' para os grupos com item e para os vazios (projeto recem-
+        criado): sem isso o grupo vazio nasceria sem `executor`/`repo` e o
+        cabecalho mentiria "falta configurar".
+        """
+        nome = str(grupo.get("project") or "")
+        # O grupo leva o que a tela precisa decidir sem reimplementar regra:
+        # executor, repo, pasta, tipo e se falta algo para despachar.
+        grupo["repo"] = str(dados.get("repo") or self.cfg.repo_for(nome))
+        # Executor declarado do projeto; sem registro, o default continua
+        # sendo `pr` (o comportamento antigo: repo -> clone -> PR). Projeto
+        # nao-codigo declara `pasta`/`manual` no registro.
+        grupo["executor"] = str(dados.get("executor") or grupo.get("executor") or "pr")
+        grupo["tipo"] = str(dados.get("tipo") or "")
+        grupo["pasta"] = str(dados.get("pasta") or "")
+        grupo["artefatos"] = str(dados.get("artefatos") or "")
+        grupo["descricao"] = self._descricao_do_projeto(nome)
+        # Projeto sem o que o executor precisa: a tela mostra "falta" e o
+        # item nao despacha ate alguem preencher.
+        grupo["needs_repo"] = _precisa_repo(grupo)
+        grupo["needs_pasta"] = _precisa_pasta(grupo)
+        grupo["needs_setup"] = bool(grupo["needs_repo"] or grupo["needs_pasta"])
+        for item in grupo.get("items") or []:
+            item["status_label"] = STATUS_LABELS.get(str(item.get("status")), "")
+            if not item.get("executor"):
+                item["executor"] = grupo["executor"]
+        return grupo
+
+    def _grupos_vazios(self, grupos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Um projeto do registro sem item nenhum vira grupo vazio.
+
+        A colecao nasce vazia e o primeiro projeto e' criado pela pessoa: sem
+        este grupo o card nao muda quando ela cria o projeto (parece que nao
+        criou nada). O `.js` ja' desenha o grupo sem itens ("nenhum item neste
+        projeto") e o `<details>` fica fechado (`open=False`).
+
+        Mora em `projetos`, e nao em `repos`: o mapa antigo
+        (``[pendencias.repos]``) so' diz onde o repo mora, nao que a pessoa
+        criou um projeto -- ele nao pode encher o card de grupo vazio.
+        """
+        existentes = {str(g.get("project") or "").strip().lower() for g in grupos}
+        vazios: list[dict[str, Any]] = []
+        for projeto in self.cfg.projetos:
+            nome = " ".join(str(projeto.nome or "").split())
+            chave = nome.lower()
+            if not nome or chave in existentes:
+                continue
+            grupo: dict[str, Any] = {
+                "project": nome,
+                "title": nome,
+                "page_id": "",
+                "items": [],
+                "counts": dict.fromkeys(STATUSES, 0),
+                "open": False,
+                "executor": str(projeto.executor or ""),
+            }
+            vazios.append(self._completar_grupo(grupo, projeto.model_dump()))
+        return vazios
 
     # ------------------------------------------------------------------ extras
     def _descricao_do_projeto(self, projeto: str) -> str:

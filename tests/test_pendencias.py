@@ -204,3 +204,78 @@ def test_o_schema_declara_a_acao_obrigatoria():
         "project_remove",
     ]
     assert parametros["required"] == ["acao"]
+
+
+# ------------------------------------- o servico do motor (v14) ---
+
+
+@pytest.fixture()
+def motor_com_servico(tmp_path: Path):
+    """Motor no formato de producao: o corpo mora em `motor.pendencias`."""
+    from aya.config import Config as _Config
+    from aya.controller.pendencias import PendenciasService
+    from aya.memory.store import MemoryStore
+
+    cfg = _Config.load(
+        config_path=tmp_path / "config.toml",
+        env={"AYA_DATA_DIR": str(tmp_path / "data")},
+    )
+    cfg.extras = {
+        **(cfg.extras or {}),
+        "pendencias": {"enabled": True, "fontes": [str(tmp_path / "pendencias")]},
+    }
+    store = MemoryStore(tmp_path / "aya.db")
+    servico = PendenciasService(cfg, store, directory=tmp_path)
+    eventos: list[tuple[str, dict[str, Any]]] = []
+    servico.set_watch(lambda tipo, dados: eventos.append((tipo, dict(dados))))
+
+    class Motor:
+        pendencias = servico
+
+    class Ctx:
+        orchestrator = Motor()
+
+    yield Ctx(), servico, eventos
+    store.close()
+
+
+def test_o_servico_do_motor_e_quem_edita(motor_com_servico):
+    """`pending_edit` mora no servico, nao no `Orchestrator` (regressao).
+
+    Antes a ferramenta olhava so' `ctx.orchestrator` e respondia "este motor nao
+    sabe editar pendencias": nada mudava na tela quando o MODELO (e nao o
+    atalho de conversa) criava o item.
+    """
+    ctx, servico, eventos = motor_com_servico
+    resultado = anotar_pendencia({"acao": "add", "texto": "comprar cafe"}, ctx)
+    assert resultado.ok, resultado.content
+    assert [item["title"] for item in servico.list_items()] == ["comprar cafe"]
+    assert eventos and eventos[0][0] == "backlog"
+    assert eventos[0][1]["event"] == "added"
+
+
+def test_o_aviso_de_tela_sai_antes_da_resposta(motor_com_servico):
+    """O card ja' mudou quando a ferramenta devolve: sem esperar o fim do turno.
+
+    A escrita avisa de forma sincrona (nada de thread nem de loop): quando o
+    modelo recebe o resultado, o evento `backlog` ja' esta' na fila do SSE.
+    """
+    ctx, _servico, eventos = motor_com_servico
+    assert eventos == []
+    anotar_pendencia({"acao": "add", "texto": "x"}, ctx)
+    assert [dado.get("event") for _, dado in eventos] == ["added"]
+
+
+def test_projeto_novo_aparece_no_card_sem_item(motor_com_servico):
+    """Criar projeto pelo chat redesenha o card E o grupo aparece na lista."""
+    ctx, servico, _eventos = motor_com_servico
+    anotar_pendencia({"acao": "project_add", "projeto": "site"}, ctx)
+    grupos = {g["project"]: g for g in servico.snapshot()["groups"]}
+    assert "site" in grupos
+    assert grupos["site"]["items"] == []
+    assert grupos["site"]["open"] is False
+    # O cabecalho nao pode dizer "falta configurar" nem inventar executor.
+    assert grupos["site"]["executor"] in {"manual", "pr", "pasta"}
+    assert grupos["site"]["needs_setup"] is (
+        grupos["site"]["needs_repo"] or grupos["site"]["needs_pasta"]
+    )

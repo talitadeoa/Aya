@@ -31,6 +31,10 @@ ICON_SVG_PATH = STATIC_DIR / "icon.svg"
 # ``/favicon.ico``).
 STATIC_ASSETS = (
     "shared.js",
+    # Tela de pendencias: do NUCLEO (projetos e tarefas todo mundo tem). O
+    # `index.html` a importa em `carregarPendencias`; sem perfil, e' ela que
+    # desenha o card do aside e a view `#pendencias`.
+    "pendencias.js",
     "themes.css",
     "ui.css",
     "icon.png",

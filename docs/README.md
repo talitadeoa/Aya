@@ -24,6 +24,7 @@ divergir do codigo, o codigo vence** — corrige a doc na mesma mudanca.
 | Arquivo | Estado |
 |---|---|
 | [`plans/2026-12-06-arquitetura-v2.md`](plans/2026-12-06-arquitetura-v2.md) | **plano vivo.** Contrato de perfil (`Perfil`/`api`/`PROTOCOL=2`), fim do espelho, E0-E9 |
+| [`plans/2026-12-07-pendencias-tela-no-nucleo.md`](plans/2026-12-07-pendencias-tela-no-nucleo.md) | **executado.** A tela de Pendencias passou do perfil para o nucleo (`serve/static/pendencias.js`, view `#pendencias`) |
 | [`refatoracao.md`](refatoracao.md) | fases tecnicas F0-F7 do motor. Referencia, nao cronograma — leia o cabecalho de status primeiro |
 | [`plans/2026-12-05-recriar-do-zero.md`](plans/2026-12-05-recriar-do-zero.md) | spec de reconstrucao. **Nao seguir como instrucao**: a decisao foi evoluir, nao reescrever (ver §2 da v2) |
 | [`plans/2026-12-05-enxugar-testes.md`](plans/2026-12-05-enxugar-testes.md) | proposta de forma da suite (parcialmente executada na branch `poda-testes`) |

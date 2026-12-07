@@ -40,8 +40,24 @@ ACOES = ("add", "done", "remove", "project_add", "project_remove")
 
 
 def _orquestrador(ctx: ToolContext) -> Any:
-    """Motor dono da colecao (injetado pelo ``AgentClient``) ou ``None``."""
-    return getattr(ctx, "orchestrator", None)
+    """Dono do corpo das pendencias (injetado pelo ``AgentClient``) ou ``None``.
+
+    O gancho ``orchestrator`` entrega o **motor**, e o corpo mora no servico
+    (``motor.pendencias``, ``PendenciasService``) desde a v14 — o motor nao tem
+    ``pending_edit``. Sem esta resolucao a ferramenta respondia "este motor nao
+    sabe editar pendencias" e a tela nunca mudava pelo chat: o evento `backlog`
+    so' sai do servico.
+
+    Motor antigo (perfil com nucleo velho) responde ``pending_create`` nele
+    mesmo: o fallback fica no chamador, aqui so' preferimos o servico.
+    """
+    motor = getattr(ctx, "orchestrator", None)
+    if motor is None:
+        return None
+    servico = getattr(motor, "pendencias", None)
+    if servico is not None and callable(getattr(servico, "pending_edit", None)):
+        return servico
+    return motor
 
 
 def _falta_motor() -> ToolResult:
@@ -52,8 +68,8 @@ def _falta_motor() -> ToolResult:
 
 def anotar_pendencia(arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
     """Executa a acao pedida no motor e devolve o resumo para a pessoa."""
-    motor = _orquestrador(ctx)
-    editar = getattr(motor, "pending_edit", None) if motor is not None else None
+    dono = _orquestrador(ctx)
+    editar = getattr(dono, "pending_edit", None) if dono is not None else None
     if callable(editar):
         acao = str(arguments.get("acao") or "add").strip()
         campos = {chave: valor for chave, valor in (arguments or {}).items() if chave != "acao"}
@@ -70,7 +86,7 @@ def anotar_pendencia(arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
 
     # Motor antigo (so' `pending_create`): o caminho de antes continua valendo
     # para nao quebrar perfil instalado com nucleo velho.
-    criar = getattr(motor, "pending_create", None) if motor is not None else None
+    criar = getattr(dono, "pending_create", None) if dono is not None else None
     if not callable(criar):
         return _falta_motor()
     acao = str(arguments.get("acao") or "add").strip().lower()

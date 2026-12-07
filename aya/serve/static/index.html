@@ -55,7 +55,7 @@
 
   /* Navegacao por tela: o hash e a fonte de verdade. Existe SO no celular, onde
      o aside (e os cards que navegam) nao aparece — sem ela nao havia como abrir
-     automacoes nem o backlog em tela pequena. */
+     automacoes nem pendencias em tela pequena. */
   #telas { display: none; gap: 2px; min-width: 0; overflow-x: auto; }
   #telas button {
     display: inline-flex; align-items: center;
@@ -70,32 +70,37 @@
   }
 
   /* ------------------------------------------------------------------ telas */
-  #view-automacoes, [data-view] {
+  #view-automacoes, #view-pendencias, [data-view] {
     overflow-y: auto; padding: 18px; display: flex; flex-direction: column;
     gap: var(--gap-g); align-items: stretch; max-width: 900px; width: 100%;
     margin: 0 auto; min-height: 0;
   }
-  #view-automacoes[hidden], [data-view][hidden] { display: none; }
+  #view-automacoes[hidden], #view-pendencias[hidden], [data-view][hidden] {
+    display: none;
+  }
   /* `hidden` sozinho nao basta: `main { display: grid }` vence a regra do UA. */
   #view-chat[hidden], footer[hidden] { display: none; }
   /* Referencia de posicao do selo do turno e a altura em que ele flutua
      ACIMA do composer. Um numero so (`--selo-turno`): o selo e o respiro do
      chat saem dele, senao os dois desalinham na primeira mexida. */
   #view-chat { --selo-turno: 34px; position: relative; }
-  #view-automacoes > header.tela, [data-view] > header.tela {
+  #view-automacoes > header.tela, #view-pendencias > header.tela,
+  [data-view] > header.tela {
     display: flex; align-items: center; gap: var(--gap-m); flex-wrap: wrap;
     padding: 0 0 var(--gap); border-bottom: 1px solid var(--line); background: none;
   }
-  #view-automacoes h2, [data-view] h2 {
+  #view-automacoes h2, #view-pendencias h2, [data-view] h2 {
     font-size: var(--fs-l); margin: 0; letter-spacing: .03em;
   }
   /* Fechar a tela: um "x" no canto superior direito, como nos dialogos.
      O botao "voltar para a home" do header leva ao mesmo lugar; o x existe
      porque e ali que a mao procura o fechar, sem ler rotulo. O `padding`
      reserva o canto para o x nao encostar no "atualizar". */
-  #view-automacoes { position: relative; }
-  #view-automacoes > header.tela { padding-right: 34px; }
-  #auto-fechar {
+  #view-automacoes, #view-pendencias { position: relative; }
+  #view-automacoes > header.tela, #view-pendencias > header.tela {
+    padding-right: 34px;
+  }
+  #auto-fechar, #pendencias-fechar {
     position: absolute; top: 10px; right: 10px;
     display: inline-flex; align-items: center; justify-content: center;
     width: 26px; height: 26px; padding: 0;
@@ -104,7 +109,7 @@
     border: 1px solid transparent; border-radius: var(--raio-total);
     cursor: pointer;
   }
-  #auto-fechar:hover {
+  #auto-fechar:hover, #pendencias-fechar:hover {
     color: var(--fg); background: var(--panel2); border-color: var(--line);
   }
   .auto-card {
@@ -490,9 +495,13 @@
   <aside>
     <div id="motor"></div>
     <div id="automacoes"></div>
+    <!-- Card das pendencias: do NUCLEO, como o de automacoes. O slot fica
+         vazio no HTML; `/static/pendencias.js` o desenha (e o esconde quando
+         o motor nao expoe `GET /pendencias`). -->
+    <div id="pendencias-card"></div>
     <!-- Slots das telas do perfil (`GET /views`): o .js que o perfil declarou
          monta o card aqui e a tela em `#view-perfil`. Sem perfil, ficam vazios
-         e o web e so chat + automacoes. -->
+         e o web e chat + automacoes + pendencias. -->
     <div id="view-slots"></div>
     <!-- Montado por `pintarCardBusca()` com o mesmo construtor dos outros
          cards (`Aya.cartao`); o slot fica vazio no HTML. -->
@@ -551,10 +560,30 @@
   <div id="auto-rotinas"></div>
 </section>
 
-<!-- Container das telas do perfil (ex.: a tela `#backlog`). Como a tela de
-     automacoes: nao e dialog, o hash (`#backlog`) e a fonte de verdade (F5 e o
-     voltar do navegador continuam nela). Quem monta o conteudo e o `.js`
-     declarado em `Capability.views`; sem perfil, fica vazio. -->
+<!-- Tela das pendencias (o card `#pendencias-card` do aside abre). Do NUCLEO:
+     projetos e tarefas todo mundo tem. Mesmo desenho da tela de automacoes
+     (nao e dialog: o hash `#pendencias` e a fonte de verdade) e o corpo vem de
+     `/static/pendencias.js`. -->
+<section id="view-pendencias" hidden aria-label="Pendências">
+  <header class="tela">
+    <h2>Pendências</h2>
+    <span id="pendencias-resumo" class="dica"></span>
+    <span class="dica" style="flex:1"></span>
+    <button id="pendencias-chat" class="pill" type="button"
+            title="voltar para a conversa">voltar ao chat</button>
+    <button id="pendencias-atualizar" class="pill" type="button"
+            title="ler os arquivos .md das pendências e atualizar a lista">atualizar</button>
+  </header>
+  <!-- `×`: fecha a tela (volta ao chat pelo hash), como na tela de automacoes. -->
+  <button id="pendencias-fechar" type="button"
+          aria-label="fechar a tela de pendências">&times;</button>
+  <div id="pendencias-tela"></div>
+</section>
+
+<!-- Container das telas do perfil (as que o perfil declarar). Como a tela de
+     automacoes: nao e dialog, o hash e a fonte de verdade (F5 e o voltar do
+     navegador continuam nela). Quem monta o conteudo e o `.js` declarado em
+     `Capability.views`; sem perfil, fica vazio. -->
 <section id="view-perfil" data-view hidden aria-label="Telas do perfil"></section>
 
 <footer>
@@ -1063,19 +1092,34 @@ function autoTag(status) {
 /**
  * Telas proprias declaradas por quem roda o motor.
  *
- * `#automacoes` e do nucleo (sempre existe). O perfil publica as dele em
- * `GET /views` — o web nao conhece nenhuma tela pessoal: se a rota nao estiver
- * no mapa, o hash cai no chat.
+ * `#automacoes` e `#pendencias` sao do nucleo (sempre existem). O perfil
+ * publica as dele em `GET /views` — o web nao conhece nenhuma tela pessoal: se
+ * a rota nao estiver no mapa, o hash cai no chat.
  *
  * Cada tela vem com o `.js` dela (`/static/<script>`), importado como modulo.
  * O modulo desenha no container `#view-perfil` (o `<section data-view>`) e no
  * slot do aside, e registra os ganchos que o nucleo precisa: `estilo`,
  * `botao` (o botao do header), `montar`, `render`, `card` e `evento` (o SSE
  * daquele assunto). Tela que nao importa (sem `script`) so entra no mapa.
+ *
+ * As telas do NUCLEO nao vem por `/views`: o `.js` delas esta em `static/` e
+ * o `index.html` monta cada uma pelo nome (`carregarPendencias`).
+ *
+ * `#backlog` e' o nome ANTIGO da tela de pendencias (era do perfil, antes da
+ * migracao). Fica no mapa como alias para link salvo e favorito nao cairem no
+ * chat; a barra de telas (`pintarTelas`) monta os botoes de uma lista fixa,
+ * entao o nome velho nao vira um botao a mais.
  */
-const TELAS_DO_NUCLEO = { "#automacoes": "automacoes" };
+const TELAS_DO_NUCLEO = {
+  "#automacoes": "automacoes",
+  "#pendencias": "pendencias",
+  "#backlog": "pendencias",
+};
 let telasDoPerfil = {};
 let modulosDoPerfil = {};
+// Modulo da tela de pendencias (do nucleo): `montar` uma vez, `render`/`card`
+// quando o hash ou o boot pedem. Null antes do import (ou se ele falhar).
+let moduloPendencias = null;
 // Botoes de tela do perfil que o proprio modulo escondeu (ex.: motor que nao
 // expoe a rota). O nucleo nao decide isso: so respeita.
 const botoesDesativados = new Set();
@@ -1101,6 +1145,7 @@ function pintarTelas() {
   const itens = [
     { id: "chat", rotulo: "chat", hash: "" },
     { id: "automacoes", rotulo: "automações", hash: "#automacoes" },
+    { id: "pendencias", rotulo: "pendências", hash: "#pendencias" },
   ];
   for (const [hash, id] of Object.entries(telasDoPerfil)) {
     const modulo = modulosDoPerfil[id] || {};
@@ -1150,13 +1195,17 @@ async function carregarTelas() {
     telasDoPerfil = mapa;
     modulosDoPerfil = modulos;
     window.__telasDoPerfil = modulos;
-    // Realce do que mudou: a tela do perfil redesenha (fetch + DOM novo) e so'
-    // entao chama isto, senao a classe cairia num elemento ja' descartado.
-    window.Aya.pintarMudancas = pintarMudancas;
   } catch (erro) {
     telasDoPerfil = {};
     modulosDoPerfil = {};
   }
+  // Realce do que mudou: a tela redesenha (fetch + DOM novo) e so' entao chama
+  // isto, senao a classe cairia num elemento ja' descartado. O `index.html`
+  // roda depois do `shared.js`, por isso a funcao entra AQUI no `window.Aya`.
+  window.Aya.pintarMudancas = pintarMudancas;
+  // A tela de pendencias e do nucleo: nao vem por `/views`. O import e' o
+  // mesmo das telas do perfil (modulo ES de `/static/<arquivo>`).
+  await carregarPendencias();
   // A classe do container so existe quando ha tela do perfil (o CSS do perfil
   // nao vaza para o chat, e `[data-view]` fica escondido de qualquer jeito).
   const perfil = document.getElementById("view-perfil");
@@ -1164,6 +1213,44 @@ async function carregarTelas() {
   // A barra de telas passa a listar as do perfil que acabaram de ser lidas.
   pintarTelas();
 }
+
+/**
+ * Importa a tela de pendencias (do NUCLEO) e a monta uma vez.
+ *
+ * Mesmo caminho das telas do perfil (modulo ES de `/static/<arquivo>`), mas o
+ * gatilho nao e' `GET /views`: pendencias todo mundo tem. `montar()` adota as
+ * funcoes do chat pelo `window.Aya` (`Aya.tela`) e liga os botoes do header;
+ * `estilo` entra uma vez, como o das telas do perfil. Modulo quebrado nao
+ * derruba o chat: o card e a tela ficam mostrando o aviso de indisponivel.
+ */
+async function carregarPendencias() {
+  if (moduloPendencias) return moduloPendencias;
+  try {
+    const modulo = await import("/static/pendencias.js");
+    moduloPendencias = { ...modulo };
+    if (modulo.estilo) injetarEstilo("pendencias-nucleo", modulo.estilo);
+    if (typeof modulo.montar === "function") modulo.montar("pendencias", null);
+  } catch (erro) {
+    moduloPendencias = null;
+    console.warn("tela de pendências falhou:", erro);
+  }
+  return moduloPendencias;
+}
+
+/**
+ * O que a tela do nucleo pode usar do chat (e so isto).
+ *
+ * `window.Aya` (em `shared.js`) tem o desenho e a sessao; o que depende do
+ * estado do chat fica AQUI e entra no namespace no boot — a tela do nucleo
+ * (`/static/pendencias.js`) importa depois e le tudo de `window.Aya.tela`.
+ */
+window.Aya.tela = {
+  aviso,
+  tratar401,
+  irParaTela,
+  voltarAoChat,
+  rolar,
+};
 
 /**
  * O que o nucleo entrega para a tela do perfil (e so isto).
@@ -1228,11 +1315,19 @@ function renderizarTelaDoPerfil(tela) {
 }
 
 /**
- * Recarrega os cards laterais das telas do perfil (o slot e de cada modulo).
+ * Recarrega os cards laterais: o de pendencias (do nucleo) e os do perfil.
  *
- * Sem perfil, ou com a tela quebrada, nao ha o que chamar: nada acontece.
+ * Sem perfil, ou com a tela quebrada, so' o card do nucleo responde: nada
+ * acontece com os outros.
  */
 function carregarCardsDoPerfil() {
+  if (moduloPendencias && typeof moduloPendencias.card === "function") {
+    try {
+      moduloPendencias.card();
+    } catch (erro) {
+      console.warn("card das pendências falhou:", erro);
+    }
+  }
   for (const modulo of Object.values(modulosDoPerfil)) {
     if (typeof modulo.card === "function") {
       try {
@@ -1245,20 +1340,20 @@ function carregarCardsDoPerfil() {
 }
 
 /**
- * Pede que o item `id` pisque quando a tela do perfil redesenhar.
+ * Pede que o item `id` pisque quando a tela redesenhar.
  *
  * O redesenho do card/janela recria os elementos, entao aplicar a classe
  * agora nao adianta. O id fica na fila (`estado.mudou`) e `pintarMudancas`
- * pinta o que existir no DOM depois do redesenho — sem o modulo do perfil
- * precisar saber onde esta o item.
+ * pinta o que existir no DOM depois do redesenho — sem o modulo precisar
+ * saber onde esta o item.
  */
 function marcarMudanca(id) {
   estado.mudou.add(String(id));
-  // A tela do perfil so' redesenha depois de buscar de novo (`carregarBacklog`
-  // faz um `GET /pendencias`). Pintar num tique fixo pegava o DOM ANTIGO — o
-  // `<li>` que o redesenho ja' tinha descartado — e o realce nunca aparecia.
-  // Por isso a fila nao tem prazo: `pintarMudancas` roda no fim do redesenho
-  // (e um retrato de seguranca caso algum modulo nao avise).
+  // A tela so' redesenha depois de buscar de novo (`GET /pendencias`). Pintar
+  // num tique fixo pegava o DOM ANTIGO — o `<li>` que o redesenho ja' tinha
+  // descartado — e o realce nunca aparecia. Por isso a fila nao tem prazo:
+  // `pintarMudancas` roda no fim do redesenho (e um retrato de seguranca caso
+  // algum modulo nao avise).
   agendarMudanca();
 }
 
@@ -1335,6 +1430,7 @@ function pintarTelaAtual() {
   const naTela = tela !== "chat";
   $("#view-chat").hidden = naTela;
   $("#view-automacoes").hidden = tela !== "automacoes";
+  $("#view-pendencias").hidden = tela !== "pendencias";
   // Telas do perfil: um unico container (`#view-perfil`) serve todas elas —
   // quem troca o conteudo e o modulo. Ele aparece SO quando o hash aponta para
   // uma tela do perfil; no chat fica escondido (era o bug do backlog
@@ -1348,6 +1444,7 @@ function pintarTelaAtual() {
   // A barra de telas marca a atual: no celular (sem aside) e o unico caminho.
   pintarTelas();
   if (tela === "automacoes") carregarTelaAutomacoes();
+  if (tela === "pendencias" && moduloPendencias) moduloPendencias.render();
   renderizarTelaDoPerfil(tela);
   if (naTela) carregarCardsDoPerfil();
   else rolar();
@@ -1999,11 +2096,15 @@ function tratarEvento(evento) {
     case "backlog":
       // Algo da colecao mudou: o worker pegou/terminou um item, ou o chat
       // acabou de criar/concluir/apagar (rota, ferramenta ou atalho de
-      // conversa). `evento` diz o que foi, e a tela do perfil que declarou o
-      // canal (`#backlog`) redesenha sem F5. O realce rola ANTES do redesenho
-      // pedido a ela, para o item recem-tocado aparecer pulsando.
+      // conversa). `evento` diz o que foi, e a tela do nucleo
+      // (`/static/pendencias.js`) redesenha sem F5. O realce rola ANTES do
+      // redesenho pedido a ela, para o item recem-tocado aparecer pulsando.
       if (evento.id) marcarMudanca(evento.id);
       if (evento.project) marcarMudancaProjeto(evento.project);
+      if (moduloPendencias && moduloPendencias.evento && moduloPendencias.evento.backlog) {
+        moduloPendencias.evento.backlog(evento);
+      }
+      // Telas do PERFIL que tambem escutam o canal continuam funcionando.
       eventoDaTelaDoPerfil("backlog", evento);
       break;
     case "stream_begin":
@@ -3476,8 +3577,9 @@ window.addEventListener("hashchange", pintarTelaAtual);
   carregarAutomacoes();
   carregarCardsDoPerfil();
   conectar();
-  // O hash e a fonte de verdade das telas (`#automacoes`, `#backlog` do
-  // perfil): F5, link e o voltar/avancar do navegador continuam na mesma tela.
+  // O hash e a fonte de verdade das telas (`#automacoes`, `#pendencias` e as
+  // do perfil): F5, link e o voltar/avancar do navegador continuam na mesma
+  // tela.
   pintarTelaAtual();
 })();
 </script>

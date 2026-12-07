@@ -23,7 +23,10 @@ que registra `Capability`). O núcleo nunca importa o pacote do perfil — ver
 executor por projeto), `aya/controller/pendencias.py` é o serviço e
 `aya/serve/rotas/pendencias.py` serve `/pendencias/*` com alias `/backlog/*`.
 O que é de perfil é o **vocabulário** (`Capability.pending_label`) e a persona —
-nada do backend.
+nada do backend, **nem a tela**: o card do aside e a view `#pendencias` vêm de
+`aya/serve/static/pendencias.js`, que o `index.html` importa em
+`carregarPendencias()`. Sem perfil, a tela continua inteira (só o rótulo é o
+padrão do núcleo).
 
 ## Comandos
 
@@ -92,7 +95,7 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 | `aya/serve/server.py`, `app.py`, `target.py` | transporte HTTP/SSE, ponte `OrchestratorTarget`, modo voz |
 | `aya/serve/rotas/` | tabela de rotas do núcleo (`nucleo`, `agente`, `automacoes`, `pendencias`, `voz`) |
 | `aya/serve/control_api.py`, `aya/control/` | Control Center: `runs`, `skills`, `automations`, `routines`, `health`, `secrets`, `settings`, `providers`, `center` |
-| `aya/serve/web.py`, `serve/static/` | chat web (`index.html`), assets estáticos e os do perfil |
+| `aya/serve/web.py`, `serve/static/` | chat web (`index.html`), assets estáticos (`pendencias.js` = tela de pendências), e os do perfil |
 | `aya/serve/instances.py`, `session.py` | `instances.json` (600) e nonces de cookie |
 | `aya/mcp/` + `aya/cli_mcp.py` | cliente MCP stdio (`config`, `client`, `session`, `tools`) e `aya mcp list/call` |
 | `aya/client/remote_client.py` | cliente `aya --remote` |
@@ -257,7 +260,11 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   `eventoDaTelaDoPerfil` em `serve/static/index.html`, containers `[data-view]`).
   Tela de domínio é um módulo ES declarado em `Capability.views` (contrato em
   `docs/perfil.md`); o `.js` é servido por `web.profile_asset` com allowlist do
-  registro, nunca da URL.
+  registro, nunca da URL. Pendências são o exemplo de tela **do núcleo**: o `.js`
+  mora em `serve/static/pendencias.js`, entra na allowlist `STATIC_ASSETS` e é
+  importado por `carregarPendencias()`; a view `#view-pendencias` e o slot
+  `#pendencias-card` já existem no `index.html`, e o mapa é
+  `TELAS_DO_NUCLEO`. Tela que todo mundo tem entra assim, não pelo perfil.
 - **Proteger branch no GitHub:** `scripts/branches-protegidas.sh` aplica o
   ruleset `protege-branch-padrao` na branch padrão (proíbe `deletion` e
   `non_fast_forward`, sem `bypass_actors`). O dono vem de `OWNER` ou do login do

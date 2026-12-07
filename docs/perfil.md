@@ -70,7 +70,7 @@ registra `Capability(...)` com as partes que dependem de código:
 | `skills` | descritores do painel |
 | `routines` | rotinas contínuas do painel |
 | `automations` | agenda declarada (semente da tabela `automations`) |
-| `views` | telas do web + o `.js` servido em `/static/` |
+| `views` | telas do web do perfil + o `.js` servido em `/static/` (pendências **não** entram: a tela delas é do núcleo) |
 | `pending_label` | como a instalação chama a coleção de pendências/tarefas; habilita a ferramenta `anotar_pendencia` (o núcleo só tem o mecanismo) |
 | `mixins` | mixins extras do `Orchestrator` |
 | `roles` | frases do bloco "o que está instalado" do prompt |
@@ -188,7 +188,8 @@ lugar deles.
 - Briefing de manhã/meio-dia/noite montado sobre esses dados.
 - Comandos `/bolsa`, `/carteira`, `/metas`, `/painel`, `/foco`, `/tarefas`,
   `/backlog`.
-- Telas `#backlog` e afins.
+- Telas `#backlog` e afins (a de **pendências**, `#pendencias`, é do núcleo:
+  card no aside, tela cheia e tempo real funcionam sem perfil nenhum).
 - Personas acadêmica/profissional/investidora.
 
 Se você usava tudo isso, o pacote pessoal é o que devolve — nada foi perdido,
