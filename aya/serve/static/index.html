@@ -78,6 +78,9 @@
   #view-automacoes[hidden], [data-view][hidden] { display: none; }
   /* `hidden` sozinho nao basta: `main { display: grid }` vence a regra do UA. */
   #view-chat[hidden], footer[hidden] { display: none; }
+  /* Referencia de posicao do selo do turno: ele gruda no pe da coluna do
+     chat (e nao no rodape da pagina), logo acima do composer. */
+  #view-chat { position: relative; }
   #view-automacoes > header.tela, [data-view] > header.tela {
     display: flex; align-items: center; gap: var(--gap-m); flex-wrap: wrap;
     padding: 0 0 var(--gap); border-bottom: 1px solid var(--line); background: none;
@@ -155,7 +158,7 @@
   .ligado { color: var(--accent-txt); }
 
   /* ------------------------------------------------------------------- chat */
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; min-height: 0; }
+  main { --aside-largura: 320px; display: grid; grid-template-columns: minmax(0, 1fr) var(--aside-largura); min-height: 0; }
   /* O chat encosta na esquerda, como o resto da tela. Ja tentei centrar a
      coluna de leitura: com o aside fixo sobrando largura, o texto deslocava
      para dentro e o composer (largura toda) nao acompanhava — bolha num x,
@@ -175,6 +178,8 @@
   @media (max-width: 820px) {
     main { grid-template-columns: 1fr; }
     aside { display: none; }
+    /* Sem aside, o selo do turno pode ir ate a borda direita. */
+    #turno { right: 18px; }
     header { padding: 8px 12px; }
     /* Sem aside, a barra de telas e o unico caminho. Desce para a propria
        linha e rola de lado: cabe chat, automacoes e a do perfil sem quebrar
@@ -263,13 +268,27 @@
 
   /* ---------------------------------------------------------------- composer */
   footer { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 14px; }
-  /* Estado do turno ("◐ pensando…", transcrevendo, falando): mora colado no
-     campo, dentro do footer, e nao no header — o header e identidade (marca,
-     conexao, navegacao). Sem texto, a linha sai do layout (`hidden`). */
-  #turno { display: flex; margin-bottom: 6px; }
+  /* Estado do turno ("◐ pensando…", transcrevendo, falando): e do CHAT, nao do
+     campo. Fica sobreposto no pe da conversa, logo acima do composer, como um
+     selo flutuante que nao empurra a caixa de texto nem o historico. Sem
+     texto, some do layout (`hidden`). */
+  #turno {
+    position: absolute; left: 18px; right: calc(var(--aside-largura) + 18px);
+    bottom: 10px; pointer-events: none;
+  }
   #turno[hidden] { display: none; }
+  /* O selo flutua sobre o pe da conversa: enquanto ele existe, o chat ganha um
+     respiro embaixo para a ultima bolha nunca ficar atras dele. Sem o selo,
+     o espaco volta (o padding normal e 8px). */
+  main:has(#turno:not([hidden])) #chat { padding-bottom: 44px; }
+  /* Contra o fundo da conversa (que rola por baixo): o selo tem superficie
+     propria e uma sombra fraca, senao o texto some em cima de uma bolha. */
   #status {
-    color: var(--dim); font-size: var(--fs-s); min-width: 0; max-width: 100%;
+    display: inline-block; max-width: 100%;
+    padding: 3px 10px; border-radius: var(--raio-total);
+    background: var(--panel2); border: 1px solid var(--line);
+    box-shadow: 0 2px 10px var(--sombra-forte);
+    color: var(--dim); font-size: var(--fs-xs);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .composer { display: flex; gap: var(--gap-m); align-items: flex-end; }
@@ -412,8 +431,8 @@
 <body>
 <header>
   <!-- Identidade e estado da conexao: quem esta respondendo (instancia) e se
-       o stream esta vivo. O estado do turno ("pensando…") desceu para o
-       footer, junto do campo. -->
+       o stream esta vivo. O estado do turno ("pensando…") e um selo no pe da
+       conversa, logo acima do campo. -->
   <div class="marca">
     <h1>aya</h1>
     <span id="conexao" class="pill off">desconectada</span>
@@ -442,6 +461,10 @@
 
 <main id="view-chat">
   <section id="chat" aria-live="polite"></section>
+  <!-- Estado do turno: selo flutuante no pe da conversa, logo acima do campo.
+       Vive no chat (e nao no footer) porque e sobre a conversa, nao sobre a
+       caixa de texto. Vazio = escondido; a `status()` cuida disso. -->
+  <div id="turno" hidden><span id="status" role="status"></span></div>
   <aside>
     <div id="motor"></div>
     <div id="automacoes"></div>
@@ -514,9 +537,6 @@
 
 <footer>
   <div id="comandos" hidden role="listbox" aria-label="comandos"></div>
-  <!-- Estado do turno, logo acima do campo: e onde a pessoa esta olhando
-       enquanto espera a resposta. Vazio = linha escondida. -->
-  <div id="turno" hidden><span id="status" role="status"></span></div>
   <div class="composer">
     <textarea id="entrada" rows="1" placeholder="Escreva para a Aya…  (Enter envia, Shift+Enter quebra linha, / mostra os comandos)"></textarea>
     <!-- Enviar: so no toque/celular (o CSS esconde em telas grandes); no
@@ -691,6 +711,11 @@ function md(bruto) {
 }
 
 function rolar() { chat.scrollTop = chat.scrollHeight; }
+
+/** A conversa esta no fim? (a pessoa nao esta lendo historico mais acima) */
+function noFimDoChat() {
+  return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
+}
 
 /* -------------------------------------------------------------- eco/idiomas */
 /**
@@ -885,13 +910,17 @@ function marcarConexao(rotulo, classe) {
 }
 
 /**
- * Linha de estado do turno (`status` e `tokens` do SSE passam por aqui).
- * Fica acima do composer, nao no header; sem texto, a linha some.
+ * Estado do turno (`status` e `tokens` do SSE passam por aqui).
+ * E um selo no pe do chat, logo acima do composer; sem texto, ele some. O
+ * `rolar()` mantem o selo visivel quando a conversa esta no fim — quem esta
+ * lendo o historico mais acima nao e puxado.
  */
 function status(conteudo, detalhe) {
   const linha = texto(conteudo) + (detalhe ? " · " + texto(detalhe) : "");
+  const estava = !$("#turno").hidden;
   $("#status").textContent = linha;
   $("#turno").hidden = !linha;
+  if (linha && !estava && noFimDoChat()) rolar();
 }
 
 /* --------------------------------------------------------------- autenticação */
