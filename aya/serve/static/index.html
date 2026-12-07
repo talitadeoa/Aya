@@ -78,9 +78,10 @@
   #view-automacoes[hidden], [data-view][hidden] { display: none; }
   /* `hidden` sozinho nao basta: `main { display: grid }` vence a regra do UA. */
   #view-chat[hidden], footer[hidden] { display: none; }
-  /* Referencia de posicao do selo do turno: ele gruda no pe da coluna do
-     chat (e nao no rodape da pagina), logo acima do composer. */
-  #view-chat { position: relative; }
+  /* Referencia de posicao do selo do turno e a altura em que ele flutua
+     ACIMA do composer. Um numero so (`--selo-turno`): o selo e o respiro do
+     chat saem dele, senao os dois desalinham na primeira mexida. */
+  #view-chat { --selo-turno: 34px; position: relative; }
   #view-automacoes > header.tela, [data-view] > header.tela {
     display: flex; align-items: center; gap: var(--gap-m); flex-wrap: wrap;
     padding: 0 0 var(--gap); border-bottom: 1px solid var(--line); background: none;
@@ -179,8 +180,7 @@
     main { grid-template-columns: 1fr; }
     aside { display: none; }
     /* Sem aside, o selo do turno pode ir ate a borda direita. */
-    #turno { right: 18px; }
-    header { padding: 8px 12px; }
+    #turno { right: 18px; }    header { padding: 8px 12px; }
     /* Sem aside, a barra de telas e o unico caminho. Desce para a propria
        linha e rola de lado: cabe chat, automacoes e a do perfil sem quebrar
        o cabecalho em quatro linhas. */
@@ -269,18 +269,21 @@
   /* ---------------------------------------------------------------- composer */
   footer { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 14px; }
   /* Estado do turno ("◐ pensando…", transcrevendo, falando): e do CHAT, nao do
-     campo. Fica sobreposto no pe da conversa, logo acima do composer, como um
-     selo flutuante que nao empurra a caixa de texto nem o historico. Sem
+     campo. Fica sobreposto no pe da conversa, subido `--selo-turno` acima do
+     composer — dentro do chat, mas ainda colado no campo (nao no rodape). Sem
      texto, some do layout (`hidden`). */
   #turno {
     position: absolute; left: 18px; right: calc(var(--aside-largura) + 18px);
-    bottom: 10px; pointer-events: none;
+    bottom: var(--selo-turno); pointer-events: none;
   }
   #turno[hidden] { display: none; }
   /* O selo flutua sobre o pe da conversa: enquanto ele existe, o chat ganha um
-     respiro embaixo para a ultima bolha nunca ficar atras dele. Sem o selo,
-     o espaco volta (o padding normal e 8px). */
-  main:has(#turno:not([hidden])) #chat { padding-bottom: 44px; }
+     respiro embaixo para a ultima bolha nunca ficar atras dele (a altura do
+     selo + o clearance, derivada de `--selo-turno`). Sem o selo, volta ao
+     padding normal de 8px. */
+  main:has(#turno:not([hidden])) #chat {
+    padding-bottom: calc(var(--selo-turno) + 28px);
+  }
   /* Contra o fundo da conversa (que rola por baixo): o selo tem superficie
      propria e uma sombra fraca, senao o texto some em cima de uma bolha. */
   #status {
