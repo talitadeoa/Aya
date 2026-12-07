@@ -625,6 +625,19 @@ class OrchestratorTarget:
         """Item novo pelo chat/voz (o card e o chat usam a mesma)."""
         return dict(self._pendencias().add(text, project) or {})
 
+    def pendencias_edit(self, action: str, **campos: Any) -> dict[str, Any]:
+        """`POST /pendencias/edit`: a acao unica (add/done/remove/projeto).
+
+        O mesmo corpo que a ferramenta do agente e o atalho de conversa usam
+        (``PendenciasService.pending_edit``): a rota nao reimplementa regra.
+        A resposta sai depois do evento `backlog`, entao a tela ja' mudou.
+        """
+        return dict(self._pendencias().pending_edit(action, **campos) or {})
+
+    def pendencias_remove_project(self, projeto: str) -> dict[str, Any]:
+        """Apaga o projeto inteiro (itens, `.md` para o lixo e TOML)."""
+        return dict(self._pendencias().remover_projeto(projeto) or {})
+
     def pendencias_set_project(self, projeto: dict[str, Any]) -> dict[str, Any]:
         """Cria/atualiza um projeto (registro + `.md`)."""
         return dict(self._pendencias().salvar_projeto(dict(projeto or {})) or {})

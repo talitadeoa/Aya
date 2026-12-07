@@ -52,6 +52,7 @@ class BacklogFacade:
         kick: Callable[[], None] | None = None,
         on_set_repo: Callable[[str, str], dict[str, Any]] | None = None,
         on_save_project: Callable[[str, dict[str, Any]], dict[str, Any]] | None = None,
+        on_remove_project: Callable[[str], dict[str, Any]] | None = None,
         on_set_item: Callable[[int, dict[str, Any]], dict[str, Any]] | None = None,
         base: Any = None,
     ) -> None:
@@ -67,6 +68,9 @@ class BacklogFacade:
         # Mesmo pacto para o registro de projetos (`[[backlog.projetos]]`) e
         # para as edicoes do item (tamanho, concluir, apagar).
         self._on_save_project = on_save_project
+        # Apagar projeto: o `.md` e o registro saem juntos (o `on_remove_project`
+        # reescreve `[[pendencias.projetos]]`).
+        self._on_remove_project = on_remove_project
         self._on_set_item = on_set_item
         # Cache por chamada: ler o `.md` de cada projeto uma vez por snapshot
         # (e nao um por grupo) evita varrer a pasta duas vezes.
@@ -494,11 +498,6 @@ class BacklogFacade:
                 logger.debug("backlog: kick falhou: %s", exc)
         return item
 
-    def remove(self, item_id: int) -> bool:
-        if not self.enabled:
-            raise RuntimeError("backlog desligado (backlog.enabled = false)")
-        return self.service().delete(int(item_id))
-
     def set_repo(self, project: str, repo: str) -> dict[str, Any]:
         """Grava ``backlog.repos.<projeto>`` no TOML (backup) e reflete aqui.
 
@@ -562,6 +561,55 @@ class BacklogFacade:
         resultado = self._on_save_project(nome, dados)
         self._descricoes.clear()
         return {**resultado, "project": nome, "path": str(caminho)}
+
+    def remover_projeto(self, projeto: str, *, trash: Path | None = None) -> dict[str, Any]:
+        """Apaga o projeto: itens do banco, `.md` (para o ``trash``) e registro.
+
+        Tres coisas, na ordem que nao deixa o card mentindo:
+
+        1. os itens do grupo saem do banco (``purge_project`` apaga so'
+           ``source='agenda'``; o item de chat do projeto vai junto por nome);
+        2. o `.md` **sai das fontes** -- com ``trash`` ele e' movido, senao a
+           proxima sincronizacao o traria de volta como projeto vivo;
+        3. o registro em ``[[pendencias.projetos]]`` e' reescrito sem ele.
+
+        Projeto desconhecido (nem no banco, nem arquivo, nem registro) e'
+        ``KeyError``: apagar o que nao existe tem de ser erro visivel, nao um
+        "ok" silencioso.
+        """
+        if not self.enabled:
+            raise RuntimeError("backlog desligado (backlog.enabled = false)")
+        nome = " ".join(str(projeto or "").split())
+        if not nome:
+            raise ValueError("projeto vazio (informe o nome)")
+        caminho = self.arquivo_do_projeto(nome)
+        service = self.service()
+        # Itens do grupo: os de arquivo (fonte) e os criados pelo chat com o
+        # mesmo nome de projeto. Sem os dois, o grupo continuaria no card.
+        com_itens = service.purge_project(nome) + service.delete_project_items(nome)
+        registrado = self._on_remove_project is not None and do_projeto(
+            self.cfg, nome
+        ) is not None
+        if caminho is None and not com_itens and not registrado:
+            raise KeyError(nome)
+        movido = ""
+        if caminho is not None:
+            destino = None
+            if trash is not None:
+                carimbo = datetime.now().strftime("%Y%m%d-%H%M%S")
+                destino = Path(trash) / carimbo / caminho.name
+            markdown.remover_arquivo(caminho, backup=destino)
+            movido = str(destino or caminho)
+        if self._on_remove_project is not None:
+            self._on_remove_project(nome)
+        self._descricoes.clear()
+        return {
+            "ok": True,
+            "project": nome,
+            "items": com_itens,
+            "path": movido,
+            "trash": str(trash) if trash is not None and movido else "",
+        }
 
     def set_item(self, item_id: int, campos: dict[str, Any]) -> dict[str, Any]:
         """Edita um item (tamanho/executor) e reflete no banco e no `.md`.
@@ -636,27 +684,38 @@ class BacklogFacade:
             logger.warning("backlog: nao consegui marcar o .md: %s", exc)
             return False
 
-    def remover(self, item_id: int) -> bool:
-        """Apaga o item do banco e tambem a linha do `.md` (a fonte vence)."""
+    def remove(self, item_id: int) -> bool:
+        """Apaga o item do banco e tambem a linha do `.md` (a fonte vence).
+
+        **O arquivo vem primeiro.** Ao contrario: se o banco saisse antes e a
+        escrita no `.md` falhasse, a linha continuaria la' e o proximo sync
+        traria o item de volta com id novo -- o item "apagado" reaparecendo na
+        tela. Falha de arquivo (sem permissao) aborta o delete do banco.
+        """
         if not self.enabled:
             raise RuntimeError("backlog desligado (backlog.enabled = false)")
         service = self.service()
         item = service.get(int(item_id))
         if item is None:
             return False
-        removido = service.delete(int(item_id))
-        if removido:
-            caminho = self.arquivo_do_projeto(str(item.get("project") or ""))
-            if caminho is not None:
-                try:
-                    markdown.remover_item(
-                        caminho,
-                        int(item_id),
-                        texto=str(item.get("title") or ""),
-                    )
-                except OSError as exc:
-                    logger.warning("backlog: item saiu do banco mas nao do .md: %s", exc)
-        return removido
+        caminho = self.arquivo_do_projeto(str(item.get("project") or ""))
+        if caminho is not None and caminho.is_file():
+            try:
+                markdown.remover_item(
+                    caminho,
+                    int(item_id),
+                    texto=str(item.get("title") or ""),
+                )
+            except OSError as exc:
+                logger.warning("backlog: nao consegui tirar a linha do .md: %s", exc)
+                raise RuntimeError(
+                    f"nao consegui apagar do .md ({exc}); o item continua na lista"
+                ) from exc
+        return service.delete(int(item_id))
+
+    # Nome antigo, mantido porque o servico e as rotas chamavam `remover`
+    # antes desta versao (o `remove` era o delete seco, sem o `.md`).
+    removido = remove
 
 
 def _normalizar_projeto(dados: dict[str, Any]) -> Projeto:

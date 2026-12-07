@@ -84,10 +84,18 @@ def _sub_model(cfg: Config, secao: str) -> BaseModel | None:
     ``Config.extras`` e quem define tipo/faixa e o modelo do perfil. Para nao
     perder o painel, o perfil publica o schema dele em ``capabilities`` e aqui
     a secao vira um modelo dinamico com os mesmos campos.
+
+    ``[pendencias]`` e' excecao documentada: o schema e' do **motor**
+    (``aya/pendencias/config.py``), nao de perfil — o painel e o card editam
+    a mesma secao, entao ela precisa aparecer aqui mesmo sem ``aya_personal``.
     """
     valor = getattr(cfg, secao, None)
     if isinstance(valor, BaseModel):
         return valor
+    if secao == "pendencias":
+        from aya.controller.pendencias import config_do_motor
+
+        return config_do_motor(cfg)
     return _modelo_do_perfil(cfg, secao)
 
 

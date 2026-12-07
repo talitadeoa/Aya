@@ -115,3 +115,92 @@ def test_ferramenta_nao_pede_aprovacao():
     ferramentas = build_pending_tools("pendências")
     assert ferramentas
     assert ferramentas[0].requires_approval is False
+
+
+# ------------------------------------------------ a ferramenta multi-acao ---
+
+
+class MotorComAcoes:
+    """`Orchestrator` minimo com o contrato novo (`pending_edit`)."""
+
+    def __init__(self, erro: Exception | None = None) -> None:
+        self.chamadas: list[tuple[str, dict[str, Any]]] = []
+        self.erro = erro
+
+    def pending_edit(self, acao: str, **campos: Any) -> dict[str, Any]:
+        self.chamadas.append((acao, campos))
+        if self.erro is not None:
+            raise self.erro
+        if acao == "remove":
+            return {"ok": True, "action": "remove", "id": campos["id"], "message": "removida"}
+        if acao == "project_remove":
+            return {
+                "ok": True,
+                "action": "project_remove",
+                "project": campos["projeto"],
+                "result": {"items": 3},
+                "message": "projeto apagado",
+            }
+        return {
+            "ok": True,
+            "action": acao,
+            "item": {"id": 7, "title": campos.get("texto", ""), "project": "aya"},
+            "message": "feito",
+        }
+
+
+def test_a_acao_vira_o_primeiro_campo_do_pedido(tmp_path):
+    motor = MotorComAcoes()
+    resultado = anotar_pendencia(
+        {"acao": "done", "id": "12"}, _ctx(tmp_path, motor)
+    )
+    assert resultado.ok
+    assert motor.chamadas == [("done", {"id": "12"})]
+
+
+def test_apagar_item_resume_uma_linha(tmp_path):
+    motor = MotorComAcoes()
+    resultado = anotar_pendencia({"acao": "remove", "id": 12}, _ctx(tmp_path, motor))
+    assert resultado.ok
+    assert "removida" in resultado.content
+    assert "id=12" in resultado.content
+
+
+def test_apagar_projeto_diz_quantos_itens_sairam(tmp_path):
+    motor = MotorComAcoes()
+    resultado = anotar_pendencia(
+        {"acao": "project_remove", "projeto": "blog"}, _ctx(tmp_path, motor)
+    )
+    assert resultado.ok
+    assert "projeto apagado" in resultado.content
+    assert "3 item(ns)" in resultado.content
+
+
+def test_erro_do_motor_nao_levanta(tmp_path):
+    """Id que nao existe e' resposta para o modelo, nunca excecao no turno."""
+    motor = MotorComAcoes(erro=ValueError("item #99 nao existe"))
+    resultado = anotar_pendencia({"acao": "remove", "id": 99}, _ctx(tmp_path, motor))
+    assert resultado.ok is False
+    assert "99" in resultado.content
+
+
+def test_motor_antigo_so_anota(tmp_path):
+    """Nucleo velho + perfil novo: `add` continua valendo, o resto recusa."""
+    motor = Motor()
+    assert anotar_pendencia({"acao": "add", "texto": "algo"}, _ctx(tmp_path, motor)).ok
+    resultado = anotar_pendencia({"acao": "remove", "id": 1}, _ctx(tmp_path, motor))
+    assert resultado.ok is False
+    assert "so sabe anotar" in resultado.content
+
+
+def test_o_schema_declara_a_acao_obrigatoria():
+    ferramenta = build_pending_tools("pendências")[0]
+    parametros = ferramenta.parameters
+    assert parametros["properties"]["acao"]["enum"] == [
+        "add",
+        "done",
+        "remove",
+        "project_add",
+        "project_remove",
+    ]
+    assert parametros["required"] == ["acao"]

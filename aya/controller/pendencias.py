@@ -55,6 +55,28 @@ class PendenciasService:
         self.directory = directory
         self._facade: PendenciasFacade | None = None
         self._worker: PendenciasWorker | None = None
+        # Aviso de tela (`change_watch`): o servico nao conhece a UI. Quem liga
+        # e' o dono do motor (o `Orchestrator` no boot); sem ele, silencio.
+        self.watch: Any = None
+
+    def set_watch(self, callback: Any) -> None:
+        """Liga o aviso ``callback(tipo, dados)`` deste servico ao canal.
+
+        Mesmo contrato da ferramenta (`AgentClient.set_canal`): `tipo` e' o
+        canal que a tela escuta e o assunto vai no payload. Aqui o canal e'
+        ``backlog`` (a tela de pendencias do perfil ja escuta esse nome).
+        """
+        self.watch = callback
+
+    def _avisar(self, **dados: Any) -> None:
+        """Uma mudanca aconteceu: a tela redesenha sem esperar o turno."""
+        avisar = self.watch
+        if not callable(avisar):
+            return
+        try:
+            avisar("backlog", dict(dados))
+        except Exception:  # aviso de tela nunca derruba a escrita
+            logger.debug("pendencias: watch falhou", exc_info=True)
 
     # ------------------------------------------------------------- ciclo de vida
     @property
@@ -73,9 +95,22 @@ class PendenciasService:
                 kick=(self._worker.kick if self._worker is not None else None),
                 on_set_repo=self._gravar_repo,
                 on_save_project=self._gravar_projeto,
+                on_remove_project=self._apagar_projeto,
                 base=self.directory,
             )
         return self._facade
+
+    def _trash(self) -> Any:
+        """Pasta onde o `.md` de um projeto apagado vai parar (recuperavel)."""
+        from pathlib import Path
+
+        dados = Path(getattr(self.motor_cfg, "data_dir", "") or "")
+        if not str(dados).strip():
+            try:
+                dados = self.motor_cfg.resolved_data_dir()
+            except Exception:
+                return None
+        return dados / "pendencias-trash"
 
     def start(self) -> Any:
         """Sobe o worker da fila (um item por vez, retomado apos restart)."""
@@ -124,6 +159,13 @@ class PendenciasService:
     def _mudou(self, item: dict[str, Any]) -> None:
         """Aviso de tela (o card redesenha sem esperar o turno)."""
         logger.debug("pendencias: item mudou: %s", item.get("id"))
+        self._avisar(
+            event="changed",
+            id=str(item.get("id") or ""),
+            project=str(item.get("project") or ""),
+            status=str(item.get("status") or ""),
+            ok=True,
+        )
 
     def _gravar_repo(self, projeto: str, repo: str) -> dict[str, Any]:
         """`[pendencias.repos]` no TOML (ou no legado `[backlog.repos]`)."""
@@ -145,6 +187,43 @@ class PendenciasService:
             ]
         return entrada.model_dump()
 
+    def _apagar_projeto(self, projeto: str) -> dict[str, Any]:
+        """Tira o projeto do registro em memoria (o TOML e' reescrito pelo pai)."""
+        alvo = projeto.strip().lower()
+        self.pending.projetos = [
+            p for p in self.pending.projetos if str(p.nome).strip().lower() != alvo
+        ]
+        self.pending.repos.pop(alvo, None)
+        return {"ok": True, "project": projeto}
+
+    def _persistir_projetos(self) -> str:
+        """Grava `[[pendencias.projetos]]` no TOML; devolve o aviso do que houve.
+
+        O painel (`control/settings.py`) e' quem sabe reescrever a lista de
+        tabelas sem destruir comentario -- aqui so' chamamos. Sem Control
+        Center (ou sem caminho de config), a memoria ja' foi atualizada e a
+        gravacao fica para a proxima vez: devolvemos o motivo em vez de fingir.
+        """
+        caminho = str(getattr(self.motor_cfg, "config_file", "") or "").strip()
+        if not caminho:
+            return "config sem caminho: a mudanca de projeto vale ate' o restart"
+        try:
+            from pathlib import Path
+
+            from aya.control.settings import update
+
+            update(
+                Path(caminho),
+                "pendencias",
+                "projetos",
+                [p.model_dump() for p in self.pending.projetos],
+                cfg=self.motor_cfg,
+            )
+        except Exception as exc:
+            logger.warning("pendencias: gravar projetos no TOML falhou: %s", exc)
+            return f"projetos atualizados, mas nao gravei no TOML: {exc}"
+        return ""
+
     # ------------------------------------------------------------------ leitura
     def snapshot(self) -> dict[str, Any]:
         return self.facade().snapshot()
@@ -152,33 +231,100 @@ class PendenciasService:
     def list_items(self, include_concluded: bool = True) -> list[dict[str, Any]]:
         return self.facade().list_items(include_concluded=include_concluded)
 
+    def find_by_text(self, texto: str) -> list[dict[str, Any]]:
+        """Itens cujo titulo casa com o texto (forma normalizada da fonte).
+
+        Casar por texto e' o que dispensa o número quando a pessoa diz "apaga a
+        tarefa comprar leite". A comparacao e' a mesma ``fingerprint`` da
+        sincronizacao (sem caixa/acento/pontuacao), entao "Comprar LEITE" e
+        "comprar leite" sao o mesmo item. Devolve **todos** os candidatos:
+        quem decide se a ambiguidade e' erro e' o chamador.
+        """
+        from aya.pendencias.service import fingerprint
+
+        alvo = fingerprint(texto)
+        if not alvo:
+            return []
+        return [
+            item
+            for item in self.list_items(include_concluded=True)
+            if fingerprint(str(item.get("title") or "")) == alvo
+        ]
+
     # ------------------------------------------------------------------ escrita
     def add(self, texto: str, projeto: str = "") -> dict[str, Any]:
         """Item novo pelo chat/voz. ``projeto`` vazio = item solto."""
-        return self.facade().add(texto, projeto)
+        item = self.facade().add(texto, projeto)
+        self._avisar(
+            event="added",
+            id=str(item.get("id") or ""),
+            project=str(item.get("project") or ""),
+            status=str(item.get("status") or ""),
+            ok=True,
+        )
+        return item
 
     def run(self, item_id: int) -> dict[str, Any]:
-        return self.facade().run(int(item_id))
+        item = self.facade().run(int(item_id))
+        self._avisar(
+            event="queued", id=str(item_id), status=str(item.get("status") or ""), ok=True
+        )
+        return item
 
     def remove(self, item_id: int) -> bool:
-        return self.facade().remover(int(item_id))
+        removido = self.facade().remove(int(item_id))
+        if removido:
+            self._avisar(event="removed", id=str(item_id), ok=True)
+        return removido
 
     def concluir(self, item_id: int) -> dict[str, Any]:
-        return self.facade().concluir(int(item_id))
+        item = self.facade().concluir(int(item_id))
+        self._avisar(
+            event="done",
+            id=str(item_id),
+            project=str(item.get("project") or ""),
+            status=str(item.get("status") or ""),
+            ok=True,
+        )
+        return item
 
     def set_item(self, item_id: int, campos: dict[str, Any]) -> dict[str, Any]:
-        return self.facade().set_item(int(item_id), dict(campos or {}))
+        item = self.facade().set_item(int(item_id), dict(campos or {}))
+        self._avisar(event="edited", id=str(item_id), ok=True)
+        return item
 
     def set_repo(self, projeto: str, repo: str) -> dict[str, Any]:
         """Projeto sem repositorio: o TOML e' a fonte (o card pede)."""
         from aya.pendencias.repos import validate_repo
 
         validate_repo(repo)
-        return self.facade().set_repo(projeto, repo)
+        resultado = self.facade().set_repo(projeto, repo)
+        self._avisar(event="repo", project=projeto, ok=True)
+        return resultado
 
     def salvar_projeto(self, projeto: dict[str, Any]) -> dict[str, Any]:
         """Cria/atualiza um projeto (valida tipo+executor antes de gravar)."""
-        return self.facade().salvar_projeto(dict(projeto or {}))
+        resultado = self.facade().salvar_projeto(dict(projeto or {}))
+        aviso = self._persistir_projetos()
+        self._avisar(
+            event="project",
+            project=str(resultado.get("project") or ""),
+            ok=True,
+            note=aviso,
+        )
+        return {**resultado, "note": aviso}
+
+    def remover_projeto(self, projeto: str) -> dict[str, Any]:
+        """Apaga o projeto (itens, `.md` para o lixo e registro no TOML)."""
+        resultado = self.facade().remover_projeto(projeto, trash=self._trash())
+        aviso = self._persistir_projetos()
+        self._avisar(
+            event="project_removed",
+            project=str(resultado.get("project") or projeto),
+            ok=True,
+            note=aviso,
+        )
+        return {**resultado, "note": aviso}
 
     def sync(self) -> dict[str, Any]:
         """Le' os `.md` das fontes e grava os itens (offline, sem rede)."""
@@ -202,6 +348,14 @@ class PendenciasService:
                 str(grupo.get("project") or "").strip()
                 for grupo in (self.snapshot().get("groups") or [])
             }
+            # O registro (`[[pendencias.projetos]]`) tambem vale: projeto criado
+            # agora aparece la' antes de a primeira leitura dos `.md` rodar (a
+            # tela pede sync depois), e o item pode ir direto nele.
+            conhecidos.update(
+                str(p.nome).strip()
+                for p in self.pending.projetos
+                if str(p.nome).strip()
+            )
             if nome not in conhecidos:
                 disponiveis = ", ".join(sorted(c for c in conhecidos if c)) or "nenhum"
                 raise ValueError(
@@ -209,6 +363,110 @@ class PendenciasService:
                     "Use um deles ou omita o projeto."
                 )
         return self.add(texto, nome)
+
+    def pending_edit(self, acao: str, **campos: Any) -> dict[str, Any]:
+        """Corpo das ferramentas de pendencia que **mudam** o que ja' existe.
+
+        Um so' ponto de entrada (``add | done | remove | project_add |
+        project_remove``) porque o modelo escolhe a acao como campo: cinco
+        ferramentas quase iguais gastariam descricao e contexto. Cada acao
+        devolve ``{"ok", "action", "message", "item"|"project"}`` pronto para
+        o modelo repassar; erro de regra levanta ``ValueError``, que a
+        ferramenta converte em resposta (nao em excecao).
+        """
+        verbo = str(acao or "").strip().lower()
+        if verbo in {"add", "nova", "novo", "criar"}:
+            texto = str(campos.get("texto") or campos.get("text") or "").strip()
+            if not texto:
+                raise ValueError("texto vazio: descreva a pendencia")
+            item = self.pending_create(texto, str(campos.get("projeto") or ""))
+            return {"ok": True, "action": "add", "item": item, "message": "anotada"}
+        if verbo in {"done", "concluir", "fechar"}:
+            item = self.concluir(self._alvo(campos))
+            return {"ok": True, "action": "done", "item": item, "message": "concluida"}
+        if verbo in {"remove", "remover", "apagar", "delete"}:
+            item_id = self._alvo(campos)
+            removido = self.remove(item_id)
+            if not removido:
+                raise ValueError(f"item #{item_id} nao existe")
+            return {
+                "ok": True,
+                "action": "remove",
+                "id": item_id,
+                "message": "removida",
+            }
+        if verbo in {"project_add", "projeto", "novo_projeto", "criar_projeto"}:
+            dados = dict(campos.get("projeto_dados") or {})
+            nome = str(campos.get("projeto") or campos.get("nome") or "").strip()
+            if not nome:
+                raise ValueError("projeto vazio (informe o nome)")
+            dados["nome"] = nome
+            if campos.get("descricao"):
+                dados.setdefault("descricao", campos["descricao"])
+            if campos.get("executor"):
+                dados.setdefault("executor", campos["executor"])
+            if campos.get("repo"):
+                dados.setdefault("repo", campos["repo"])
+            salvo = self.salvar_projeto(dados)
+            return {
+                "ok": True,
+                "action": "project_add",
+                "project": nome,
+                "result": salvo,
+                "message": "projeto salvo",
+            }
+        if verbo in {"project_remove", "apagar_projeto", "remover_projeto"}:
+            nome = str(campos.get("projeto") or campos.get("nome") or "").strip()
+            if not nome:
+                raise ValueError("projeto vazio (informe o nome)")
+            apagado = self.remover_projeto(nome)
+            return {
+                "ok": True,
+                "action": "project_remove",
+                "project": nome,
+                "result": apagado,
+                "message": "projeto apagado",
+            }
+        raise ValueError(
+            f"acao desconhecida: {verbo or '(vazia)'} "
+            "(use add, done, remove, project_add ou project_remove)"
+        )
+
+    @staticmethod
+    def _id(campos: dict[str, Any]) -> int:
+        """Id inteiro do pedido; ``ValueError`` explicita quando falta/nao e' numero."""
+        bruto = campos.get("id", campos.get("item_id"))
+        if isinstance(bruto, bool) or bruto is None:
+            raise ValueError("informe o id do item")
+        try:
+            return int(str(bruto).lstrip("#"))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"id invalido: {bruto!r}") from exc
+
+    def _alvo(self, campos: dict[str, Any]) -> int:
+        """Id do item: pelo número ou pelo texto exato (pedido em português).
+
+        O parser de intenção entrega um dos dois: "apaga a pendência 12" tem
+        id, "exclui a tarefa comprar leite" tem texto. Ambiguidade (dois itens
+        com o mesmo texto) e' ``ValueError`` — apagar o errado e' pior que
+        pedir o número.
+        """
+        bruto = campos.get("id", campos.get("item_id"))
+        if bruto is not None and not isinstance(bruto, bool) and str(bruto).strip():
+            return self._id(campos)
+        texto = " ".join(str(campos.get("texto") or "").split())
+        if not texto:
+            raise ValueError("informe o id do item")
+        achados = self.find_by_text(texto)
+        if not achados:
+            raise ValueError(f"nao achei nenhuma pendencia com o texto: {texto}")
+        if len(achados) > 1:
+            numeros = ", ".join(f"#{item.get('id')}" for item in achados)
+            raise ValueError(
+                f"mais de uma pendencia com esse texto ({numeros}); "
+                "diga o número do item"
+            )
+        return int(achados[0].get("id") or 0)
 
 
 __all__ = ["PendenciasService", "config_do_motor"]

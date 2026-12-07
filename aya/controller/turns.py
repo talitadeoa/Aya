@@ -30,6 +30,7 @@ from aya.controller.goals import goal_block
 from aya.controller.intents import (
     format_context,
     needs_second_brain_context,
+    parse_pending_intent,
     parse_preference,
     parse_register,
 )
@@ -93,6 +94,9 @@ class TurnMixin(OrchestratorContract):
         if mode:
             await self._switch_mode(mode)
             return f"Modo {self.persona.name} ativado."
+        pendencia = parse_pending_intent(text)
+        if pendencia is not None:
+            return await self._handle_pending(pendencia)
         preference = parse_preference(text)
         if preference is not None:
             await self._handle_preference(preference)
@@ -111,6 +115,9 @@ class TurnMixin(OrchestratorContract):
         quick = self._quick_reply(text)
         if quick is not None:
             return await self._emit_quick_reply(quick, speak=True)
+        pendencia = parse_pending_intent(text)
+        if pendencia is not None:
+            return await self._handle_pending(pendencia)
         preference = parse_preference(text)
         if preference is not None:
             await self._handle_preference(preference)

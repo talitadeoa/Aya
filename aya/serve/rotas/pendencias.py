@@ -29,6 +29,8 @@ ALIASES = {
     "/backlog/item": "/pendencias/item",
     "/backlog/done": "/pendencias/done",
     "/backlog/remove": "/pendencias/remove",
+    "/backlog/edit": "/pendencias/edit",
+    "/backlog/project/remove": "/pendencias/project/remove",
 }
 
 
@@ -196,6 +198,61 @@ def post_remove(ctx: Ctx) -> None:
     ctx.json(HTTPStatus.OK, {"ok": True, "removed": bool(removido)})
 
 
+def post_project_remove(ctx: Ctx) -> None:
+    """`POST /pendencias/project/remove`: apaga um projeto inteiro.
+
+    Sai o grupo do banco, o `.md` vai para o lixo do motor (recuperavel) e o
+    registro some do TOML. E' a rota que o botao "apagar projeto" do card usa,
+    e a que o chat chama quando a pessoa pede "apaga o projeto X".
+    """
+    funcao = _alvo(ctx, "pendencias_remove_project")
+    projeto = ctx.texto("project") or ctx.texto("nome")
+    if not projeto:
+        raise ErroHttp(HTTPStatus.BAD_REQUEST, "missing_project", "informe o projeto")
+    try:
+        resultado = funcao(projeto)
+    except Exception as exc:
+        raise _traduzir(ctx, exc, acao="project") from exc
+    ctx.json(HTTPStatus.OK, {"ok": True, **(dict(resultado or {}))})
+
+
+def post_edit(ctx: Ctx) -> None:
+    """`POST /pendencias/edit`: a rota unica do chat/card (sem modelo).
+
+    Corpo: ``{"action": "add|done|remove|project_add|project_remove", ...}``.
+    E' a mesma acao que a ferramenta do agente e o atalho de conversa usam
+    (``PendenciasService.pending_edit``): um pedido, um handler, e a tela recebe
+    o evento `backlog` antes de a resposta HTTP voltar.
+    """
+    funcao = _alvo(ctx, "pendencias_edit")
+    acao = ctx.texto("action") or ctx.texto("acao") or "add"
+    campos = {
+        chave: valor
+        for chave, valor in dict(ctx.corpo or {}).items()
+        if chave not in {"action", "acao"}
+    }
+    if acao in {"remove", "done"} and not campos.get("id") and not campos.get("texto"):
+        raise ErroHttp(
+            HTTPStatus.BAD_REQUEST, "missing_id", "informe o id (ou o texto) do item"
+        )
+    try:
+        resultado = funcao(acao, **campos)
+    except ErroHttp:
+        raise
+    except KeyError as exc:
+        item = exc.args[0] if exc.args else ""
+        raise ErroHttp(
+            HTTPStatus.NOT_FOUND, "unknown_item", f"desconhecido: {item}"
+        ) from exc
+    except (ValueError, RuntimeError) as exc:
+        raise ErroHttp(HTTPStatus.BAD_REQUEST, "edit_failed", str(exc)) from exc
+    except Exception as exc:
+        raise ErroHttp(
+            HTTPStatus.INTERNAL_SERVER_ERROR, "edit_failed", str(exc)
+        ) from exc
+    ctx.json(HTTPStatus.OK, dict(resultado or {}))
+
+
 #: Tabela canônica (nome novo). O alias antigo é montado em `ROTAS_ALIAS`.
 ROTAS = (
     Rota("GET", "/pendencias", get_pendencias),
@@ -208,6 +265,8 @@ ROTAS = (
     Rota("POST", "/pendencias/item", post_item, corpo=Corpo.JSON),
     Rota("POST", "/pendencias/done", post_done, corpo=Corpo.JSON),
     Rota("POST", "/pendencias/remove", post_remove, corpo=Corpo.JSON),
+    Rota("POST", "/pendencias/edit", post_edit, corpo=Corpo.JSON),
+    Rota("POST", "/pendencias/project/remove", post_project_remove, corpo=Corpo.JSON),
 )
 
 

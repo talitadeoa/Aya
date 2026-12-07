@@ -83,7 +83,7 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 | `aya/controller/proactive.py` | regras puras: parse de lembrete em português, quiet hours, saudação (sem laço) |
 | `aya/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra, gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
 | `aya/controller/scheduler.py` | agendador único: lê `automations`, chama o handler (`_AUTOMATION_METHODS`), faz retry e notifica falha; as `user:*` vão pela coluna `skill` via `user_skill_method` |
-| `aya/controller/pendencias.py` | serviço das pendências (`Orchestrator.pending_create`) |
+| `aya/controller/pendencias.py` | serviço das pendências (`Orchestrator.pending_create`/`pending_edit`) |
 | `aya/memory/store.py` | SQLite (`aya.db`, schema **v14**). Tabelas: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `pending_items`, `routines` |
 | `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
 | `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
@@ -176,12 +176,28 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   ferramenta que só **registra** algo do domínio (como `anotar_pendencia`) não
   precisa ir para o perfil — o núcleo tem o mecanismo, o perfil publica o
   vocabulário (`Capability.pending_label`) e o corpo
-  (`Orchestrator.pending_create`). Sem o campo, a ferramenta não entra no ToolSet.
+  (`Orchestrator.pending_create`/`pending_edit`). Sem o campo, a ferramenta não
+  entra no ToolSet.
+- **Edição das pendências pelo chat:** três caminhos, **um** corpo
+  (`PendenciasService.pending_edit`, ação `add|done|remove|project_add|project_remove`).
+  1. atalho de conversa: `parse_pending_intent` (`controller/intents.py`) roda
+     em `_dispatch`/`_dispatch_silent` **antes** do modelo, como o
+     `parse_reminder` — é o caminho instantâneo;
+  2. ferramenta `anotar_pendencia` (`acao` como primeiro campo), para o pedido
+     conversacional que o parser não casou;
+  3. rota `POST /pendencias/edit` (e `/pendencias/project/remove`), sem modelo.
+  Os três disparam o evento `backlog` (`event` = `added|done|removed|
+  project|project_removed`), e o `index.html` pinta `[data-id]`/`[data-projeto]`
+  com a classe `.mudou` (`prefers-reduced-motion` respeitado). Item apagado
+  **sai do `.md` antes do banco** (senão o próximo sync o traz de volta com id
+  novo) e o `.md` de um projeto apagado vai para `<data_dir>/pendencias-trash`.
 - **Nova rota que muda o que a tela mostra:** ligue
   `set_canal(change_watch=...)` e emita o evento com o **canal** em `type` e o
   assunto em `event` (`RemoteUI.emit` já renomeia chave reservada no payload
   para `_<chave>`). A tela recarrega de forma **idempotente**: N eventos no mesmo
-  turno custam uma requisição, não N.
+  turno custam uma requisição, não N. O serviço de pendências segue o mesmo
+  contrato por `PendenciasService.set_watch` (ligado no `Orchestrator` quando a
+  UI tem `emit`), então o evento sai também das rotas HTTP.
 - **Ferramenta `pi`:** desligada por padrão em `[pi] enabled = false`. O pi roda
   com `cwd = pi.workspace` (padrão `~/pr-workspace`). O binário sai de
   `pi.binary`, do `PATH` ou de `~/.pi/agent/bin/pi`. O GitHub **não** vai no
@@ -291,6 +307,14 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 - **`always` de permissão** hoje é global ao processo (`AgentClient._always_approved`
   é um `set` por instância), não à sessão (pendência registrada em
   `docs/prompt-correcoes.md`).
+- **O `.md` do item usa `<!-- aya:N -->`, não `[id:N]`.** Quem procura o id
+  numa linha tem de usar `markdown._id_da_linha` (aceita as duas formas);
+  comparar só com `[id:N]` não achava o item que a própria Aya escreveu, e
+  concluir/apagar mexia no banco sem tocar no arquivo.
+- **`anotar_pendencia` já foi um no-op.** Ela chamava `pending_create`, que não
+  existia em lugar nenhum: o modelo pedia desculpa e nada mudava na tela. O
+  corpo agora está em `controller/pendencias.py` (`pending_create` e
+  `pending_edit`) e `tests/test_pendencias_edicao.py` cobre o caminho todo.
 - **Rotina com gate duplicado escapa do painel.** Se o laço fizer
   `if self.cfg.x.enabled:` antes de chamar a rotina, o checkbox não tem efeito.
   O gate de config mora em `Routine.requires`; no laço só pode existir

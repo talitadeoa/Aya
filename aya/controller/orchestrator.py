@@ -137,6 +137,12 @@ class Orchestrator(
         self.pendencias = PendenciasService(
             cfg, store, directory=getattr(self, "directory", None)
         )
+        # O aviso de tela (`change_watch`) nasce no canal, nao aqui: o web
+        # liga em `OrchestratorTarget._bind_reaction`. Como o servico e' do
+        # boot (e nao do turno), ele tambem escuta a UI: a ferramenta de
+        # pendencia e o card gravam pelo mesmo servico, e o evento sai tanto
+        # do turno quanto da rota HTTP.
+        self._ligar_aviso_de_pendencias()
         self._retry_plan: dict[str, tuple[float, int]] = {}
         self._proactive_count = 0
         self._proactive_day = datetime.now().astimezone().date()
@@ -227,6 +233,26 @@ class Orchestrator(
         self._refresh_index_on_start()
         if self._voice_available():
             self._warmup_task = asyncio.create_task(self._warmup_stt())
+
+    def _ligar_aviso_de_pendencias(self) -> None:
+        """Ponte servico de pendencias -> UI do canal (SSE).
+
+        O servico nao conhece UI: aqui ele recebe um callback que emite no
+        ``ui`` **quando ele tem** ``emit`` (o ``RemoteUI`` do serve/TUI remota).
+        No terminal/TUI comum ``emit`` nao existe e o aviso e' silencio, que e'
+        o certo: quem esta no terminal ve a linha do proprio comando/turno.
+        """
+        emitir = getattr(self.ui, "emit", None)
+        if not callable(emitir):
+            return
+
+        def avisar(tipo: str, dados: dict[str, Any]) -> None:
+            # `tipo` e' o canal da tela (`backlog`); o assunto vai no payload,
+            # porque o `RemoteUI.emit` reserva o envelope (`type` vira `event`).
+            corpo = {chave: valor for chave, valor in (dados or {}).items() if valor != ""}
+            emitir(str(tipo or "backlog"), **corpo)
+
+        self.pendencias.set_watch(avisar)
 
     def _start_background_workers(self) -> None:
         self._start_memory_worker()

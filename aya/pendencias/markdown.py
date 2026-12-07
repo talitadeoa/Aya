@@ -235,6 +235,27 @@ def arquivo_do_projeto(
     return None
 
 
+def remover_arquivo(caminho: Path | None, *, backup: Path | None = None) -> bool:
+    """Tira o `.md` da fonte: move para ``backup`` ou apaga.
+
+    Projeto apagado nao deve continuar aparecendo no card, e quem some da pasta
+    das fontes some do card na proxima sincronizacao. O conteudo nunca e'
+    perdido em silencio: com ``backup`` o arquivo e' **movido** para la' (o
+    ``.aya/trash`` do motor) e a pessoa pode recuperar; sem ``backup`` ele sai.
+    Devolve ``False`` quando o arquivo ja' nao existia.
+    """
+    alvo = Path(caminho) if caminho is not None else None
+    if alvo is None or not alvo.is_file():
+        return False
+    if backup is not None:
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        # `replace` sobrescreve: dois deletes do mesmo nome nao viram erro.
+        alvo.replace(backup)
+        return True
+    alvo.unlink()
+    return True
+
+
 def pasta_de_escrita(fontes: list[str], base: Path | None = None) -> Path | None:
     """Onde criar um arquivo novo: a primeira fonte que e pasta/utilizavel."""
     raiz = base or Path.cwd()
@@ -359,10 +380,12 @@ def gravar_tamanho(caminho: Path, item_id: int, tamanho: str, *, texto: str = ""
         limpa = linha.strip()
         if not limpa.startswith(_ITEM_MARKS):
             continue
-        alvo = f"[id:{int(item_id)}]" if item_id else ""
         corpo, _, _ = _marcadores(limpa[1:].strip())
         item, _ = normalize_item(corpo)
-        if (alvo and alvo in linha) or (procurado and item.lower() == procurado):
+        # O id vem pelo comentario invisivel (o que a Aya escreve) ou pelo
+        # `[id:N]` do arquivo antigo; os dois sao a mesma coisa.
+        mesmo_id = bool(item_id) and _id_da_linha(linha) == int(item_id)
+        if mesmo_id or (procurado and item.lower() == procurado):
             sem_tag = _SIZE_RE.sub(" ", linha)
             linhas[indice] = f"{sem_tag.rstrip()} [{valor}]"
             caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
@@ -379,13 +402,13 @@ def remover_item(caminho: Path, item_id: int, *, texto: str = "") -> bool:
     if not caminho.is_file():
         return False
     linhas = caminho.read_text(encoding="utf-8").splitlines()
-    alvo = f"[id:{int(item_id)}]" if item_id else ""
+    alvo = int(item_id or 0)
     procurado = " ".join(str(texto or "").split()).lower()
     for indice, linha in enumerate(linhas):
         limpa = linha.strip()
         if not limpa.startswith(_ITEM_MARKS):
             continue
-        if alvo and alvo in linha:
+        if alvo and _id_da_linha(linha) == alvo:
             del linhas[indice]
             caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
             return True
@@ -445,17 +468,30 @@ def gravar_descricao(caminho: Path, descricao: str) -> bool:
     return True
 
 
+def _id_da_linha(linha: str) -> int:
+    """Id do banco na linha do item (``<!-- aya:12 -->`` ou ``[id:12]``).
+
+    O arquivo aceita as duas formas; quem escreve usa o comentario invisivel
+    (nao polui a leitura), e por isso comparar so' com ``[id:N]`` deixava de
+    achar o item que a propria Aya criou.
+    """
+    achado = _ID_RE.search(linha)
+    if achado is None:
+        return 0
+    return int(achado.group(1) or achado.group(2) or 0)
+
+
 def marcar_concluido(caminho: Path, item_id: int, *, texto: str = "") -> bool:
-    """Vira ``- [ ]`` em ``- [x]`` da linha ``[id:N]`` (ou do texto). Sempre cirurgico."""
+    """Vira ``- [ ]`` em ``- [x]`` da linha do item (id ou texto). Cirurgico."""
     if not caminho.is_file():
         return False
     linhas = caminho.read_text(encoding="utf-8").splitlines()
-    alvo = f"[id:{int(item_id)}]"
+    alvo = int(item_id)
     for indice, linha in enumerate(linhas):
         limpa = linha.strip()
         if not limpa.startswith(_ITEM_MARKS):
             continue
-        if alvo in linha:
+        if alvo and _id_da_linha(linha) == alvo:
             linhas[indice] = _checar(linha)
             caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
             return True

@@ -190,3 +190,217 @@ def _dedupe(items: list[str]) -> list[str]:
             seen.add(key)
             result.append(item)
     return result
+
+
+# --------------------------------------------------------------- pendencias
+#
+# O pedido de mexer na colecao ("apaga a pendencia 12", "conclui a #7",
+# "cria o projeto site") e' reconhecido por regra, **antes** do modelo. E' o
+# mesmo caminho de `parse_reminder`: a acao e' destrutiva e pequena, entao
+# pagar um turno de conversa (e esperar o provedor) para apagar uma linha e'
+# desperdicio — e o pior sintoma, a tela demora a mudar.
+#
+# O que nao casa aqui continua indo para o agente: frases vagas ("limpa as
+# pendencias") e pedidos com contexto ("apaga aquela do login") precisam de
+# conversa. So' o pedido explicito, com verbo e alvo, atalha.
+
+_PENDENCIA_WORD_RE = re.compile(
+    r"\b(?:pend[êe]ncia|pend[êe]ncias|tarefa|tarefas|item|itens|backlog)\b",
+    re.IGNORECASE,
+)
+_ID_RE = re.compile(
+    r"#\s*(\d+)"
+    r"|(?:n[úu]mero|id|item|tarefa|pend[êe]ncia)\s*#?\s*(\d+)"
+    r"|(?:\ba|\bo)\s+(\d+)\b",
+    re.IGNORECASE,
+)
+_TEXTO_RE = re.compile(
+    r"(?:chamad[ao]|titulad[ao]|com\s+o\s+texto|que\s+diz)\s+[\"“']?(.+?)[\"”']?\s*$",
+    re.IGNORECASE,
+)
+
+# Verbo de concluir que **so'** existe no vocabulario de tarefa: com um id e
+# sem o substantivo da colecao, ainda da' para atalhar ("conclui a #9").
+_DONE_FORTE_RE = re.compile(
+    r"^\s*(?:aya[,\s]+)?(?:conclui|concluir|conclua|finaliza|finalizar|finalize|"
+    r"fecha|fechar|feche|marca\s+como\s+(?:feito|conclu[íi]d[ao]))\b",
+    re.IGNORECASE,
+)
+# Verbos ambiguos: "marca" e "termina" tambem valem para outra coisa ("marca
+# uma reuniao"), entao so' atalham junto do substantivo da colecao.
+_DONE_VERB_RE = re.compile(
+    r"^\s*(?:aya[,\s]+)?(?:conclui|concluir|conclua|finaliza|finalizar|finalize|"
+    r"fecha|fechar|feche|marca\s+como\s+(?:feito|conclu[íi]d[ao])|"
+    r"marca|termina|terminar|termine)\b",
+    re.IGNORECASE,
+)
+_REMOVE_VERB_RE = re.compile(
+    r"^\s*(?:aya[,\s]+)?(?:apaga|apagar|apague|remove|remover|remova|deleta|"
+    r"deletar|delete|exclui|excluir|exclua|tira|tirar|tire)\b",
+    re.IGNORECASE,
+)
+_ADD_VERB_RE = re.compile(
+    r"^\s*(?:aya[,\s]+)?(?:adiciona|adicionar|adicione|acrescenta|acrescentar|"
+    r"nova|novo|cria|criar|crie|anota|anotar|anote)\b",
+    re.IGNORECASE,
+)
+_PROJECT_WORD_RE = re.compile(r"\bprojeto\b", re.IGNORECASE)
+_PROJECT_NAME_RE = re.compile(
+    r"\bprojeto\s+(?:chamad[ao]\s+|de\s+|:)?"
+    # Aspas fecham o nome (com espaco e tudo); sem aspas, para no fim da frase
+    # ou antes do "para/pra" que abre a descricao.
+    r"(?:[\"“']([^\"”'\n]+)[\"”']|([^\"”'\n]+?)(?=\s+(?:para|pra)\s+|\s*$))",
+    re.IGNORECASE,
+)
+# Onde o nome do projeto termina e a descricao comeca ("site para vender").
+_PROJECT_CUT_RE = re.compile(r"\s+(?:para|pra|que|com|por|onde)\b", re.IGNORECASE)
+
+
+@dataclass
+class PendingIntent:
+    """Pedido explicito de mexer na colecao de pendencias.
+
+    ``action`` e' a acao da ferramenta do motor (``add | done | remove |
+    project_add | project_remove``); os campos so' existem quando a acao usa.
+    """
+
+    action: str
+    id: int = 0
+    texto: str = ""
+    projeto: str = ""
+    descricao: str = ""
+    executor: str = ""
+    repo: str = ""
+
+
+def _pendencia_alvo(text: str) -> tuple[int, str]:
+    """(id, texto) citados na frase; ``(0, "")`` quando nao ha alvo explicito."""
+    match = _ID_RE.search(text)
+    if match:
+        bruto = next((grupo for grupo in match.groups() if grupo), "")
+        try:
+            return int(bruto), ""
+        except ValueError:
+            return 0, ""
+    texto_match = _TEXTO_RE.search(text)
+    if texto_match:
+        return 0, texto_match.group(1).strip(" .,;:-\"'“”")
+    # Sem id e sem "chamada X": o alvo e' o que sobra depois do substantivo da
+    # colecao ("exclui a tarefa comprar leite" -> "comprar leite").
+    resto = _PENDENCIA_WORD_RE.split(text, maxsplit=1)
+    if len(resto) == 2:
+        sobra = re.sub(
+            r"^\s*(?:(?:de|para|pra|do|da|no|na)\s+)?", "", resto[1].strip(), count=1
+        )
+        sobra = re.split(
+            r"\b(?:no|na|do|da|para\s+o|para\s+a)\s+projeto\b", sobra, maxsplit=1
+        )[0]
+        sobra = sobra.strip(" .,;:-\"'“”")
+        if sobra:
+            return 0, sobra
+    return 0, ""
+
+
+def parse_pending_intent(text: str) -> PendingIntent | None:
+    """Pedido explicito de mexer na colecao, ou ``None`` (vai para o modelo).
+
+    Reconhece so' o que nao precisa de interpretacao:
+
+    * ``apaga a pendencia 12`` / ``remove o item #7`` -> ``remove``;
+    * ``conclui a tarefa 12`` / ``marca como feito a #7`` -> ``done``;
+    * ``cria o projeto site`` / ``apaga o projeto blog`` -> ``project_*``;
+    * ``adiciona a pendencia de comprar cafe`` -> ``add`` (o texto e' o resto).
+
+    Frase sem o substantivo da colecao **e** sem id/projeto fica de fora: "apaga
+    o arquivo X" e ``bash``/``write``, nao pendencia.
+    """
+    if not text or not text.strip():
+        return None
+    raw = " ".join(text.split()).strip()
+
+    # A colecao foi citada antes de "projeto"? Entao o projeto e' o destino do
+    # item ("adiciona a pendencia X no projeto site"), nao o alvo da acao.
+    pendencia = _PENDENCIA_WORD_RE.search(raw)
+    projeto = _PROJECT_WORD_RE.search(raw)
+    falando_do_item = bool(pendencia and projeto and pendencia.start() < projeto.start())
+
+    # Projeto: o alvo e' o nome, e o verbo decide criar ou apagar.
+    if projeto and not falando_do_item:
+        nome_match = _PROJECT_NAME_RE.search(raw)
+        bruto = ""
+        if nome_match:
+            bruto = (nome_match.group(1) or nome_match.group(2) or "").strip(" ,.;:-")
+        nome = _PROJECT_CUT_RE.split(bruto, maxsplit=1)[0].strip(" ,.;:-")
+        remover = bool(_REMOVE_VERB_RE.match(raw))
+        criar = bool(_ADD_VERB_RE.match(raw))
+        if nome and (remover or criar):
+            return PendingIntent(
+                action="project_remove" if remover else "project_add",
+                projeto=nome,
+                descricao=_descricao_do_projeto(raw, nome),
+            )
+
+    identificador, alvo_texto = _pendencia_alvo(raw)
+    # Sem o substantivo da colecao, so' passa o verbo que nao tem outro
+    # sentido nas tarefas E com um id explicito ("conclui a #9").
+    if not pendencia:
+        if not (identificador and _DONE_FORTE_RE.match(raw)):
+            return None
+    if _REMOVE_VERB_RE.match(raw) and (identificador or alvo_texto):
+        return PendingIntent(action="remove", id=identificador, texto=alvo_texto)
+    if _DONE_VERB_RE.match(raw) and (identificador or alvo_texto):
+        return PendingIntent(action="done", id=identificador, texto=alvo_texto)
+    if _ADD_VERB_RE.match(raw):
+        resto = _ADD_VERB_RE.sub("", raw, count=1).strip()
+        # "adiciona a pendencia de comprar cafe" -> "comprar cafe"; o
+        # substantivo da colecao sai do texto para nao virar titulo.
+        resto = re.sub(
+            r"^(?:a\s+|uma\s+|o\s+)?(?:pend[êe]ncia|tarefa|item|backlog)"
+            r"\s*(?:(?:de|para|pra)\s+|[:,]\s*)?",
+            "",
+            resto,
+            count=1,
+            flags=re.IGNORECASE,
+        ).strip(" ,.;:-")
+        projeto_item = _projeto_do_pedido(raw)
+        if projeto_item:
+            resto = _sem_projeto_no_texto(resto)
+        if resto:
+            return PendingIntent(action="add", texto=resto, projeto=projeto_item)
+    return None
+
+
+def _sem_projeto_no_texto(texto: str) -> str:
+    """Tira o ``"no projeto site"`` do fim do texto do item (ele ja' e' campo)."""
+    return re.split(
+        r"\s+(?:no|na|do|da|para\s+o|para\s+a)\s+projeto\b",
+        texto,
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )[0].strip(" ,.;:-")
+
+
+def _projeto_do_pedido(text: str) -> str:
+    """``"no projeto site"`` -> ``"site"`` (o projeto citado no pedido)."""
+    match = re.search(
+        r"\b(?:no|na|do|da|para\s+o|para\s+a)\s+projeto\s+[\"“']?([^\"”'\n,]+?)[\"”']?\s*$",
+        text,
+        re.IGNORECASE,
+    )
+    return match.group(1).strip(" ,.;:-") if match else ""
+
+
+def _descricao_do_projeto(text: str, nome: str) -> str:
+    """``"cria o projeto site para vender cursos"`` -> ``"vender cursos"``.
+
+    O pedido ja' disse o nome; guardar "site para vender cursos" como nome
+    criaria um projeto cujo titulo contradiz o pedido.
+    """
+    resto = text.split(nome, 1)[-1].strip(" ,.;:-\"'“”")
+    resto = re.sub(
+        r"^(?:para|pra|que|com|por|onde|de)(?:\s+(?:o|a|os|as))?\s+",
+        "",
+        resto,
+        flags=re.IGNORECASE,
+    )
+    return resto if 3 < len(resto) < 200 else ""

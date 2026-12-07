@@ -5,11 +5,85 @@ from __future__ import annotations
 import asyncio
 
 from aya.controller.contract import OrchestratorContract
-from aya.controller.intents import RegisterIntent
+from aya.controller.intents import PendingIntent, RegisterIntent
 from aya.secondbrain.notes import NoteConflict
 
 
+def _resumo_do_pedido(pedido: PendingIntent, resultado: object) -> str:
+    """Uma linha para a pessoa: o que mudou, sem JSON."""
+    dados = resultado if isinstance(resultado, dict) else {}
+    verbo = {
+        "add": "anotada",
+        "done": "concluída",
+        "remove": "apagada",
+        "project_add": "projeto salvo",
+        "project_remove": "projeto apagado",
+    }.get(pedido.action, pedido.action)
+    partes = [verbo]
+    item = dados.get("item") if isinstance(dados.get("item"), dict) else {}
+    identificador = dados.get("id") or (item or {}).get("id")
+    if identificador:
+        partes.append(f"#{identificador}")
+    projeto = dados.get("project") or (item or {}).get("project") or pedido.projeto
+    if projeto:
+        partes.append(f"em {projeto}")
+    titulo = str((item or {}).get("title") or pedido.texto or "")
+    if titulo and pedido.action in {"add", "done", "remove"}:
+        partes.append(f"\u201c{titulo}\u201d")
+    if pedido.action == "project_remove":
+        removidos = (dados.get("result") or {}).get("items")
+        if removidos:
+            partes.append(f"({removidos} item(ns) removido(s))")
+    return " ".join(parte for parte in partes if str(parte).strip())
+
+
 class RegistrationMixin(OrchestratorContract):
+    async def _handle_pending(self, pedido: PendingIntent) -> str:
+        """Aplica o pedido de pendencia no motor e responde em uma linha.
+
+        Este e' o atalho que dispensa o provedor: o parser de
+        ``controller/intents.py`` ja' disse *o que* fazer, o
+        ``PendenciasService`` (o mesmo que as rotas do card usam) faz, e o
+        aviso de tela sai **antes** da resposta -- a tela muda no meio do
+        turno, nao no fim. O texto volta para o canal (serve/Telegram) e some
+        do chat quando e' vazio.
+        """
+        servico = getattr(self, "pendencias", None)
+        if servico is None or not getattr(servico, "enabled", False):
+            # Sem servico o pedido volta para o agente: la' o modelo tenta a
+            # ferramenta (e falha com mensagem propria), em vez de ficarmos
+            # mudos num pedido destrutivo.
+            return ""
+        try:
+            resultado = await asyncio.to_thread(
+                servico.pending_edit,
+                pedido.action,
+                **self._pending_kwargs(pedido),
+            )
+        except KeyError as exc:
+            self.ui.warning(f"não achei {exc.args[0] if exc.args else 'esse item'}.")
+            return ""
+        except (ValueError, RuntimeError) as exc:
+            self.ui.warning(str(exc))
+            return ""
+        mensagem = _resumo_do_pedido(pedido, resultado)
+        self.ui.success(mensagem)
+        await self._speak(mensagem)
+        return mensagem
+
+    @staticmethod
+    def _pending_kwargs(pedido: PendingIntent) -> dict[str, object]:
+        """Campos que a acao usa (os outros nem aparecem no UPDATE)."""
+        if pedido.action == "remove" or pedido.action == "done":
+            return {"id": pedido.id, "texto": pedido.texto}
+        if pedido.action == "add":
+            return {"texto": pedido.texto, "projeto": pedido.projeto}
+        return {
+            "projeto": pedido.projeto,
+            "descricao": pedido.descricao,
+            "executor": pedido.executor,
+            "repo": pedido.repo,
+        }
     def _preferences_block(self) -> str:
         path = self.brain.preferences_path
         try:

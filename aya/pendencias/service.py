@@ -196,8 +196,10 @@ class BacklogService:
         if not limpo:
             raise ValueError("item sem texto")
         marca = fingerprint(limpo)
+        # A deduplicacao e' por projeto: o mesmo texto em dois projetos sao
+        # duas pendencias (e por isso o `remove` por texto pode ficar ambiguo).
         existente = self.find_by_fingerprint(
-            source="chat", key="", fingerprint=marca, by="page_id"
+            source="chat", key=project.strip(), fingerprint=marca, by="project"
         )
         if existente is not None:
             return existente
@@ -321,6 +323,9 @@ class BacklogService:
                         # O `.md` ja tinha o `[id:N]` da Aya: o item continua o
                         # mesmo (so o texto mudou).
                         self._absorver_id(conn, novo_id, ids[indice])
+                    previsto = self._adotar_previsto(conn, novo_id, project, marca)
+                    if previsto:
+                        inseridos -= 1
                     continue
                 status = str(row["status"] or "pending")
                 campos: dict[str, Any] = {
@@ -352,6 +357,50 @@ class BacklogService:
             "removed": removidos,
             "total": len(items),
         }
+
+    @staticmethod
+    def _adotar_previsto(
+        conn: sqlite3.Connection, novo_id: int, project: str, marca: str
+    ) -> bool:
+        """O item ja' existia como "previsto" (chat) do mesmo projeto?
+
+        ``PendenciasFacade.add`` grava no banco **antes** de escrever a linha
+        no `.md`, justamente para a linha nascer com o `[id:N]`. Sem esta
+        adocao, a leitura seguinte do arquivo criaria um segundo item com o
+        mesmo texto: um ``source='chat'`` e um ``source='agenda'`` -- e o card
+        mostraria a mesma pendencia duas vezes.
+
+        A linha de chat vira a dona do item (o ``page_id`` passa a apontar o
+        arquivo), mantendo id, status e PR; a linha nova sai. Devolve ``True``
+        quando absorveu (o chamador nao conta como insercao).
+        """
+        row = conn.execute(
+            "SELECT id FROM pending_items WHERE source = 'chat' AND fingerprint = ? "
+            "AND (project = ? OR project = '') ORDER BY id ASC LIMIT 1",
+            (marca, str(project)),
+        ).fetchone()
+        if row is None or int(row["id"]) == int(novo_id):
+            return False
+        nova = conn.execute(
+            "SELECT page_id, title, size FROM pending_items WHERE id = ?",
+            (int(novo_id),),
+        ).fetchone()
+        if nova is None:  # pragma: no cover - defensivo
+            return False
+        conn.execute(
+            "UPDATE pending_items SET source = 'agenda', project = ?, page_id = ?, "
+            "title = ?, size = ?, updated_at = ? WHERE id = ?",
+            (
+                str(project),
+                str(nova["page_id"] or ""),
+                str(nova["title"] or ""),
+                str(nova["size"] or ""),
+                _now(),
+                int(row["id"]),
+            ),
+        )
+        conn.execute("DELETE FROM pending_items WHERE id = ?", (int(novo_id),))
+        return True
 
     @staticmethod
     def _absorver_id(
@@ -436,6 +485,23 @@ class BacklogService:
             cursor = conn.execute(
                 "DELETE FROM pending_items WHERE source = 'agenda' AND project = ?",
                 (str(project),),
+            )
+            return int(cursor.rowcount or 0)
+
+    def delete_project_items(self, project: str) -> int:
+        """Apaga do banco **todos** os itens de um projeto, de qualquer fonte.
+
+        Diferenca de ``purge_project``: aquele e' o reconciliador (so'
+        ``source='agenda'``, porque item de chat nunca tem pagina) e roda no
+        sync; este e' o "apagar projeto" pedido pela pessoa, entao leva junto
+        o item solto que foi criado no chat com o mesmo nome de projeto.
+        """
+        nome = " ".join(str(project or "").split())
+        if not nome:
+            return 0
+        with self.store._lock, self._conn() as conn:
+            cursor = conn.execute(
+                "DELETE FROM pending_items WHERE project = ?", (nome,)
             )
             return int(cursor.rowcount or 0)
 

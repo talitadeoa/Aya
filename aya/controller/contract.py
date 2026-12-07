@@ -25,7 +25,7 @@ from aya.audio.recorder import ContinuousListener, Recorder
 from aya.config import Config
 from aya.control.automations import Automation
 from aya.controller.goals import GoalTracker
-from aya.controller.intents import RegisterIntent
+from aya.controller.intents import PendingIntent, RegisterIntent
 from aya.controller.modes import Persona
 from aya.controller.proactive import ReminderSpec
 from aya.interface.terminal import TerminalUI
@@ -120,11 +120,11 @@ class OrchestratorContract(ABC):
     _retry_plan: dict[str, tuple[float, int]]
     # Servico de pendencias (motor): o card e o chat chamam por ele.
     pendencias: Any
-    # `pending_create` NAO entra aqui de proposito: o nucleo acessa por
-    # `getattr(motor, "pending_create", None)` em `agent/tools/pendencias.py`,
-    # porque o corpo e' do perfil (`Capability.pending_label`). Declarar o
-    # atributo do nada — anotacao que ninguem le no nucleo — ainda colidia com
-    # o metodo do perfil no mypy (`Cannot determine type`).
+    # `pending_create`/`pending_edit` NAO entram aqui de proposito: o nucleo
+    # acessa por `getattr(motor, ...)` em `agent/tools/pendencias.py`, porque o
+    # corpo e' do perfil (`Capability.pending_label`). Declarar o metodo do
+    # nada — anotacao que ninguem le no nucleo — ainda colidia com o do perfil
+    # no mypy (`Cannot determine type`).
     _proactive_count: int
     _proactive_day: date
     _last_proactive: float
@@ -315,6 +315,10 @@ class OrchestratorContract(ABC):
 
     @abstractmethod
     async def _handle_register(self, intent: RegisterIntent, original: str) -> None:
+        ...
+
+    @abstractmethod
+    async def _handle_pending(self, pedido: PendingIntent) -> str:
         ...
 
     @abstractmethod
