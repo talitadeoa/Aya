@@ -22,7 +22,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from aya_personal.config import ajustar, backlog_config
 
 from aya.pendencias import markdown
 from aya.pendencias.extract import items_from_content, lines_from_html, normalize_item
@@ -37,6 +36,27 @@ from aya.pendencias.job import (
 from aya.pendencias.service import BacklogService, fingerprint
 from aya.pendencias.worker import BacklogWorker
 from aya.pi.runner import PiResult
+
+
+def pend_config(cfg):
+    """`PendingConfig` do motor, como o `PendenciasService` monta."""
+    from aya.controller.pendencias import config_do_motor
+
+    return config_do_motor(cfg)
+
+
+def _ajustar(cfg, **campos):
+    """Seta campos de ``[pendencias]`` no ``Config.extras`` do motor.
+
+    Antes isto vinha de ``aya_personal.config.ajustar`` — o motor importando o
+    pacote do perfil, contra a seta unica. O dono do schema agora e' o motor
+    (``PendingConfig``), entao o teste escreve no ``extras`` e valida com ele.
+    """
+    secao = dict((getattr(cfg, "extras", {}) or {}).get("pendencias") or {})
+    secao.update(campos)
+    cfg.extras = {**(cfg.extras or {}), "pendencias": secao}
+    return pend_config(cfg)
+
 
 # ---------------------------------------------------------------- extracao ---
 
@@ -361,16 +381,13 @@ def _mapa_de_teste() -> dict[str, str]:
 
 
 def _job(tmp_path, cfg, fake: FakeCommand, pi: FakePi | None = None, **kwargs):
-    ajustar(
-        cfg,
-        "backlog",
-        workspace=str(tmp_path / "pr-workspace"),
+    _ajustar(cfg, workspace=str(tmp_path / "pr-workspace"),
         repos=_mapa_de_teste(),
         github_owner="dono",
         gh_binary="git",
     )
     job = BacklogJob(
-        backlog_config(cfg),
+        pend_config(cfg),
         cfg.pi,
         run=fake,
         pi_runner=pi or FakePi(),
@@ -382,7 +399,7 @@ def _job(tmp_path, cfg, fake: FakeCommand, pi: FakePi | None = None, **kwargs):
 def test_slugify_e_branch_name():
     assert slugify("Arrumar o README do Aya!") == "arrumar-o-readme-do-aya"
     assert slugify("") == "item"
-    assert branch_name("aya/backlog", 7, "Arrumar README") == "aya/backlog/7-arrumar-readme"
+    assert branch_name("aya/pendencias", 7, "Arrumar README") == "aya/pendencias/7-arrumar-readme"
 
 
 def test_clone_dir_por_owner_e_repo():
@@ -457,7 +474,7 @@ def test_execute_caminho_feliz_clone_branch_pi_commit_push_pr(cfg, tmp_path):
     criar = next(args for args in fake.chamadas if args[:3] == ["git", "pr", "create"])
     assert "--repo" in criar and criar[criar.index("--repo") + 1] == "dono/aya"
     assert "--head" in criar
-    assert criar[criar.index("--head") + 1] == "fork:aya/backlog/7-arrumar-readme"
+    assert criar[criar.index("--head") + 1] == "fork:aya/pendencias/7-arrumar-readme"
     # O prompt leva o item e proibe commit/push dentro do pi.
     prompt, destino = pi.prompts[0]
     assert "Arrumar README" in prompt
@@ -522,19 +539,19 @@ def test_workspace_protegido_e_recusado(cfg, tmp_path):
     protegido = tmp_path / "repo-do-deploy"
     protegido.mkdir()
     cfg.pi.protect = [str(protegido)]
-    ajustar(cfg, "backlog", workspace=str(protegido))
-    job = BacklogJob(backlog_config(cfg), cfg.pi, run=FakeCommand(), pi_runner=FakePi())
+    _ajustar(cfg, workspace=str(protegido))
+    job = BacklogJob(pend_config(cfg), cfg.pi, run=FakeCommand(), pi_runner=FakePi())
     with pytest.raises(BacklogJobError, match=r"pi\.protect"):
         job.workspace_guard(protegido / "dono-aya")
 
 
 def test_prompt_trunca_contexto_gigante(cfg, tmp_path):
-    ajustar(cfg, "backlog", max_prompt_chars=500)
+    _ajustar(cfg, max_prompt_chars=500)
     job = _job(tmp_path, cfg, FakeCommand())
     texto = job.prompt(
         {"id": 1, "title": "x", "project": "aya", "context": "a" * 5000},
         "dono/aya",
-        "aya/backlog/1-x",
+        "aya/pendencias/1-x",
     )
     assert "[contexto truncado]" in texto
     assert len(texto) < 900
@@ -685,10 +702,7 @@ def _fontes(tmp_path, *arquivos: tuple[str, str]) -> dict[str, Any]:
 
 @pytest.mark.asyncio
 async def test_fachada_sincroniza_um_arquivo_por_projeto(store, cfg, tmp_path):
-    ajustar(
-        cfg,
-        "backlog",
-        repos=_mapa_de_teste(),
+    _ajustar(cfg, repos=_mapa_de_teste(),
         **_fontes(
             tmp_path,
             ("aya.md", "# aya\n\n- um\n- [x] dois\n"),
@@ -696,7 +710,7 @@ async def test_fachada_sincroniza_um_arquivo_por_projeto(store, cfg, tmp_path):
             ("notas.txt", "- ignorar\n"),
         ),
     )
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    fachada = BacklogFacade(pend_config(cfg), store)
     resultado = await fachada.sync_async()
     assert resultado["pages"] == 2
     assert resultado["inserted"] == 3
@@ -712,8 +726,8 @@ async def test_fachada_sincroniza_um_arquivo_por_projeto(store, cfg, tmp_path):
 
 def test_fachada_sync_e_offline(store, cfg, tmp_path):
     """Sem arquivo de fonte o sync nao explode nem inventa nada."""
-    ajustar(cfg, "backlog", **{"fontes": [str(tmp_path / "nao-existe")]})
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    _ajustar(cfg, **{"fontes": [str(tmp_path / "nao-existe")]})
+    fachada = BacklogFacade(pend_config(cfg), store)
     assert fachada.sync()["pages"] == 0
     assert fachada.snapshot()["groups"] == []
 
@@ -729,8 +743,8 @@ async def test_arquivo_apagado_apaga_o_grupo(store, cfg, tmp_path):
         ("aya.md", "# aya\n\n- um\n- dois\n"),
         ("zaya.md", "# zaya\n\n- velho\n"),
     )
-    ajustar(cfg, "backlog", **fonte)
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    _ajustar(cfg, **fonte)
+    fachada = BacklogFacade(pend_config(cfg), store)
     await fachada.sync_async()
     assert {g["project"] for g in fachada.snapshot()["groups"]} == {"aya", "zaya"}
 
@@ -746,8 +760,8 @@ async def test_arquivo_apagado_apaga_o_grupo(store, cfg, tmp_path):
 @pytest.mark.asyncio
 async def test_arquivo_renomeado_move_os_itens_sem_duplicar(store, cfg, tmp_path):
     fonte = _fontes(tmp_path, ("aya.md", "# aya\n\n- um\n- dois\n"))
-    ajustar(cfg, "backlog", **fonte)
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    _ajustar(cfg, **fonte)
+    fachada = BacklogFacade(pend_config(cfg), store)
     await fachada.sync_async()
     antes = {i["title"]: i["id"] for i in fachada.snapshot()["items"]}
     # Mudar o `# titulo` mantem o caminho: o grupo muda, os itens nao.
@@ -765,8 +779,8 @@ async def test_arquivo_renomeado_move_os_itens_sem_duplicar(store, cfg, tmp_path
 @pytest.mark.asyncio
 async def test_arquivo_movido_casa_pelo_texto(store, cfg, tmp_path):
     fonte = _fontes(tmp_path, ("aya.md", "# aya\n\n- um\n- dois\n"))
-    ajustar(cfg, "backlog", **fonte)
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    _ajustar(cfg, **fonte)
+    fachada = BacklogFacade(pend_config(cfg), store)
     await fachada.sync_async()
     # Arquivo novo (caminho novo) com o mesmo conteudo e outro titulo.
     (tmp_path / "backlog" / "aya.md").rename(tmp_path / "backlog" / "aya3.md")
@@ -781,8 +795,8 @@ async def test_arquivo_movido_casa_pelo_texto(store, cfg, tmp_path):
 @pytest.mark.asyncio
 async def test_arquivo_ilegivel_nao_apaga_nada(store, cfg, tmp_path):
     fonte = _fontes(tmp_path, ("aya.md", "# aya\n\n- um\n"))
-    ajustar(cfg, "backlog", **fonte)
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    _ajustar(cfg, **fonte)
+    fachada = BacklogFacade(pend_config(cfg), store)
     await fachada.sync_async()
 
     import aya.pendencias.markdown as markdown_mod
@@ -799,8 +813,8 @@ async def test_arquivo_ilegivel_nao_apaga_nada(store, cfg, tmp_path):
 
 @pytest.mark.asyncio
 async def test_projeto_sem_repo_aparece_com_needs_repo(store, cfg, tmp_path):
-    ajustar(cfg, "backlog", **_fontes(tmp_path, ("youtube.md", "# youtube\n\n- editar video\n")))
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    _ajustar(cfg, **_fontes(tmp_path, ("youtube.md", "# youtube\n\n- editar video\n")))
+    fachada = BacklogFacade(pend_config(cfg), store)
     await fachada.sync_async()
     grupo = fachada.snapshot()["groups"][0]
     assert grupo["project"] == "youtube"
@@ -809,8 +823,8 @@ async def test_projeto_sem_repo_aparece_com_needs_repo(store, cfg, tmp_path):
 
 def test_add_escreve_no_md_e_no_banco(store, cfg, tmp_path):
     """`/backlog add aya: …` grava no arquivo (fonte) e no banco (estado)."""
-    ajustar(cfg, "backlog", **_fontes(tmp_path, ("aya.md", "# aya\n\n- um\n")))
-    fachada = BacklogFacade(backlog_config(cfg), store, base=tmp_path)
+    _ajustar(cfg, **_fontes(tmp_path, ("aya.md", "# aya\n\n- um\n")))
+    fachada = BacklogFacade(pend_config(cfg), store, base=tmp_path)
     item = fachada.add("corrigir o login", "aya")
     assert item["project"] == "aya"
     arquivo = (tmp_path / "backlog" / "aya.md").read_text(encoding="utf-8")
@@ -824,8 +838,8 @@ def test_add_escreve_no_md_e_no_banco(store, cfg, tmp_path):
 
 
 def test_add_cria_o_arquivo_do_projeto_que_nao_existe(store, cfg, tmp_path):
-    ajustar(cfg, "backlog", **{"fontes": [str(tmp_path / "backlog")]})
-    fachada = BacklogFacade(backlog_config(cfg), store, base=tmp_path)
+    _ajustar(cfg, **{"fontes": [str(tmp_path / "backlog")]})
+    fachada = BacklogFacade(pend_config(cfg), store, base=tmp_path)
     fachada.add("primeiro item", "projeto novo")
     caminho = tmp_path / "backlog" / "projeto-novo.md"
     assert caminho.is_file()
@@ -835,8 +849,8 @@ def test_add_cria_o_arquivo_do_projeto_que_nao_existe(store, cfg, tmp_path):
 
 
 def test_add_sem_fonte_recusa_antes_do_banco(store, cfg):
-    ajustar(cfg, "backlog", **{"fontes": []})
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    _ajustar(cfg, **{"fontes": []})
+    fachada = BacklogFacade(pend_config(cfg), store)
     with pytest.raises(RuntimeError, match="fontes"):
         fachada.add("x", "aya")
     assert fachada.snapshot()["items"] == []
@@ -844,7 +858,7 @@ def test_add_sem_fonte_recusa_antes_do_banco(store, cfg):
 
 def test_set_repo_valida_e_persiste_pelo_gancho(store, cfg):
     gravados: list[tuple[str, str]] = []
-    backlog = backlog_config(cfg)
+    backlog = pend_config(cfg)
     fachada = BacklogFacade(
         backlog,
         store,
@@ -863,7 +877,7 @@ def test_set_repo_valida_e_persiste_pelo_gancho(store, cfg):
 
 def test_set_repo_sem_config_gravavel_nao_finge(store, cfg):
     fachada = BacklogFacade(
-        backlog_config(cfg),
+        pend_config(cfg),
         store,
         on_set_repo=lambda projeto, repo: {"saved": False, "path": ""},
     )
@@ -871,14 +885,14 @@ def test_set_repo_sem_config_gravavel_nao_finge(store, cfg):
 
 
 def test_set_repo_sem_gancho_recusa(store, cfg):
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    fachada = BacklogFacade(pend_config(cfg), store)
     with pytest.raises(RuntimeError, match="config gravavel"):
         fachada.set_repo("youtube", "dono/youtube")
 
 
 def test_fachada_add_e_run_chamam_o_worker(store, cfg):
     chamadas: list[int] = []
-    fachada = BacklogFacade(backlog_config(cfg), store, kick=lambda: chamadas.append(1))
+    fachada = BacklogFacade(pend_config(cfg), store, kick=lambda: chamadas.append(1))
     item = fachada.add("melhorar isso", "aya")
     atual = fachada.run(int(item["id"]))
     assert atual["status"] == "queued"
@@ -887,8 +901,8 @@ def test_fachada_add_e_run_chamam_o_worker(store, cfg):
 
 
 def test_fachada_desligada_recusa(store, cfg):
-    ajustar(cfg, "backlog", enabled=False)
-    fachada = BacklogFacade(backlog_config(cfg), store)
+    _ajustar(cfg, enabled=False)
+    fachada = BacklogFacade(pend_config(cfg), store)
     with pytest.raises(RuntimeError, match="desligado"):
         fachada.add("x")
     assert fachada.snapshot()["enabled"] is False
