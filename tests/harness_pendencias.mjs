@@ -147,6 +147,18 @@ try {
   await new Promise((r) => setTimeout(r, 30));
   const depois = rotas.filter((r) => r === "/pendencias").length;
   console.log("8. SSE + card recarregaram:", depois - leituras, "leitura(s) (uma so)");
+  // Card estreito nao abre o formulario de projeto: o botao so' existe na tela
+  // cheia (#pendencias). No aside de 320px os campos nao cabiam.
+  const corpoDoCard = card.children[1] || new NoFalso("div");
+  const textoDoCard = JSON.stringify(corpoDoCard.children.map((no) => no.className));
+  console.log("10. card sem form de projeto:", !textoDoCard.includes("projeto-novo"));
+  const telaNo = porId.get("pendencias-tela");
+  const classesDaTela = JSON.stringify((telaNo.children[0] || { children: [] })
+    .children.map((no) => no.className || ""));
+  console.log("11. tela ainda tem projeto-acoes:", classesDaTela.includes("projeto-acoes"));
+  // O seletor do item e' de nivel de raciocinio (nao o esforco antigo).
+  console.log("12. seletor de nivel:", mod.estilo.includes("select.nivel-sel"),
+              "| sem esforco:", !mod.estilo.includes("esforco"));
 } catch (erro) {
   erros.push(erro);
   console.log("ERRO:", erro.message);

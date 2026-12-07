@@ -75,13 +75,19 @@ const EXECUTORES = {
   manual: "não roda nada: eu fecho o item",
 };
 
-/** Esforço do item: ajuda a escolher onde despachar (e o prompt do pi). */
-const ESFORCOS = {
-  "": "sem esforço",
-  rapido: "rápido",
-  chato: "chato",
-  criativo: "criativo",
-  longo: "longo",
+/** Nivel de raciocinio do item: vai como `--thinking` para o pi.
+ *
+ * Sao os MESMOS valores de `agent.thinking` (`aya/config/models.py::
+ * THINKING_LEVELS`) e do seletor "raciocinio" do card do motor no web — nao ha
+ * vocabulario novo para aprender. `""` = o nivel do motor (o `[pi] extra_args`
+ * de quem configurou), e nao "sem raciocinio".
+ */
+const NIVEIS = {
+  "": "nível do motor",
+  off: "sem raciocínio",
+  leve: "leve",
+  medio: "médio",
+  alto: "alto",
 };
 
 const STATUS = {
@@ -222,18 +228,18 @@ function acaoPrincipal(item, { executavel, concluivel }) {
   return null;
 }
 
-/** Constroi as acoes secundarias (copiar, esforço). */
+/** Constroi as acoes secundarias (copiar, nivel de raciocinio). */
 function acoesSecundarias(item, local) {
   const artefato = texto(item.artifact);
-  const seletorEsforco = el("select", {
-    class: "esforco-sel",
-    title: "esforço do item (vai para o prompt do pi)",
-    onchange: (evento) => marcarEsforco(item, evento.target.value),
-  }, Object.entries(ESFORCOS).map(([valor, rotuloEsforco]) =>
+  const seletorNivel = el("select", {
+    class: "nivel-sel",
+    title: "nível de raciocínio deste item (vai como --thinking para o pi)",
+    onchange: (evento) => marcarNivel(item, evento.target.value),
+  }, Object.entries(NIVEIS).map(([valor, rotuloNivel]) =>
     el("option", {
       value: valor,
       ...(texto(item.size) === valor ? { selected: "selected" } : {}),
-    }, rotuloEsforco)));
+    }, rotuloNivel)));
 
   const copiar = artefato
     ? el("button", {
@@ -248,9 +254,10 @@ function acoesSecundarias(item, local) {
   if (local === "card") {
     const opcoes = [];
     if (copiar) opcoes.push(el("option", { value: "copiar" }, "copiar caminho"));
-    opcoes.push(el("option", { value: "" }, "esforço: " + (ESFORCOS[item.size] || item.size || "—")));
-    Object.entries(ESFORCOS).forEach(([valor, rotuloEsforco]) => {
-      opcoes.push(el("option", { value: "esforco:" + valor }, "  → " + rotuloEsforco));
+    opcoes.push(el("option", { value: "" },
+      "raciocínio: " + (NIVEIS[item.size] || item.size || "—")));
+    Object.entries(NIVEIS).forEach(([valor, rotuloNivel]) => {
+      opcoes.push(el("option", { value: "nivel:" + valor }, "  → " + rotuloNivel));
     });
 
     const menu = el("select", {
@@ -260,13 +267,13 @@ function acoesSecundarias(item, local) {
         const valor = evento.target.value;
         evento.target.value = "";
         if (valor === "copiar") copiarCaminho(artefato);
-        if (valor.startsWith("esforco:")) marcarEsforco(item, valor.split(":")[1]);
+        if (valor.startsWith("nivel:")) marcarNivel(item, valor.split(":")[1]);
       },
     }, el("option", { value: "" }, "···"), ...opcoes);
     return [menu];
   }
 
-  return [copiar, seletorEsforco].filter(Boolean);
+  return [copiar, seletorNivel].filter(Boolean);
 }
 
 /** Linha de um item: cabecalho + meta + acoes.
@@ -280,7 +287,7 @@ function linha(item, local) {
   const manual = texto(item.executor) === "manual";
   const executavel = !manual && (chave === "pending" || chave === "failed");
   const concluivel = manual && (chave === "pending" || chave === "failed");
-  const esforco = texto(item.size) ? ESFORCOS[item.size] || item.size : "";
+  const nivel = texto(item.size) ? NIVEIS[item.size] || item.size : "";
   const artefato = texto(item.artifact);
   const detalhe = artefato
     ? artefato
@@ -303,10 +310,10 @@ function linha(item, local) {
     local === "card" ? tag(item) : null,
   );
 
-  const temMeta = esforco || detalhe || pr || erro;
+  const temMeta = nivel || detalhe || pr || erro;
   const meta = local !== "card" && temMeta
     ? el("div", { class: "item-meta" },
-        esforco ? el("span", { class: "esforco" }, esforco) : null,
+        nivel ? el("span", { class: "nivel" }, nivel) : null,
         detalhe ? el("small", { title: detalhe }, detalhe) : null,
         pr,
         erro,
@@ -339,8 +346,8 @@ async function copiarCaminho(caminho) {
   }
 }
 
-/** Esforço do item: grava no motor (`/pendencias/item`) e no `.md`. */
-async function marcarEsforco(item, valor) {
+/** Nivel de raciocinio do item: grava no motor (`/pendencias/item`) e no `.md`. */
+async function marcarNivel(item, valor) {
   try {
     await api("/pendencias/item", {
       method: "POST",
@@ -349,7 +356,7 @@ async function marcarEsforco(item, valor) {
     await carregar();
   } catch (erro) {
     if (erro.status === 401) return tratar401(erro);
-    aviso("error", "não consegui mudar o esforço: " + texto(erro.message));
+    aviso("error", "não consegui mudar o raciocínio: " + texto(erro.message));
   }
 }
 
@@ -646,16 +653,16 @@ function corpo(dados, { local }) {
     "aria-label": "novo item das pendências",
     oninput: (evento) => { rascunho.texto = evento.target.value; },
   });
-  // Esforço do item novo: a mesma tag que o `.md` carrega (`[rapido]`).
-  const seletorEsforco = el("select", {
-    id: "pendencias-esforco-" + local,
-    title: "esforço do item novo (vai para o prompt do pi)",
+  // Nivel de raciocinio do item novo: a mesma tag que o `.md` carrega (`[medio]`).
+  const seletorNivel = el("select", {
+    id: "pendencias-nivel-" + local,
+    title: "nível de raciocínio do item novo (vai como --thinking para o pi)",
     onchange: (evento) => { rascunho.tamanho = evento.target.value; },
-  }, Object.entries(ESFORCOS).map(([valor, rotuloEsforco]) =>
+  }, Object.entries(NIVEIS).map(([valor, rotuloNivel]) =>
     el("option", {
       value: valor,
       ...(texto(rascunho.tamanho) === valor ? { selected: "selected" } : {}),
-    }, rotuloEsforco)));
+    }, rotuloNivel)));
   // "Projeto": cria/edita o projeto. Fica no próprio formulário porque é o
   // caminho para transformar um `.md` solto num projeto de verdade (com tipo,
   // executor, repo ou pasta) sem editar o TOML na mão.
@@ -839,12 +846,19 @@ function corpo(dados, { local }) {
       ? grupos.map((grupo) => grupoDoProjeto(grupo, { local }))
       : el("p", { class: "vazio" },
           "nenhum item ainda: clique em atualizar (lê os arquivos .md) ou adicione um item abaixo."),
-    el("div", { class: "novo" }, seletorProjeto, entradaNova, seletorEsforco,
+    el("div", { class: "novo" }, seletorProjeto, entradaNova, seletorNivel,
       el("button", { class: "pill", type: "button", onclick: adicionar }, "adicionar")),
-    el("div", { class: "projeto-acoes" },
-      el("button", { class: "pill", type: "button", onclick: alternarProjeto },
-        estado.projetoAberto ? "fechar projeto" : "novo/editar projeto")),
-    corpoProjeto,
+    // O formulario de projeto mora SO na tela cheia (#pendencias): no aside de
+    // 320px ele empurrava a lista e os campos ficavam inutilizaveis. O card
+    // continua sendo o caminho para *itens*; para projeto, a tela.
+    naTela
+      ? [
+          el("div", { class: "projeto-acoes" },
+            el("button", { class: "pill", type: "button", onclick: alternarProjeto },
+              estado.projetoAberto ? "fechar projeto" : "novo/editar projeto")),
+          corpoProjeto,
+        ]
+      : null,
     dados.prune_days
       ? el("p", { class: "dica" },
           "concluídos somem em " + dados.prune_days + " dias.")
@@ -929,7 +943,7 @@ aside #pendencias-card .topo .resumo {
   font-family: var(--mono); font-size: var(--fs-xs);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0;
 }
-.pendencias-card li .item-meta .esforco {
+.pendencias-card li .item-meta .nivel {
   font-size: var(--fs-xs); border: 1px solid var(--line); border-radius: 999px;
   padding: 0 6px;
 }
@@ -954,7 +968,7 @@ aside #pendencias-card .topo .resumo {
   background: var(--bg); color: var(--fg); border: 1px solid var(--line);
   border-radius: var(--raio-total); cursor: pointer;
 }
-.pendencias-card li select.esforco-sel {
+.pendencias-card li select.nivel-sel {
   padding: 1px 4px; font-size: var(--fs-xs);
   border-radius: 6px; border: 1px solid var(--line);
   background: var(--bg); color: var(--dim);

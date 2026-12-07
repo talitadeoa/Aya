@@ -188,6 +188,11 @@ def test_o_js_do_nucleo_roda_no_node(tmp_path):
         "realce depois do redesenho: realce:depois",
         # N eventos no mesmo turno custam uma requisicao, nao N.
         "SSE + card recarregaram: 1 leitura(s)",
+        # O aside e' estreito: o formulario de projeto so' na tela cheia.
+        "card sem form de projeto: true",
+        "tela ainda tem projeto-acoes: true",
+        # O seletor do item e' o nivel de raciocinio, nao o esforco aposentado.
+        "seletor de nivel: true | sem esforco: true",
     ):
         assert esperado in saida, f"falta `{esperado}` na saida:\n{saida}"
 
