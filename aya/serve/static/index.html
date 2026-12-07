@@ -44,11 +44,14 @@
   }
   .marca { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
   header h1 { font-size: var(--fs-l); margin: 0; letter-spacing: .04em; }
-  header .acoes { display: flex; align-items: center; gap: var(--gap); flex-wrap: wrap; }
+  /* A pilula de conexao nao cresce mais (o estado do turno saiu do header):
+     quem empurra as acoes para a direita agora e o `margin-left: auto`. */
+  header .acoes {
+    display: flex; align-items: center; gap: var(--gap); flex-wrap: wrap;
+    margin-left: auto;
+  }
   .instancia { display: inline-flex; align-items: center; gap: 6px; }
   .instancia-status:empty { display: none; }
-  #status { flex: 1 1 12ch; color: var(--dim); font-size: var(--fs-s);
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 8ch; }
 
   /* Navegacao por tela: o hash e a fonte de verdade. Existe SO no celular, onde
      o aside (e os cards que navegam) nao aparece — sem ela nao havia como abrir
@@ -177,7 +180,6 @@
        linha e rola de lado: cabe chat, automacoes e a do perfil sem quebrar
        o cabecalho em quatro linhas. */
     #telas { display: flex; order: 10; flex-basis: 100%; }
-    #status { order: 11; flex-basis: 100%; }
   }
 
   /* O desenho do card do aside vem de `ui.css` (`.cartao`): aqui so o que e
@@ -261,6 +263,15 @@
 
   /* ---------------------------------------------------------------- composer */
   footer { border-top: 1px solid var(--line); background: var(--panel); padding: 10px 14px; }
+  /* Estado do turno ("◐ pensando…", transcrevendo, falando): mora colado no
+     campo, dentro do footer, e nao no header — o header e identidade (marca,
+     conexao, navegacao). Sem texto, a linha sai do layout (`hidden`). */
+  #turno { display: flex; margin-bottom: 6px; }
+  #turno[hidden] { display: none; }
+  #status {
+    color: var(--dim); font-size: var(--fs-s); min-width: 0; max-width: 100%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .composer { display: flex; gap: var(--gap-m); align-items: flex-end; }
   textarea {
     flex: 1; resize: none; min-height: var(--altura-campo); max-height: 40vh;
@@ -400,8 +411,9 @@
 </head>
 <body>
 <header>
-  <!-- Identidade e estado: quem esta respondendo (instancia), se a conexao
-       esta viva e o que o motor esta fazendo agora. -->
+  <!-- Identidade e estado da conexao: quem esta respondendo (instancia) e se
+       o stream esta vivo. O estado do turno ("pensando…") desceu para o
+       footer, junto do campo. -->
   <div class="marca">
     <h1>aya</h1>
     <span id="conexao" class="pill off">desconectada</span>
@@ -414,7 +426,6 @@
   <nav id="telas" aria-label="telas">
     <button type="button" data-tela="chat">chat</button>
   </nav>
-  <span id="status"></span>
   <!-- Acoes da conversa. Tema e um `<select class="pill">` montado por
        `Aya.temas.seletor()` (o mesmo componente do painel), so neste
        navegador, nao no TOML. -->
@@ -503,6 +514,9 @@
 
 <footer>
   <div id="comandos" hidden role="listbox" aria-label="comandos"></div>
+  <!-- Estado do turno, logo acima do campo: e onde a pessoa esta olhando
+       enquanto espera a resposta. Vazio = linha escondida. -->
+  <div id="turno" hidden><span id="status" role="status"></span></div>
   <div class="composer">
     <textarea id="entrada" rows="1" placeholder="Escreva para a Aya…  (Enter envia, Shift+Enter quebra linha, / mostra os comandos)"></textarea>
     <!-- Enviar: so no toque/celular (o CSS esconde em telas grandes); no
@@ -870,9 +884,14 @@ function marcarConexao(rotulo, classe) {
   conexao.className = "pill " + classe;
 }
 
-/** Linha de status do header (`status` e `tokens` do SSE passam por aqui). */
+/**
+ * Linha de estado do turno (`status` e `tokens` do SSE passam por aqui).
+ * Fica acima do composer, nao no header; sem texto, a linha some.
+ */
 function status(conteudo, detalhe) {
-  $("#status").textContent = texto(conteudo) + (detalhe ? " · " + texto(detalhe) : "");
+  const linha = texto(conteudo) + (detalhe ? " · " + texto(detalhe) : "");
+  $("#status").textContent = linha;
+  $("#turno").hidden = !linha;
 }
 
 /* --------------------------------------------------------------- autenticação */
