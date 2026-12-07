@@ -203,18 +203,20 @@ a cada edição é a sessão inteira.
   envolva o corpo com `record_run(...)` **depois** do gate de horário. Skill de
   domínio entra por `Capability.skills`.
 - **Nova rota do chat:** adicione no `do_GET`/`do_POST` de
-  `aya/serve/server.py` (atrás de `_autorizado()`), implemente o método
-  opcional no `OrchestratorTarget` (`aya/serve/app.py`) e teste em
-  `tests/test_serve_web.py` (tela/comandos) ou `tests/test_serve.py`
-  (transporte).
+  `aya/serve/server.py` (atrás de `_autorizado()`) e implemente o método
+  opcional no `OrchestratorTarget` (`aya/serve/app.py`). A suíte de `serve/`
+  foi podada em 2026-12-06: escreva o teste junto com a rota.
 - **Nova rota do painel:** adicione no `get`/`post` de
   `aya/serve/control_api.py` e o método correspondente em
   `aya/control/center.py`. Toda rota `/control/api/*` exige
-  `AYA_CONTROL_TOKEN` e teste em `tests/test_control_api.py`.
+  `AYA_CONTROL_TOKEN` (o teste da rota entra em `tests/test_control_health.py`
+  ou num vizinho de `control/` que ainda exista — a suíte enxugou em
+  2026-12-06).
 - **Novo comando de barra (do núcleo):** adicione o `elif` em
   `controller/commands.py:_handle_command` **e** o `Command(...)` em
   `controller/command_catalog.py` (de lá saem a ajuda do terminal e a paleta do
-  web; `tests/test_command_catalog.py` compara catálogo × despacho por AST).
+  web; o catálogo e o despacho são comparados por AST — se o par divergir, a
+  suíte acusa).
   Comando de domínio entra por `Capability.commands` (com `handler`).
 - **Novo provedor:** edite `aya/agent/providers/factory.py` (`PRESETS`,
   `PUBLIC_PROVIDERS`, `preset_api_key`) e documente em `.env.example` e README.
@@ -227,9 +229,8 @@ a cada edição é a sessão inteira.
   tupla `(instrucao, system, titulo)` em `ECHO_PROMPTS` (`commands.py`). O
   caminho é um só: `Orchestrator.translate_echo`. No `serve`, `IDIOMAS_ECO`
   (`aya/serve/app.py`) deriva a lista do config e `POST /language` troca
-  `interface.echo_language`. Testes: `tests/test_serve_web.py`,
-  `test_orchestrator.py` e `test_textual_app.py`.
-- **Novo modo:** `controller/modes.py` (`PERSONAS`) e teste em `test_modes.py`.
+  `interface.echo_language`.
+- **Novo modo:** `controller/modes.py` (`PERSONAS`).
   Modo de domínio entra por `Capability.personas`/`aliases`.
 - **Nova rotina contínua:** rotina é o que roda **sem horário declarado** —
   boot, laço, evento ou varredura. São três passos:
@@ -306,10 +307,11 @@ a cada edição é a sessão inteira.
   Comandos.
 - `pytest` com `asyncio_mode = "auto"`; use `tmp_path` para dados e fakes para
   rede/provedor. A suíte não toca microfone, rede nem baixa modelos.
-- Padrões úteis: `tests/test_agent.py` (ferramentas/provider),
-  `tests/test_orchestrator.py` (fluxo), `tests/test_serve_app.py` (thread↔loop),
-  `tests/test_telegram.py` (permissões), `tests/test_config.py` (env/TOML),
-  `tests/test_capabilities.py` (mecanismo das capacidades).
+- Padrões úteis: `tests/test_pendencias_motor.py` (despacho ao `pi` ponta a
+  ponta, com fakes), `tests/test_capabilities.py` (mecanismo das capacidades),
+  `tests/test_perfil_descoberta.py` (entry point × `AYA_PROFILE`),
+  `tests/test_camadas.py` (a seta única, por AST), `tests/test_cli.py`
+  (parser e despacho) e `tests/test_proactive.py` (laço proativo).
 - A fixture `sem_perfil_instalado` (autouse) desliga o perfil: a suíte prova o
   núcleo genérico. Onde o teste precisa de domínio, ele instala uma capacidade
   de teste (`tests/agenda_de_teste.py`, `tests/rotinas_de_teste.py`).

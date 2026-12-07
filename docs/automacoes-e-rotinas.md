@@ -262,8 +262,8 @@ aliases válidos (`ALIASES` em `modes.py`).
 2. Registre o handler em `aya/controller/scheduler.py::_AUTOMATION_METHODS`.
 3. Instrumente com `runs` (`kind`/`status`/`detail`) — sem run, o painel mostra
    "nunca" e não há retry.
-4. Atualize `tests/test_control_automations.py`, `tests/test_scheduler.py`
-   e `tests/test_scheduler.py`.
+4. Atualize `tests/test_control_routines.py` (a tabela do painel). O teste do
+   agendador saiu na poda de 2026-12-06: escreva o par novo junto.
 5. Confira a seção do README que descreve horários.
 
 ### Nova rotina contínua
@@ -281,16 +281,16 @@ aliases válidos (`ALIASES` em `modes.py`).
 A lista é fechada: `SKILL_REQUIRES`/`SKILL_NAMES` em
 `controller/automation_builder.py` e `USER_SKILL_METHODS`/`_user_automation_*`
 em `controller/scheduler.py`. Sem os dois lados, a automação é criada e nunca
-executa — os testes `tests/test_automation_builder.py` e
-`tests/test_scheduler.py` cobrem esse par.
+executa. O par era coberto por `tests/test_automation_builder.py` e
+`tests/test_scheduler.py`, os dois podados em 2026-12-06: hoje nada cobre esse
+par, então confira os dois lados à mão e teste o alvo novo.
 
 ---
 
 ## 7. Testes
 
 ```bash
-.venv/bin/python -m pytest -q tests/test_control_automations.py tests/test_control_routines.py \
-    tests/test_routines_gate.py tests/test_scheduler.py tests/test_automation_builder.py
+.venv/bin/python -m pytest -q tests/test_control_routines.py tests/test_routines_gate.py
 ```
 
 Verificação completa antes de commit: `.venv/bin/python -m pytest -q &&
