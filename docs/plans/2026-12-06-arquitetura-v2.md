@@ -16,8 +16,8 @@
 
 | Repo | `aya/` | perfil | testes | estado |
 |---|---|---|---|---|
-| `talitadeoa/Aya` (público) | 35.696 linhas | — (só fixtures) | 18.496 linhas / 996 testes | vivo |
-| `Aya-pessoal` (privado) | **33.373 (espelho, congelado em 01/12)** | 10.159 | 10.488 | divergiu — é o E1 |
+| `<org>/Aya` (público) | 35.696 linhas | — (só fixtures) | 18.496 linhas / 996 testes | vivo |
+| `<org>/aya-perfil` (privado) | **33.373 (espelho, congelado em 01/12)** | 10.159 | 10.488 | divergiu — é o E1 |
 
 > Números medidos em 2026-12-06, depois do merge `merge-poda`. O espelho do
 > privado está **atrás** do público (não tem `pending_label`, `Capability.routes`,
@@ -106,7 +106,7 @@ obrigatório:
 [aya]
 protocol = 2                  # contrato que este perfil implementa
 package = "aya_personal"      # entry point "aya.profiles" declarado no pyproject
-name = "perfil pessoal da Talita"
+name = "perfil pessoal"
 
 [aya.requires]
 aya = ">=2.0,<3"              # faixa de motor aceita
@@ -241,9 +241,9 @@ esperança.
 
 | Repo | Papel | Conteúdo |
 |---|---|---|
-| `talitadeoa/aya` (público) | motor | `aya/`, `tests/`, `docs/`, `aya/profile_sdk/` |
-| `talitadeoa/aya-personal` (privado) | **perfil** | `aya_personal/`, `profile.toml`, `tests/` do domínio, `scripts/` |
-| `aya-profile-template` (público, novo) | molde | perfil mínimo de exemplo (1 capacidade, 1 rota, 1 tela) |
+| `<org>/aya` (público) | motor | `aya/`, `tests/`, `docs/`, `aya/profile_sdk/` |
+| `<org>/aya-perfil` (privado) | **perfil** | `aya_personal/`, `profile.toml`, `tests/` do domínio, `scripts/` |
+| `<org>/aya-profile-template` (público, novo) | molde | perfil mínimo de exemplo (1 capacidade, 1 rota, 1 tela) |
 
 Regras:
 
