@@ -432,3 +432,175 @@ def test_rota_apagar_automacao(tmp_path):
         servidor.shutdown()
 
 
+
+
+# ------------------ projeto e item numa frase: o caso que virava "sem permissao" ---
+#
+# Relato: "adiciona/remove tarefa do projeto X" no chat web nao mexia no card e a
+# Aya dizia nao ter permissao. Eram tres coisas somadas: o parser tratava
+# "adiciona ... no projeto X" como criacao **de projeto** (o item nunca existia),
+# a lista era um projeto so' ("aya e gaia" no nome), e o modelo, sem acao para
+# editar/mover, caia em `bash`/`write` — que pedem aprovacao. Abaixo, a frase
+# certa ate' o evento `backlog`, que e' o que faz o card redesenhar.
+
+
+@pytest.mark.parametrize(
+    ("frase", "acao", "texto", "projeto", "escopo", "projetos"),
+    [
+        (
+            "adiciona uma tarefa no projeto doutorado: enviar prova",
+            "add",
+            "enviar prova",
+            "doutorado",
+            "",
+            [],
+        ),
+        (
+            "adiciona comprar cafe no projeto aya das pendencias",
+            "add",
+            "comprar cafe",
+            "aya",
+            "",
+            [],
+        ),
+        (
+            "remove os projetos aya e gaia das pendencias",
+            "project_remove",
+            "",
+            "aya",
+            "",
+            ["aya", "gaia"],
+        ),
+        (
+            "move a tarefa enviar prova do projeto doutorado para o projeto agenda",
+            "move",
+            "enviar prova",
+            "agenda",
+            "doutorado",
+            [],
+        ),
+        (
+            "remove a tarefa enviar prova do projeto doutorado",
+            "remove",
+            "enviar prova",
+            "",
+            "doutorado",
+            [],
+        ),
+    ],
+)
+def test_frases_de_projeto_e_item(frase, acao, texto, projeto, escopo, projetos):
+    pedido = parse_pending_intent(frase)
+    assert pedido is not None, frase
+    assert pedido.action == acao
+    assert pedido.texto == texto
+    assert pedido.projeto == projeto
+    assert pedido.escopo == escopo
+    assert pedido.projetos == projetos
+
+
+def test_cria_projeto_e_coloca_a_tarefa_junto(motor):
+    """"cria o projeto X e coloca a tarefa Y": o item nao pode se perder."""
+    pedido = parse_pending_intent("cria o projeto doutorado e coloca a tarefa enviar prova")
+    assert pedido is not None and pedido.action == "project_add"
+    assert (pedido.projeto, pedido.texto) == ("doutorado", "enviar prova")
+    resultado = motor.pending_edit(pedido.action, **{"projeto": pedido.projeto, "texto": pedido.texto})
+    assert resultado["item"]["title"] == "enviar prova"
+    grupos = {g["project"]: g for g in motor.snapshot()["groups"]}
+    assert [item["title"] for item in grupos["doutorado"]["items"]] == ["enviar prova"]
+
+
+def test_apaga_varios_projetos_numa_chamada(motor):
+    motor.pending_edit("project_add", projeto="aya")
+    motor.pending_edit("project_add", projeto="gaia")
+    resultado = motor.pending_edit("project_remove", projeto="aya", projetos=["aya", "gaia"])
+    assert resultado["project"] == "aya, gaia"
+    assert motor.snapshot()["groups"] == []
+
+
+def test_apagar_varios_para_no_primeiro_desconhecido(motor):
+    """Projeto que nao existe e' erro: nada e' apagado pela metade em silencio."""
+    motor.pending_edit("project_add", projeto="aya")
+    with pytest.raises(KeyError):
+        motor.pending_edit("project_remove", projeto="sumido", projetos=["sumido"])
+    assert [g["project"] for g in motor.snapshot()["groups"]] == ["aya"]
+
+
+def test_remove_por_texto_usa_o_projeto_da_frase(motor):
+    """O mesmo texto em dois projetos deixa de ser ambiguo quando a frase diz qual."""
+    servico = motor.facade().service()
+    servico.add_chat_item("revisar", project="site")
+    servico.add_chat_item("revisar", project="outro")
+    pedido = parse_pending_intent("remove a tarefa revisar do projeto outro")
+    assert pedido is not None and pedido.escopo == "outro"
+    resultado = motor.pending_edit(pedido.action, texto=pedido.texto, projeto=pedido.escopo)
+    assert resultado["ok"] is True
+    assert [i["project"] for i in motor.list_items()] == ["site"]
+
+
+def test_move_por_texto_com_origem(motor):
+    motor.pending_edit("project_add", projeto="site")
+    motor.pending_edit("project_add", projeto="outro")
+    servico = motor.facade().service()
+    servico.add_chat_item("revisar", project="site")
+    servico.add_chat_item("revisar", project="outro")
+    pedido = parse_pending_intent(
+        "move a tarefa revisar do projeto site para o projeto outro"
+    )
+    assert pedido is not None and (pedido.projeto, pedido.escopo) == ("outro", "site")
+    motor.pending_edit("move", texto=pedido.texto, projeto=pedido.projeto, escopo=pedido.escopo)
+    assert sorted(i["project"] for i in motor.list_items()) == ["outro", "outro"]
+
+
+def test_id_zero_nao_e_id_de_item(motor):
+    """O atalho manda `id=0` quando o alvo veio por texto; zero nao e' item."""
+    motor.pending_edit("add", texto="comprar cafe")
+    assert motor.pending_edit("remove", id=0, texto="comprar cafe")["ok"] is True
+    with pytest.raises(ValueError, match="informe o id"):
+        motor.pending_edit("remove", id=0)
+
+
+def test_o_caminho_do_chat_avisa_a_tela_e_responde(motor):
+    """Fim a fim: a frase, o servico e o evento `backlog` (o card redesenha)."""
+    from aya.controller.registration import RegistrationMixin
+
+    class Turno:
+        pendencias = motor
+
+        def __init__(self) -> None:
+            self.falado: list[str] = []
+
+        async def _speak(self, texto: str) -> None:
+            self.falado.append(texto)
+
+    class UI:
+        success = staticmethod(lambda texto: None)
+        warning = staticmethod(lambda texto: None)
+
+    turno = Turno()
+    turno.ui = UI()  # type: ignore[attr-defined]
+    turno._pending_kwargs = lambda pedido: RegistrationMixin._pending_kwargs(pedido)  # type: ignore[attr-defined]
+    for frase in [
+        "cria o projeto doutorado e coloca a tarefa enviar prova",
+        "adiciona comprar cafe no projeto doutorado",
+        "remove a tarefa comprar cafe do projeto doutorado",
+    ]:
+        pedido = parse_pending_intent(frase)
+        assert pedido is not None, frase
+        mensagem = asyncio.run(RegistrationMixin._handle_pending(turno, pedido))  # type: ignore[arg-type]
+        assert mensagem
+    eventos = [dados.get("event") for _, dados in motor.eventos]  # type: ignore[attr-defined]
+    assert eventos == ["project", "added", "added", "removed"]
+    assert [i["title"] for g in motor.snapshot()["groups"] for i in g["items"]] == [
+        "enviar prova"
+    ]
+
+
+def test_a_ferramenta_declara_editar_e_mover(tmp_path):
+    """O schema e o servico andam juntos: acao que existe no corpo existe no enum."""
+    from aya.agent.tools.pendencias import build_pending_tools
+
+    ferramenta = build_pending_tools("pendências")[0]
+    enum = ferramenta.parameters["properties"]["acao"]["enum"]
+    assert {"edit", "move", "project_edit"} <= set(enum)
+    assert {"novo", "escopo"} <= set(ferramenta.parameters["properties"])

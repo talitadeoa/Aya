@@ -219,10 +219,10 @@ def post_project_remove(ctx: Ctx) -> None:
 def post_edit(ctx: Ctx) -> None:
     """`POST /pendencias/edit`: a rota unica do chat/card (sem modelo).
 
-    Corpo: ``{"action": "add|done|remove|project_add|project_remove", ...}``.
-    E' a mesma acao que a ferramenta do agente e o atalho de conversa usam
-    (``PendenciasService.pending_edit``): um pedido, um handler, e a tela recebe
-    o evento `backlog` antes de a resposta HTTP voltar.
+    Corpo: ``{"action": "add|done|remove|edit|move|project_add|project_edit|
+    project_remove", ...}``. E' a mesma acao que a ferramenta do agente e o
+    atalho de conversa usam (``PendenciasService.pending_edit``): um pedido, um
+    handler, e a tela recebe o evento `backlog` antes de a resposta HTTP voltar.
     """
     funcao = _alvo(ctx, "pendencias_edit")
     acao = ctx.texto("action") or ctx.texto("acao") or "add"
@@ -231,7 +231,7 @@ def post_edit(ctx: Ctx) -> None:
         for chave, valor in dict(ctx.corpo or {}).items()
         if chave not in {"action", "acao"}
     }
-    if acao in {"remove", "done"} and not campos.get("id") and not campos.get("texto"):
+    if acao in {"remove", "done", "edit", "move"} and not campos.get("id") and not campos.get("texto"):
         raise ErroHttp(
             HTTPStatus.BAD_REQUEST, "missing_id", "informe o id (ou o texto) do item"
         )

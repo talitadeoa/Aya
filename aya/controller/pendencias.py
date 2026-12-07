@@ -231,7 +231,7 @@ class PendenciasService:
     def list_items(self, include_concluded: bool = True) -> list[dict[str, Any]]:
         return self.facade().list_items(include_concluded=include_concluded)
 
-    def find_by_text(self, texto: str) -> list[dict[str, Any]]:
+    def find_by_text(self, texto: str, *, projeto: str = "") -> list[dict[str, Any]]:
         """Itens cujo titulo casa com o texto (forma normalizada da fonte).
 
         Casar por texto e' o que dispensa o número quando a pessoa diz "apaga a
@@ -239,16 +239,21 @@ class PendenciasService:
         sincronizacao (sem caixa/acento/pontuacao), entao "Comprar LEITE" e
         "comprar leite" sao o mesmo item. Devolve **todos** os candidatos:
         quem decide se a ambiguidade e' erro e' o chamador.
+
+        ``projeto`` restringe a busca: o mesmo texto em dois projetos deixa de
+        ser ambiguidade quando a frase diz de qual deles se trata.
         """
         from aya.pendencias.service import fingerprint
 
         alvo = fingerprint(texto)
         if not alvo:
             return []
+        escopo = " ".join(str(projeto or "").split()).lower()
         return [
             item
             for item in self.list_items(include_concluded=True)
             if fingerprint(str(item.get("title") or "")) == alvo
+            and (not escopo or str(item.get("project") or "").strip().lower() == escopo)
         ]
 
     # ------------------------------------------------------------------ escrita
@@ -326,9 +331,16 @@ class PendenciasService:
         )
         return item
 
-    def mover(self, item_id: int, projeto: str) -> dict[str, Any]:
-        """Muda o item de projeto e avisa a tela (o grupo antigo e o novo)."""
-        item = self.facade().mover(int(item_id), projeto)
+    def mover(self, item_id: int, projeto: str, *, escopo: str = "") -> dict[str, Any]:
+        """Muda o item de projeto e avisa a tela (o grupo antigo e o novo).
+
+        ``projeto`` e' o **destino**; ``escopo`` e' o projeto de onde o item
+        sai, quando o pedido citou os dois ("move a tarefa X **do projeto** A
+        **para o projeto** B"). Sem o escopo, um texto que existe em dois
+        projetos vira "mais de uma pendencia com esse texto" — e a frase ja'
+        tinha dito qual.
+        """
+        item = self.facade().mover(int(item_id), projeto, escopo=escopo)
         self._avisar(
             event="moved",
             id=str(item_id),
@@ -416,12 +428,16 @@ class PendenciasService:
     def pending_edit(self, acao: str, **campos: Any) -> dict[str, Any]:
         """Corpo das ferramentas de pendencia que **mudam** o que ja' existe.
 
-        Um so' ponto de entrada (``add | done | remove | project_add |
-        project_remove``) porque o modelo escolhe a acao como campo: cinco
-        ferramentas quase iguais gastariam descricao e contexto. Cada acao
-        devolve ``{"ok", "action", "message", "item"|"project"}`` pronto para
-        o modelo repassar; erro de regra levanta ``ValueError``, que a
-        ferramenta converte em resposta (nao em excecao).
+        Um so' ponto de entrada (``add | done | remove | edit | move |
+        project_add | project_edit | project_remove``) porque o modelo escolhe
+        a acao como campo: oito ferramentas quase iguais gastariam descricao e
+        contexto. Cada acao devolve ``{"ok", "action", "message",
+        "item"|"project"}`` pronto para o modelo repassar; erro de regra
+        levanta ``ValueError``, que a ferramenta converte em resposta (nao em
+        excecao).
+
+        O atalho de conversa (``parse_pending_intent``) e o ``POST
+        /pendencias/edit`` entram por aqui tambem: corpo unico, tres caminhos.
         """
         verbo = str(acao or "").strip().lower()
         if verbo in {"add", "nova", "novo", "criar"}:
@@ -431,10 +447,10 @@ class PendenciasService:
             item = self.pending_create(texto, str(campos.get("projeto") or ""))
             return {"ok": True, "action": "add", "item": item, "message": "anotada"}
         if verbo in {"done", "concluir", "fechar"}:
-            item = self.concluir(self._alvo(campos))
+            item = self.concluir(self._alvo(campos, escopo=campos.get("projeto")))
             return {"ok": True, "action": "done", "item": item, "message": "concluida"}
         if verbo in {"remove", "remover", "apagar", "delete"}:
-            item_id = self._alvo(campos)
+            item_id = self._alvo(campos, escopo=campos.get("projeto"))
             removido = self.remove(item_id)
             if not removido:
                 raise ValueError(f"item #{item_id} nao existe")
@@ -448,13 +464,17 @@ class PendenciasService:
             novo = str(campos.get("novo") or campos.get("texto_novo") or "").strip()
             if not novo:
                 raise ValueError("diga o novo texto do item (\"… para <texto>\")")
-            item = self.editar_texto(self._alvo(campos), novo)
+            item = self.editar_texto(self._alvo(campos, escopo=campos.get("projeto")), novo)
             return {"ok": True, "action": "edit", "item": item, "message": "editada"}
         if verbo in {"move", "mover", "mudar_projeto"}:
             nome = " ".join(str(campos.get("projeto") or "").split())
             if not nome:
                 raise ValueError("informe o projeto de destino")
-            item = self.mover(self._alvo(campos), nome)
+            item = self.mover(
+                self._alvo(campos, escopo=campos.get("escopo")),
+                nome,
+                escopo=str(campos.get("escopo") or ""),
+            )
             return {"ok": True, "action": "move", "item": item, "message": "movida"}
         if verbo in {"project_add", "projeto", "novo_projeto", "criar_projeto"}:
             dados = dict(campos.get("projeto_dados") or {})
@@ -469,10 +489,19 @@ class PendenciasService:
             if campos.get("repo"):
                 dados.setdefault("repo", campos["repo"])
             salvo = self.salvar_projeto(dados)
+            # "cria o projeto X e coloca a tarefa Y": o projeto nasce ja' com o
+            # item dentro. Sem isso, o atalho de conversa criava o projeto e
+            # **perdia** a tarefa (o modelo, quando tentava, recebia "projeto
+            # desconhecido" se a criacao ainda nao tivesse chegado no card).
+            item_inicial = " ".join(str(campos.get("texto") or "").split())
+            item_do_projeto: dict[str, Any] | None = None
+            if item_inicial:
+                item_do_projeto = self.add(item_inicial, nome)
             return {
                 "ok": True,
                 "action": "project_add",
                 "project": nome,
+                "item": item_do_projeto,
                 "result": salvo,
                 "message": "projeto salvo",
             }
@@ -490,16 +519,30 @@ class PendenciasService:
                 "message": "projeto renomeado",
             }
         if verbo in {"project_remove", "apagar_projeto", "remover_projeto"}:
-            nome = str(campos.get("projeto") or campos.get("nome") or "").strip()
-            if not nome:
+            # `projeto` e' o nome; `novo`/`projetos` chegam do atalho de
+            # conversa quando a pessoa cita mais de um ("apaga os projetos aya
+            # e gaia"). A lista tem precedencia e e' aplicada numa chamada so'
+            # para o pedido nao virar N respostas.
+            nomes = [str(n).strip() for n in (campos.get("projetos") or []) if str(n).strip()]
+            unico = str(campos.get("projeto") or campos.get("nome") or campos.get("novo") or "").strip()
+            if unico:
+                nomes = [unico, *[n for n in nomes if n.lower() != unico.lower()]]
+            if not nomes:
                 raise ValueError("projeto vazio (informe o nome)")
-            apagado = self.remover_projeto(nome)
+            apagados: list[dict[str, Any]] = []
+            removidos = 0
+            for nome in nomes:
+                # Projeto desconhecido e' erro **antes** de apagar os outros:
+                # parar no meio deixaria metade do pedido feito calado.
+                apagado = self.remover_projeto(nome)
+                apagados.append(apagado)
+                removidos += int(apagado.get("items") or 0)
             return {
                 "ok": True,
                 "action": "project_remove",
-                "project": nome,
-                "result": apagado,
-                "message": "projeto apagado",
+                "project": ", ".join(nomes),
+                "result": {"items": removidos, "projects": apagados},
+                "message": "projeto apagado" if len(nomes) == 1 else "projetos apagados",
             }
         raise ValueError(
             f"acao desconhecida: {verbo or '(vazia)'} "
@@ -508,30 +551,46 @@ class PendenciasService:
 
     @staticmethod
     def _id(campos: dict[str, Any]) -> int:
-        """Id inteiro do pedido; ``ValueError`` explicita quando falta/nao e' numero."""
+        """Id inteiro do pedido; ``ValueError`` explicita quando falta/nao e' numero.
+
+        ``0`` conta como **ausente**: o atalho de conversa e a ferramenta mandam
+        ``id`` sempre, e quando o alvo veio por texto o valor e' ``0``. Tratar
+        zero como id de verdade dava "item #0 nao existe" em todo pedido por
+        texto.
+        """
         bruto = campos.get("id", campos.get("item_id"))
         if isinstance(bruto, bool) or bruto is None:
             raise ValueError("informe o id do item")
         try:
-            return int(str(bruto).lstrip("#"))
+            numero = int(str(bruto).lstrip("#").strip() or 0)
         except (TypeError, ValueError) as exc:
             raise ValueError(f"id invalido: {bruto!r}") from exc
+        if numero <= 0:
+            raise ValueError("informe o id do item")
+        return numero
 
-    def _alvo(self, campos: dict[str, Any]) -> int:
+    def _alvo(self, campos: dict[str, Any], *, escopo: Any = None) -> int:
         """Id do item: pelo número ou pelo texto exato (pedido em português).
 
         O parser de intenção entrega um dos dois: "apaga a pendência 12" tem
         id, "exclui a tarefa comprar leite" tem texto. Ambiguidade (dois itens
         com o mesmo texto) e' ``ValueError`` — apagar o errado e' pior que
         pedir o número.
+
+        ``escopo`` restringe a busca ao projeto citado ("remove a tarefa
+        enviar prova **do projeto doutorado**"). Em ``move`` o ``projeto`` do
+        payload é o **destino**, então quem chama passa o projeto de origem em
+        ``escopo``.
         """
         bruto = campos.get("id", campos.get("item_id"))
-        if bruto is not None and not isinstance(bruto, bool) and str(bruto).strip():
-            return self._id(campos)
+        if bruto is not None and not isinstance(bruto, bool):
+            marca = str(bruto).lstrip("#").strip()
+            if marca and marca != "0":
+                return self._id(campos)
         texto = " ".join(str(campos.get("texto") or "").split())
         if not texto:
             raise ValueError("informe o id do item")
-        achados = self.find_by_text(texto)
+        achados = self.find_by_text(texto, projeto=str(escopo or ""))
         if not achados:
             raise ValueError(f"nao achei nenhuma pendencia com o texto: {texto}")
         if len(achados) > 1:

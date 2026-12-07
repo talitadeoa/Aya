@@ -36,7 +36,22 @@ logger = logging.getLogger("aya.agent")
 
 #: Acoes que a ferramenta aceita. A ordem e' a da descricao (do mais comum ao
 #: mais raro): o modelo le de cima para baixo.
-ACOES = ("add", "done", "remove", "project_add", "project_remove")
+#:
+#: **O schema e o servico andam juntos.** ``PendenciasService.pending_edit``
+#: aceita ``edit``/``move``/``project_edit`` desde a v14, e a ferramenta nao os
+#: declarava: o modelo via so' cinco acoes e, para "renomeia a tarefa 3 para
+#: X", recorria a `bash`/`write` (pedindo aprovacao) — o pedido virava
+#: "nao tenho permissao" em vez de uma edicao barata.
+ACOES = (
+    "add",
+    "done",
+    "remove",
+    "edit",
+    "move",
+    "project_add",
+    "project_edit",
+    "project_remove",
+)
 
 
 def _orquestrador(ctx: ToolContext) -> Any:
@@ -61,8 +76,18 @@ def _orquestrador(ctx: ToolContext) -> Any:
 
 
 def _falta_motor() -> ToolResult:
+    """Servico ausente: diz o que houve, sem parecer falta de permissao.
+
+    A mensagem antiga ("falta o perfil que declara a colecao") era lida pelo
+    modelo como bloqueio de permissao e ele repassava isso para a pessoa, que
+    concluia que a Aya nao tinha autorizacao para mexer nas proprias
+    pendencias. A ferramenta nunca pede aprovacao (``requires_approval=False``):
+    quando ela falha aqui, o problema e' o gancho ``orchestrator`` do motor, e
+    nada foi alterado.
+    """
     return ToolResult.failure(
-        "este motor nao sabe editar pendencias: falta o perfil que declara a colecao"
+        "nao alcancei o servico de pendencias deste motor (nada foi alterado). "
+        "Nao e' permissao: a ferramenta de pendencias nao pede aprovacao."
     )
 
 
@@ -115,7 +140,10 @@ def _resumo(acao: str, resultado: Any, **extra: Any) -> str:
         "add": "anotada",
         "done": "concluida",
         "remove": "apagada",
+        "edit": "editada",
+        "move": "movida",
         "project_add": "projeto salvo",
+        "project_edit": "projeto renomeado",
         "project_remove": "projeto apagado",
     }
     rotulo = str(dados.get("message") or verbos.get(acao, acao))
@@ -130,10 +158,11 @@ def _resumo(acao: str, resultado: Any, **extra: Any) -> str:
     if projeto:
         partes.append(f"projeto={projeto}")
     if acao == "project_remove":
-        removidos = (dados.get("result") or {}).get("items")
+        resultado_do_apagar = dados.get("result") or {}
+        removidos = resultado_do_apagar.get("items")
         if removidos:
             partes.append(f"{removidos} item(ns) removido(s)")
-    elif acao == "project_add":
+    elif acao in {"project_add", "project_edit"}:
         nota = (dados.get("result") or {}).get("note")
         if nota:
             partes.append(str(nota))
@@ -158,8 +187,9 @@ def build_pending_tools(label: str) -> list[Tool]:
             name="anotar_pendencia",
             description=(
                 f"Gerencia a colecao de {rotulo} desta instalacao: cria, conclui, "
-                "apaga item e cria/apaga projeto. Use quando a pessoa pedir para "
-                "anotar algo, marcar como feito, apagar uma tarefa ou criar/"
+                "apaga e edita item (texto, projeto) e cria/renomeia/apaga "
+                "projeto. Use quando a pessoa pedir para anotar algo, marcar "
+                "como feito, apagar, renomear ou mover uma tarefa, ou criar/"
                 "remover um projeto. A acao sempre vem no campo `acao`. "
                 "Nao executa trabalho: so' organiza a lista. Se a pessoa citar "
                 "um projeto que pode nao existir, mande o nome em `projeto` e a "
@@ -172,23 +202,40 @@ def build_pending_tools(label: str) -> list[Tool]:
                         "enum": list(ACOES),
                         "description": (
                             "add = criar item; done = marcar como feito; "
-                            "remove = apagar item; project_add = criar/editar "
+                            "remove = apagar item; edit = trocar o texto do "
+                            "item; move = mudar o item de projeto; project_add "
+                            "= criar/editar projeto; project_edit = renomear "
                             "projeto; project_remove = apagar projeto inteiro."
                         ),
                     },
                     "texto": string(
-                        "Só para `add`: o que precisa ser feito, na frase da pessoa."
+                        "Em `add`: o que precisa ser feito, na frase da pessoa. "
+                        "Em `done`/`remove`/`edit`/`move`: o texto atual do item, "
+                        "quando você não tem o número. Em `project_add`: o item "
+                        "que nasce junto com o projeto (opcional)."
                     ),
                     "projeto": string(
                         f"Projeto dono da {rotulo}, ou o projeto alvo de "
-                        "`project_add`/`project_remove`. Vazio = item solto."
+                        "`project_add`/`project_edit`/`project_remove`. Em `move`, "
+                        "e' o projeto de destino. Vazio = item solto."
                     ),
                     "id": string(
-                        "Só para `done`/`remove`: o número do item (o `#12` que "
-                        "a tela mostra)."
+                        "O número do item (o `#12` que a tela mostra). Use em "
+                        "`done`/`remove`/`edit`/`move`; sem ele, essas acoes "
+                        "acham o item pelo `texto`."
+                    ),
+                    "escopo": string(
+                        "Em `move`: o projeto de **origem** do item, quando o "
+                        "`texto` sozinho existe em mais de um projeto. Em "
+                        "`done`/`remove`/`edit`: o projeto onde procurar o texto."
+                    ),
+                    "novo": string(
+                        "Em `edit`: o texto novo do item. Em `project_edit`: o "
+                        "nome novo do projeto."
                     ),
                     "descricao": string(
-                        "Só para `project_add`: o que é o projeto, em uma frase."
+                        "Só para `project_add`: o que é o projeto, em uma frase. "
+                        "Em `project_edit`: a descrição nova."
                     ),
                     "executor": {
                         "type": "string",

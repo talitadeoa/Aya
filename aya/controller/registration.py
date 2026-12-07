@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 
 from aya.controller.contract import OrchestratorContract
 from aya.controller.intents import PendingIntent, RegisterIntent
@@ -16,22 +17,32 @@ def _resumo_do_pedido(pedido: PendingIntent, resultado: object) -> str:
         "add": "anotada",
         "done": "concluída",
         "remove": "apagada",
+        "edit": "editada",
+        "move": "movida",
         "project_add": "projeto salvo",
+        "project_edit": "projeto renomeado",
         "project_remove": "projeto apagado",
     }.get(pedido.action, pedido.action)
     partes = [verbo]
     item = dados.get("item") if isinstance(dados.get("item"), dict) else {}
-    identificador = dados.get("id") or (item or {}).get("id")
+    # O `#N` so' faz sentido para o que **e'** item (ou ja' foi). Projeto
+    # renomeado/criado nao tem numero, e um "#0" na resposta confundiria.
+    identificador: Any = ""
+    if pedido.action in {"add", "done", "remove", "edit", "move"}:
+        identificador = dados.get("id") or (item or {}).get("id") or pedido.id or ""
     if identificador:
         partes.append(f"#{identificador}")
     projeto = dados.get("project") or (item or {}).get("project") or pedido.projeto
     if projeto:
         partes.append(f"em {projeto}")
-    titulo = str((item or {}).get("title") or pedido.texto or "")
-    if titulo and pedido.action in {"add", "done", "remove"}:
+    titulo = ""
+    if pedido.action in {"add", "done", "remove", "edit", "move"}:
+        titulo = str((item or {}).get("title") or pedido.texto or "")
+    if titulo:
         partes.append(f"\u201c{titulo}\u201d")
     if pedido.action == "project_remove":
-        removidos = (dados.get("result") or {}).get("items")
+        resultado_do_apagar = dados.get("result") or {}
+        removidos = resultado_do_apagar.get("items")
         if removidos:
             partes.append(f"({removidos} item(ns) removido(s))")
     return " ".join(parte for parte in partes if str(parte).strip())
@@ -74,15 +85,24 @@ class RegistrationMixin(OrchestratorContract):
     @staticmethod
     def _pending_kwargs(pedido: PendingIntent) -> dict[str, object]:
         """Campos que a acao usa (os outros nem aparecem no UPDATE)."""
-        if pedido.action == "remove" or pedido.action == "done":
-            return {"id": pedido.id, "texto": pedido.texto}
+        if pedido.action in {"remove", "done", "edit"}:
+            return {"id": pedido.id, "texto": pedido.texto, "projeto": pedido.escopo}
+        if pedido.action == "move":
+            # `projeto` e' o destino; `escopo` diz de onde o item sai (quando o
+            # pedido citou o projeto de origem).
+            return {"id": pedido.id, "texto": pedido.texto, "projeto": pedido.projeto,
+                    "escopo": pedido.escopo}
         if pedido.action == "add":
             return {"texto": pedido.texto, "projeto": pedido.projeto}
+        if pedido.action == "project_remove":
+            return {"projeto": pedido.projeto, "projetos": list(pedido.projetos)}
         return {
             "projeto": pedido.projeto,
+            "texto": pedido.texto,
             "descricao": pedido.descricao,
             "executor": pedido.executor,
             "repo": pedido.repo,
+            "novo": pedido.novo,
         }
     def _preferences_block(self) -> str:
         path = self.brain.preferences_path

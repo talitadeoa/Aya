@@ -782,12 +782,16 @@ class BacklogFacade:
             "status_label": STATUS_LABELS.get(str(atual.get("status")), ""),
         }
 
-    def mover(self, item_id: int, projeto: str) -> dict[str, Any]:
-        """Muda o item de projeto (banco + linha no `.md` de destino).
+    def mover(self, item_id: int, projeto: str, *, escopo: str = "") -> dict[str, Any]:
+        """Muda o item de projeto (banco + linha do `.md` de destino).
 
         Sai do arquivo antigo e entra no novo com o **mesmo** ``[id:N]``, entao
         o estado de despacho (fila, PR) acompanha. Projeto vazio = item solto
         do grupo ``chat``.
+
+        ``escopo`` nada faz aqui (o id ja' identifica o item): existe para o
+        contrato ser o mesmo do servico, que usa o escopo para achar o item
+        pelo texto (``"move a tarefa X do projeto A para o projeto B"``).
         """
         if not self.enabled:
             raise RuntimeError("backlog desligado (backlog.enabled = false)")

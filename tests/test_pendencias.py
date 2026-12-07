@@ -102,12 +102,19 @@ def test_erro_de_regra_vira_resposta_para_o_modelo(tmp_path):
 
 
 def test_motor_sem_metodo_falha_explicito(tmp_path):
+    """Sem o servico, a resposta diz o que houve -- e **nao** fala de permissao.
+
+    A mensagem antiga ("falta o perfil que declara a colecao") era lida pelo
+    modelo como bloqueio de permissao e repassada assim para a pessoa, que
+    concluia que a Aya nao podia mexer nas proprias pendencias.
+    """
     class Antigo:
         pass
 
     resultado = anotar_pendencia({"texto": "algo"}, _ctx(tmp_path, Antigo()))
     assert resultado.ok is False
-    assert "perfil" in resultado.content
+    assert "servico de pendencias" in resultado.content
+    assert "Nao e' permissao" in resultado.content
 
 
 def test_ferramenta_nao_pede_aprovacao():
@@ -196,11 +203,17 @@ def test_motor_antigo_so_anota(tmp_path):
 def test_o_schema_declara_a_acao_obrigatoria():
     ferramenta = build_pending_tools("pendências")[0]
     parametros = ferramenta.parameters
+    # O enum tem de cobrir o que `pending_edit` aceita: quando o schema ficou
+    # menor que o servico, o modelo nao via `edit`/`move` e caia em bash/write
+    # (que pedem aprovacao) para mexer no `.md` a mao.
     assert parametros["properties"]["acao"]["enum"] == [
         "add",
         "done",
         "remove",
+        "edit",
+        "move",
         "project_add",
+        "project_edit",
         "project_remove",
     ]
     assert parametros["required"] == ["acao"]
