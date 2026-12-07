@@ -1150,6 +1150,9 @@ async function carregarTelas() {
     telasDoPerfil = mapa;
     modulosDoPerfil = modulos;
     window.__telasDoPerfil = modulos;
+    // Realce do que mudou: a tela do perfil redesenha (fetch + DOM novo) e so'
+    // entao chama isto, senao a classe cairia num elemento ja' descartado.
+    window.Aya.pintarMudancas = pintarMudancas;
   } catch (erro) {
     telasDoPerfil = {};
     modulosDoPerfil = {};
@@ -1251,21 +1254,47 @@ function carregarCardsDoPerfil() {
  */
 function marcarMudanca(id) {
   estado.mudou.add(String(id));
-  // Um tique depois, o DOM do redesenho ja existe: pinta o que estiver la.
-  setTimeout(() => pintarMudancas(), 0);
+  // A tela do perfil so' redesenha depois de buscar de novo (`carregarBacklog`
+  // faz um `GET /pendencias`). Pintar num tique fixo pegava o DOM ANTIGO — o
+  // `<li>` que o redesenho ja' tinha descartado — e o realce nunca aparecia.
+  // Por isso a fila nao tem prazo: `pintarMudancas` roda no fim do redesenho
+  // (e um retrato de seguranca caso algum modulo nao avise).
+  agendarMudanca();
 }
 
-function marcarMudancaProjeto(projeto, atraso = 60) {
+function marcarMudancaProjeto(projeto) {
   estado.mudouProjeto = String(projeto);
-  setTimeout(() => pintarMudancas(), atraso);
+  agendarMudanca();
+}
+
+/**
+ * Marca o realce para rodar depois do redesenho do card.
+ *
+ * O desenho do card do aside e' assincrono (fetch + replaceChildren). Duas
+ * tentativas curtas cobrem as duas ordens possiveis sem polling: o
+ * `requestAnimationFrame` (redesenho sincrono) e um tique generoso (fetch
+ * local, ~1 ms). Quem sabe que redesenhou chama `pintarMudancas` direto, que
+ * e' o caminho normal — estes dois sao a rede de seguranca.
+ */
+function agendarMudanca() {
+  requestAnimationFrame(() => pintarMudancas());
+  setTimeout(() => pintarMudancas(), 400);
 }
 
 /** Aplica o realce nos elementos que carregam `data-id`/`data-projeto`. */
 function pintarMudancas() {
   const ids = estado.mudou;
   const projeto = estado.mudouProjeto;
+  if (!ids.size && !projeto) return;
+  // So' tira da fila o que foi realmente pintado. Limpar tudo mesmo sem achar
+  // o elemento fazia o primeiro agendamento (rAF, DOM ainda velho) consumir a
+  // fila e o segundo (depois do fetch) nao ter o que pintar — o realce sumia
+  // justamente no card do aside, que redesenha assincrono.
+  const restantes = new Set(ids);
   for (const no of document.querySelectorAll("[data-id]")) {
-    if (!ids.has(String(no.dataset.id))) continue;
+    const chave = String(no.dataset.id);
+    if (!ids.has(chave)) continue;
+    restantes.delete(chave);
     no.classList.remove("mudou");
     // `offsetWidth` forca o reflow: sem isso a classe ja' esta la e a animacao
     // nao roda de novo no segundo evento seguido no mesmo item.
@@ -1277,12 +1306,14 @@ function pintarMudancas() {
       { once: true },
     );
   }
+  let projetoPintado = false;
   for (const no of document.querySelectorAll("[data-projeto]")) {
     if (!projeto || String(no.dataset.projeto) !== projeto) continue;
+    projetoPintado = true;
     no.classList.add("mudou");
   }
-  ids.clear();
-  estado.mudouProjeto = null;
+  estado.mudou = restantes;
+  if (projetoPintado) estado.mudouProjeto = null;
 }
 
 /** Repassa um evento SSE para a tela do perfil que o declarou. */
