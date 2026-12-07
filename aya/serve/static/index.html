@@ -180,7 +180,8 @@
     main { grid-template-columns: 1fr; }
     aside { display: none; }
     /* Sem aside, o selo do turno pode ir ate a borda direita. */
-    #turno { right: 18px; }    header { padding: 8px 12px; }
+    #turno { right: 18px; }
+    header { padding: 8px 12px; }
     /* Sem aside, a barra de telas e o unico caminho. Desce para a propria
        linha e rola de lado: cabe chat, automacoes e a do perfil sem quebrar
        o cabecalho em quatro linhas. */
@@ -278,11 +279,12 @@
   }
   #turno[hidden] { display: none; }
   /* O selo flutua sobre o pe da conversa: enquanto ele existe, o chat ganha um
-     respiro embaixo para a ultima bolha nunca ficar atras dele (a altura do
-     selo + o clearance, derivada de `--selo-turno`). Sem o selo, volta ao
-     padding normal de 8px. */
+     respiro embaixo para a ultima bolha nunca ficar atras dele. A altura e a
+     do selo (34px de `--selo-turno` + ~26px de caixa) mais 14px de folga: sem
+     os 40px de folga a ultima bolha encostava no selo. Com ele escondido, o
+     padding volta ao normal (8px). */
   main:has(#turno:not([hidden])) #chat {
-    padding-bottom: calc(var(--selo-turno) + 28px);
+    padding-bottom: calc(var(--selo-turno) + 40px);
   }
   /* Contra o fundo da conversa (que rola por baixo): o selo tem superficie
      propria e uma sombra fraca, senao o texto some em cima de uma bolha. */
