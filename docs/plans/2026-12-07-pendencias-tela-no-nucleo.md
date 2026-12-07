@@ -96,8 +96,9 @@ allowlist do núcleo; o arquivo agora mora em `aya/serve/static/`).
 
 - `<section id="view-pendencias" hidden aria-label="Pendências">` ao lado de
   `#view-automacoes` — com `<header class="tela">` (título, resumo, "voltar",
-  "atualizar"), botão `×` de fechar e dois containers: `#pendencias-tela` (a
-  tela cheia) e `#pendencias-card` (o aside).
+  "atualizar") e dois containers: `#pendencias-tela` (a tela cheia) e
+  `#pendencias-card` (o aside). O botão `×` de fechar, que existia no plano
+  inicial, saiu: fechar é o "voltar ao chat" do header.
 - O slot do card no aside: `<div id="pendencias-card"></div>` em `<aside>`,
   **antes** de `#view-slots` (o card de pendências é do núcleo; os do perfil
   continuam em `#view-slots`).

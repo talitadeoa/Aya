@@ -93,24 +93,8 @@
     font-size: var(--fs-l); margin: 0; letter-spacing: .03em;
   }
   /* Fechar a tela: so os botoes do header ("voltar para a home" aqui,
-     "voltar ao chat" nas pendencias). O "x" do canto saiu da tela de
-     automacoes: eram dois controles para a mesma acao, e o do header e o que
-     tem rotulo. Nas pendencias ele fica — o `padding-right` reserva o canto
-     para o x nao encostar no "atualizar". */
-  #view-automacoes, #view-pendencias { position: relative; }
-  #view-pendencias > header.tela { padding-right: 34px; }
-  #pendencias-fechar {
-    position: absolute; top: 10px; right: 10px;
-    display: inline-flex; align-items: center; justify-content: center;
-    width: 26px; height: 26px; padding: 0;
-    font-size: var(--fs-l); line-height: 1;
-    color: var(--dim); background: transparent;
-    border: 1px solid transparent; border-radius: var(--raio-total);
-    cursor: pointer;
-  }
-  #pendencias-fechar:hover {
-    color: var(--fg); background: var(--panel2); border-color: var(--line);
-  }
+     "voltar ao chat" nas pendencias). O "x" do canto saiu das duas telas:
+     eram dois controles para a mesma acao, e o do header e o que tem rotulo. */
   .auto-card {
     border: 1px solid var(--line); border-radius: var(--raio-g); padding: 12px;
     background: var(--panel); display: flex; flex-direction: column; gap: 6px;
@@ -569,10 +553,6 @@
     <button id="pendencias-atualizar" class="pill" type="button"
             title="ler os arquivos .md das pendências e atualizar a lista">atualizar</button>
   </header>
-  <!-- `×`: fecha a tela (volta ao chat pelo hash), alem do "voltar ao chat"
-       do header. -->
-  <button id="pendencias-fechar" type="button"
-          aria-label="fechar a tela de pendências">&times;</button>
   <div id="pendencias-tela"></div>
 </section>
 
@@ -648,8 +628,10 @@
     <div class="linha">
       <span class="dica" id="motor-thinking-dica"></span>
     </div>
+    <!-- Saida do menu: o mesmo "voltar" das outras telas (leva a conversa).
+         Fechar sem sair continua sendo o Esc e o clique no backdrop. -->
     <div class="linha">
-      <button id="motor-fechar" type="button">fechar</button>
+      <button id="motor-home" type="button">voltar para a home</button>
     </div>
   </form>
 </dialog>
@@ -3427,9 +3409,14 @@ $("#motor-provider").addEventListener("change", () => {
 $("#motor-trocar").addEventListener("click", trocarProvedorDoMotor);
 $("#motor-salvar-chave").addEventListener("click", gravarChaveDoMotor);
 $("#motor-thinking").addEventListener("change", escolherThinkingDoMotor);
-// "fechar" e `type=button`: dentro de `<form method=dialog>` um botao de
-// submit fecharia o dialog antes do handler rodar (o mesmo cuidado dos outros).
-$("#motor-fechar").addEventListener("click", () => $("#motor-config").close());
+// "voltar para a home" e `type=button`: dentro de `<form method=dialog>` um
+// botao de submit fecharia o dialog antes do handler rodar (o mesmo cuidado
+// dos outros). Fecha o menu e volta para a conversa — o mesmo `voltarAoChat`
+// das telas proprias (hash sem empilhar historico).
+$("#motor-home").addEventListener("click", () => {
+  $("#motor-config").close();
+  voltarAoChat();
+});
 $("#auto-atualizar").addEventListener("click", () => {
   carregarTelaAutomacoes();
   carregarCardsDoPerfil();
