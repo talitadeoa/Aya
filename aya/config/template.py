@@ -133,6 +133,24 @@ enabled = true
 dir = ""
 catalog_max = 40              # skills listadas no prompt (0 = nenhuma)
 
+[mcp]
+# Servidores MCP (Model Context Protocol) que a Aya pode chamar. Desligado por
+# padrao: nada sobe enquanto `enabled = false`. As tools de cada servidor viram
+# ferramentas do agente com o nome do servidor como prefixo
+# (`agenda_agenda_today`). Ver docs/mcp.md.
+enabled = false
+# Teto do handshake (spawn + initialize + tools/list), em segundos.
+startup_timeout = 20.0
+
+# [[mcp.servers]]
+# name = "agenda"                    # vira prefixo das ferramentas
+# command = "node"                   # executavel; nao e shell
+# args = ["mcp/server.js"]
+# cwd = "/caminho/do/servidor"       # o .env do servidor e lido daqui
+# env = { AGENDA_READ_ONLY = "false" }   # aceita ${VAR} do ambiente
+# timeout = 60.0                     # tempo maximo de uma chamada
+# prefix = ""                        # vazio => nome do servidor
+
 [interface]
 show_banner = true
 speak_tool_activity = false

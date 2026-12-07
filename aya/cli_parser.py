@@ -66,6 +66,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("doctor", help="diagnostica ambiente, servidor, voz e Second Brain")
 
+    mcp_parser = sub.add_parser("mcp", help="servidores MCP: lista, conecta e chama tools")
+    mcp_sub = mcp_parser.add_subparsers(dest="mcp_command")
+    mcp_sub.add_parser("list", help="conecta e lista servidores, tools e falhas")
+    mcp_call = mcp_sub.add_parser("call", help="chama uma tool de um servidor MCP")
+    mcp_call.add_argument("server", help="nome do servidor (ex.: agenda)")
+    mcp_call.add_argument("tool", help="nome da tool como o servidor anuncia")
+    mcp_call.add_argument(
+        "--args",
+        default="{}",
+        help="argumentos em JSON (padrão: {})",
+    )
+
     config_parser = sub.add_parser("config", help="mostra ou cria a configuração")
     config_parser.add_argument("--init", action="store_true", help="cria config padrão")
     config_parser.add_argument("--force", action="store_true", help="sobrescreve config")

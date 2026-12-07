@@ -206,7 +206,35 @@ async def _doctor(cfg: Config, ui: TerminalUI, verbose: bool) -> None:
         finally:
             index.close()
 
+    _doctor_mcp(cfg, ui)
     _doctor_privacidade(cfg, ui)
+
+
+def _doctor_mcp(cfg: Config, ui: TerminalUI) -> None:
+    """Servidores MCP: conecta uma vez por doctor e mostra tools e falhas.
+
+    Sem isto, o sintoma de `[mcp]` mal configurado e "a Agenda nao existe mais":
+    o servidor que nao sobe fica fora e nenhuma ferramenta aparece. Aqui a
+    falha (comando errado, `.env` faltando) e dita em voz alta.
+    """
+    from aya.mcp.config import McpConfig
+    from aya.mcp.session import McpSession
+
+    config = getattr(cfg, "mcp", None)
+    if not isinstance(config, McpConfig) or not config.servers:
+        return
+    if not config.enabled:
+        ui.check(False, "servidores MCP", "[mcp] enabled = false")
+        return
+    sessao = McpSession(config, cfg.project_directory())
+    sessao.start()
+    try:
+        for servidor in sessao.servidores():
+            falha = sessao.falhas.get(servidor.name, "")
+            achadas = len(sessao.tools_of(servidor.name))
+            ui.check(not falha, f"mcp {servidor.name}", falha or f"{achadas} tool(s)")
+    finally:
+        sessao.stop()
 
 
 def _doctor_privacidade(cfg: Config, ui: TerminalUI) -> None:

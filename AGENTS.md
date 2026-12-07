@@ -97,6 +97,8 @@ a cada edição é a sessão inteira.
 | `aya/serve/server.py` | HTTP + SSE + `/control`; `app.py` | ponte `OrchestratorTarget`; `voice.py` | modo voz do web; `control_api.py` | rotas do painel; `session.py` | nonces de cookie; `instances.py` | `instances.json` e sonda `/health`; `web.py`/`static/` | web |
 | `aya/control/` | Control Center: `runs`, `skills`, `automations` (agenda + seed/load/retry), `routines`, `health`, `secrets`, `settings`, `providers`, `center` |
 | `aya/agent/tools/automations.py` | ferramenta `criar_automacao` (aprovação obrigatória; só existe com `cfg`+`store`) |
+| `aya/mcp/` | cliente MCP stdio: `config.py` (`[mcp]`), `client.py` (JSON-RPC), `session.py` (servidores vivos), `tools.py` (tool do servidor -> `Tool`) |
+| `aya/cli_mcp.py` | `aya mcp list` / `aya mcp call`: diagnóstico sem passar pelo modelo |
 | `aya/client/remote_client.py` | cliente `aya --remote` |
 | `aya/telegram/`, `whatsapp/`, `browser/` | canais e integrações |
 | `aya/audiobook/` | PDF/texto → MP3: `extract.py` (PDF sem dependência), `normalize.py` (limpeza + capítulos), `jobs.py` (narração, ID3/CHAP), `service.py` (lote inbox→outbox) |
@@ -260,6 +262,16 @@ a cada edição é a sessão inteira.
   `gh auth`. Rode `--check` antes; é idempotente.
 
 ## Armadilhas já descobertas
+
+- **Servidor MCP que não declara `readOnlyHint` pede aprovação em leitura.**
+  Muitos servidores só-leitura não anotam as tools: sem `read_only = true` na
+  entrada `[[mcp.servers]]`, perguntar qualquer coisa abre o diálogo de
+  permissão. Mentir ali burla a fronteira: só marque servidor que realmente só
+  lê. Por isso o MCP fica desligado por padrão até as respostas serem
+  conversáveis (JSON cru entope o contexto).
+- **`aya/mcp/__init__.py` não pode reexportar `session`/`tools`.** `config`
+  importa dali (`Config` precisa de `McpConfig`) e `tools.py` importa
+  `aya.agent`, que importa `aya.config` — reexportar fecha o ciclo.
 
 - **SSE:** assine a fila **antes** de enviar os cabeçalhos; o cliente dispara no
   header e o evento se perde para sempre.

@@ -16,6 +16,7 @@ divergir do codigo, o codigo vence** — corrige a doc na mesma mudanca.
 | [`../.env.example`](../.env.example) | todas as variaveis `AYA_*` do nucleo, comentadas |
 | [`perfil.md`](perfil.md) | perfil: `profile.toml`, pacote `Capability`, secoes de config do dominio |
 | [`automacoes-e-rotinas.md`](automacoes-e-rotinas.md) | automacoes com horario, rotinas continuas e proatividade |
+| [`mcp.md`](mcp.md) | servidores MCP: config, ferramentas, diagnostico |
 | [`prompt-correcoes.md`](prompt-correcoes.md) | backlog tecnico ativo: lembretes perdidos, `always` por sessao, truncamento do `bash` |
 
 ## Planos

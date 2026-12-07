@@ -418,6 +418,29 @@ request_timeout = 0               # 0 = turno sem teto de duracao
 stall_timeout = 90
 ```
 
+### Servidores MCP
+
+A Aya também conversa com servidores [MCP](https://modelcontextprotocol.io)
+locais (stdio) e transforma as tools deles em ferramentas do agente:
+
+```toml
+[mcp]
+enabled = true
+
+[[mcp.servers]]
+name = "exemplo"
+command = "node"
+args = ["mcp/server.js"]
+cwd = "/caminho/do/servidor"
+timeout = 60.0
+```
+
+Cada tool vira `exemplo_listar`, `exemplo_criar`… e só as de escrita pedem
+confirmação (o `readOnlyHint` do servidor decide; `read_only = true` na entrada
+vale para o servidor inteiro). Para checar sem passar pelo modelo:
+`aya mcp list` e `aya mcp call exemplo listar`.
+Detalhes em [`docs/mcp.md`](docs/mcp.md).
+
 - Ações que alteram algo pedem confirmação (`o` uma vez, `a` sempre, `r` rejeita).
 - O histórico histórico é comprimido num resumo ao passar de
   `max_history_messages` / `max_history_chars`.

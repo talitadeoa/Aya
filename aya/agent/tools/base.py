@@ -59,6 +59,10 @@ class ToolContext:
     estudos: Any = None
     # PiConfig | None: habilita a ferramenta `pi` (harness de codigo externo).
     pi: Any = None
+    # McpSession | None: servidores MCP ja conectados (ver `aya/mcp/`).
+    # Quem abre e fecha e o dono do contexto (`AgentClient`); aqui so chega
+    # a sessao viva. Sem ela, nenhuma ferramenta `mcp` entra no ToolSet.
+    mcp: Any = None
     # Secao `[x]` do perfil: habilita a ferramenta `post_x` (publica no X).
     x: Any = None
     # Config completa + MemoryStore: habilitam `criar_automacao` (a ferramenta

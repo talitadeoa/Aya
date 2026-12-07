@@ -19,6 +19,7 @@ from aya.cli_integrations import (
     _telegram_command,
     _whatsapp_command,
 )
+from aya.cli_mcp import _mcp_command
 from aya.cli_parser import build_parser
 from aya.cli_runtime import _ask_command, _run_app, _watch_mode
 from aya.cli_serve import _serve_command
@@ -84,6 +85,8 @@ def main() -> None:
             asyncio.run(_telegram_command(cfg, args, ui))
         elif args.command == "browser":
             asyncio.run(_browser_command(cfg, args, ui))
+        elif args.command == "mcp":
+            _mcp_command(cfg, ui, getattr(args, "mcp_command", None) or "list", args)
         elif (comando := capabilities.cli_command(args.command)) is not None:
             # Subcomando do perfil: o nucleo so chama o handler que ele deu.
             asyncio.run(comando(cfg, args, ui))

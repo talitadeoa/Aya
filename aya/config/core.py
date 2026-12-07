@@ -44,6 +44,7 @@ from aya.config.models import (
     TTSConfig,
     WhatsAppConfig,
 )
+from aya.mcp.config import McpConfig
 from aya.pi.config import PiConfig
 
 
@@ -64,6 +65,7 @@ class Config(BaseModel):
     serve: ServeConfig = Field(default_factory=ServeConfig)
     audiobook: AudiobookConfig = Field(default_factory=AudiobookConfig)
     pi: PiConfig = Field(default_factory=PiConfig)
+    mcp: McpConfig = Field(default_factory=McpConfig)
     secrets: SecretsConfig = Field(default_factory=SecretsConfig)
     profile: ProfileConfig = Field(default_factory=ProfileConfig)
     skills: SkillsConfig = Field(default_factory=SkillsConfig)

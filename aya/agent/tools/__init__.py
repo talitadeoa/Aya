@@ -22,6 +22,7 @@ from aya.agent.tools.planilhas import build_planilha_tools
 from aya.agent.tools.reacoes import build_reaction_tools
 from aya.agent.tools.shell import BASH_TOOL
 from aya.agent.tools.skills import build_skill_tools
+from aya.mcp.tools import build_mcp_tools
 
 
 def build_tools(ctx: ToolContext) -> ToolSet:
@@ -59,6 +60,10 @@ def build_tools(ctx: ToolContext) -> ToolSet:
     # Skills aprendidas na conversa: so com o store da secao `[skills]` ligada.
     if ctx.skills is not None:
         tools.add(*build_skill_tools())
+    # Servidores MCP do `[mcp]`: a sessao ja esta aberta pelo dono do contexto
+    # (AgentClient); aqui so viram ferramentas. Sem servidor, nada aparece.
+    if ctx.mcp is not None:
+        tools.add(*build_mcp_tools(ctx))
     # Capacidades do perfil (repo privado): Agenda, estudos, X, e o que mais
     # ele declarar. Quem decide se a ferramenta aparece (credencial, secao
     # ligada) e o proprio perfil — o nucleo so agrega a lista. Sem perfil ela

@@ -57,6 +57,7 @@ SECTIONS: tuple[tuple[str, str], ...] = (
     ("focus", "Foco"),
     ("serve", "Servidor"),
     ("audiobook", "Audiobook"),
+    ("mcp", "Servidores MCP"),
 )
 
 

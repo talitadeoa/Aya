@@ -61,7 +61,25 @@ from aya.agent.types import (
 )
 from aya.config import Config, normalizar_thinking
 from aya.identity import user_name
+from aya.mcp.session import McpSession
 from aya.skills.store import SkillStore
+
+
+def _mcp_session(cfg: Config, directory: Path) -> McpSession | None:
+    """Sessao MCP do `[mcp]`, com os servidores ja conectados.
+
+    Devolve ``None`` quando nao ha nada a fazer: `[mcp] enabled = false` (o
+    padrao) ou nenhum servidor declarado. Nunca levanta: servidor que nao sobe
+    fica fora com o motivo em `falhas`, e o agente continua inteiro.
+    """
+    config = getattr(cfg, "mcp", None)
+    if config is None or not config.ativos():
+        return None
+    sessao = McpSession(config, directory)
+    sessao.start()
+    if not sessao.servidores():
+        return None
+    return sessao
 
 
 class AgentClient:
@@ -75,6 +93,10 @@ class AgentClient:
         # Skills que a pessoa ensina na conversa: o catalogo curto entra no
         # prompt (``skill_catalog``) e as ferramentas so existem com o store.
         self.skills = SkillStore.from_config(cfg)
+        # Servidores MCP do `[mcp]`: a sessao sobe uma vez por processo (o
+        # handshake de um servidor Node custa ~1s) e as tools viram
+        # ferramentas do agente com o nome do servidor como prefixo.
+        self.mcp = _mcp_session(cfg, self.directory)
         self._tool_context = ToolContext(
             self.directory,
             cfg.agent.allow_outside_project,
@@ -89,6 +111,7 @@ class AgentClient:
             x=(cfg.extras or {}).get("x"),
             cfg=cfg,
             skills=self.skills,
+            mcp=self.mcp,
         )
         self.tools: ToolSet = (
             build_tools(self._tool_context) if cfg.agent.tools else ToolSet()
@@ -1053,3 +1076,8 @@ class AgentClient:
         if self._provider is not None:
             await self._provider.aclose()
             self._provider = None
+        # Fecha os servidores MCP: stdin + SIGTERM (o `npx`/`node` do servidor
+        # so sai assim). Sem isso, cada `aya ask` deixaria um Node orfao.
+        if self.mcp is not None:
+            self.mcp.stop()
+            self.mcp = None

@@ -120,6 +120,8 @@ PODEM_IMPORTAR_INTERFACE = (
     "aya.cli_parser",
     "aya.cli_runtime",
     "aya.cli_serve",
+    "aya.cli_integrations",
+    "aya.cli_mcp",
     "aya.serve",
     "aya.client.remote_client",
 )

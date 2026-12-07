@@ -26,6 +26,7 @@ CORE_ROLES: dict[str, str] = {
     "secondbrain.path": "memoria em notas Markdown com busca",
     "audio.continuous": "conversa por voz (ouvir e falar)",
     "telegram.enabled": "conversa pelo Telegram",
+    "mcp.enabled": "ferramentas de servidores MCP (Agenda, estudos, o que mais estiver ligado)",
 }
 
 # Secoes de topo que o perfil declara e que ja indicam uma area de trabalho.
