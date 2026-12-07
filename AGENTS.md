@@ -116,8 +116,8 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   processos com o mesmo banco nem dois pollers do Telegram (409 `getUpdates` e
   mensagem duplicada).
 - **A seta é única: o núcleo nunca importa o perfil.** `scripts/checar_camadas.py`
-  (rodado pelo CI e por `tests/test_camadas.py`) verifica isso por AST, junto com
-  a direção das camadas. Sem perfil, o app sobe genérico — é o que a fixture
+  verifica isso por AST (junto com a direção das camadas) e roda em
+  `tests/test_camadas.py`. Sem perfil, o app sobe genérico — é o que a fixture
   `sem_perfil_instalado` (`tests/conftest.py`) prova.
 - **Seção de domínio não mora no `Config`.** `[agenda]`, `[career]`, `[estudos]`,
   `[focus]` chegam cruas em `Config.extras`; o schema é do perfil, publicado em
@@ -133,7 +133,8 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   aprovação. `agent.auto_approve` é opt-in. No Telegram, `auto_approve` só vale
   com `telegram.allowed_chat_id` fixado, e `bash/write/edit` continuam negados a
   menos que `telegram.shell_access = true`. Em `serve`, a decisão remota passa
-  pelo `RemoteUI` (`POST /permission/{id}`).- **Segredos só no `.env`/ambiente**, nunca no TOML. `Config.public_dict()`
+  pelo `RemoteUI` (`POST /permission/{id}`).
+- **Segredos só no `.env`/ambiente**, nunca no TOML. `Config.public_dict()`
   redige `agent.api_key`, WhatsApp (`access_token`, `verify_token`), Telegram
   (`bot_token`), `secondbrain.embed_api_key`, `serve.token` e
   `serve.control_token`.
