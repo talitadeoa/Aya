@@ -82,6 +82,24 @@
   #view-automacoes h2, [data-view] h2 {
     font-size: var(--fs-l); margin: 0; letter-spacing: .03em;
   }
+  /* Fechar a tela: um "x" no canto superior direito, como nos dialogos.
+     O botao "voltar para a home" do header leva ao mesmo lugar; o x existe
+     porque e ali que a mao procura o fechar, sem ler rotulo. O `padding`
+     reserva o canto para o x nao encostar no "atualizar". */
+  #view-automacoes { position: relative; }
+  #view-automacoes > header.tela { padding-right: 34px; }
+  #auto-fechar {
+    position: absolute; top: 10px; right: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 26px; height: 26px; padding: 0;
+    font-size: var(--fs-l); line-height: 1;
+    color: var(--dim); background: transparent;
+    border: 1px solid transparent; border-radius: var(--raio-total);
+    cursor: pointer;
+  }
+  #auto-fechar:hover {
+    color: var(--fg); background: var(--panel2); border-color: var(--line);
+  }
   .auto-card {
     border: 1px solid var(--line); border-radius: var(--raio-g); padding: 12px;
     background: var(--panel); display: flex; flex-direction: column; gap: 6px;
@@ -446,8 +464,14 @@
     <h2>Automações</h2>
     <span id="auto-resumo" class="dica"></span>
     <span class="dica" style="flex:1"></span>
+    <button id="auto-home" class="pill" type="button"
+            title="voltar para a conversa">voltar para a home</button>
     <button id="auto-atualizar" class="pill" type="button" title="consultar de novo">atualizar</button>
   </header>
+  <!-- `×`: fecha a tela (volta ao chat pelo hash, como o botao do header).
+       `type=button` e `aria-label` porque o rotulo e so o simbolo. -->
+  <button id="auto-fechar" type="button"
+          aria-label="fechar a tela de automações">&times;</button>
   <div id="auto-proativo" class="auto-card"></div>
   <!-- Criar pelo pedido: a rota estruturada (`POST /automations/create`) roda o
        parser deterministico, nao o modelo. Zero token; a conversa continua
@@ -3125,6 +3149,11 @@ $("#auto-atualizar").addEventListener("click", () => {
   carregarTelaAutomacoes();
   carregarCardsDoPerfil();
 });
+// Fechar a tela: o "x" do canto e o "voltar para a home" do header levam ao
+// mesmo lugar que o botao "chat" da barra de telas (`voltarAoChat`, que usa
+// `replace` e nao empilha historico).
+$("#auto-fechar").addEventListener("click", voltarAoChat);
+$("#auto-home").addEventListener("click", voltarAoChat);
 $("#auto-nova").addEventListener("submit", criarAutomacaoDoPedido);
 $("#automacoes").addEventListener("click", () => irParaTela("#automacoes"));
 $("#busca-card").addEventListener("click", (evento) => {
