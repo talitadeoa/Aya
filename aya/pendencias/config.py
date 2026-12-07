@@ -99,23 +99,29 @@ class PendingConfig(BaseModel):
         """``owner/repo`` do projeto, ou ``""`` quando nao ha mapeamento.
 
         Nunca chuta ``owner/<projeto>``: abrir PR no repositorio errado (ou num
-        que nao existe) e' pior que recusar o item.
+        que nao existe) e' pior que recusar o item. ``github_owner`` so'
+        completa um valor **ja' mapeado** e sem dono, nunca inventa o nome.
         """
         chave = project.strip().lower()
         if not chave:
             return ""
+        dono = str(self.github_owner or "").strip()
         for entrada in self.projetos:
             nome = str(entrada.nome or "").strip().lower()
-            if nome == chave:
-                repo = str(entrada.repo or "").strip()
-                if repo:
-                    return repo
+            if nome != chave:
+                continue
+            repo = str(entrada.repo or "").strip()
+            if "/" in repo:
+                return repo
+            if repo and dono:
+                # Config parcial: o projeto trouxe so' o nome do repo.
+                return f"{dono}/{repo}"
+            break
         antigo = str(self.repos.get(chave) or "").strip()
-        if antigo:
+        if "/" in antigo:
             return antigo
-        dono = str(self.github_owner or "").strip()
-        if dono and "/" not in chave:
-            return f"{dono}/{project.strip()}"
+        if antigo and dono:
+            return f"{dono}/{antigo}"
         return ""
 
     def projeto(self, nome: str) -> ProjetoConfig | None:
