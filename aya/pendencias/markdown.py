@@ -17,9 +17,9 @@ Descricao livre do projeto (vira o tom do prompt e o resumo na tela).
 
 ## Tarefas
 
-- [ ] roteiro [chato] [id:12]
-- [x] trilha sonora [criativo]
-- [ ] animar intro [longo]
+- [ ] roteiro [medio] [id:12]
+- [x] trilha sonora [alto]
+- [ ] animar intro [leve]
 ```
 
 Formato:
@@ -29,9 +29,10 @@ Formato:
   mover itens: o arquivo continua o mesmo, so o grupo muda);
 * `-`/`*`/`+` e `- [ ]` sao item pendente; `- [x]`, `✅` e `~~riscado~~` contam
   como concluido (mesma regra do HTML da Agenda, em ``extract.normalize_item``);
-* **tamanho** do item: `[rapido]`, `[chato]`, `[criativo]`, `[longo]` (ou
-  `tamanho:rapido`) saem do texto e viram o esforco do item -- e a tela escolhe
-  qual executor sugere;
+* **nivel de raciocinio** do item: `[off]`, `[leve]`, `[medio]`, `[alto]` (ou
+  `tamanho:medio`) saem do texto e viram o nivel que o `pi` recebe em
+  ``--thinking``. Sao os mesmos valores de ``agent.thinking``
+  (``aya/config/models.py::THINKING_LEVELS``);
 * `[id:12]` e o vinculo com a linha do banco, escrito pela Aya (a pessoa nao
   precisa digitar). E o que permite fechar o item no `.md` na conclusao;
 * qualquer outra linha (paragrafo, citacao, bloco de codigo) nao vira item: o
@@ -53,10 +54,20 @@ from aya.pendencias.extract import normalize_item
 
 # Marcador de titulo (`# aya`) e de item (`- algo`, `* [x] algo`).
 _ITEM_MARKS = ("-", "*", "+")
-# Tamanho/esforco declarado no item: `[rapido]`, `[tamanho:rapido]`.
-_SIZES = ("rapido", "chato", "criativo", "longo")
+# Nivel de raciocinio do item (`[medio]`, `[tamanho:alta]`): os valores de
+# `THINKING_LEVELS` (`aya/config/models.py`), que e' o que o motor manda ao
+# provedor e o que o `pi` recebe em `--thinking`. O nome tecnico da coluna
+# continua `size` (schema v14), mas o vocabulario e' este.
+_NIVEIS = ("off", "leve", "medio", "alto")
+# Vocabulario anterior (`[rapido]`, `[chato]`, `[criativo]`, `[longo]`): nao e'
+# escrito nem tem nivel equivalente -- sai do titulo e vira "sem nivel",
+# porque um `.md` antigo nao pode vazar a tag no texto do item.
+_NIVEIS_LEGADOS = ("rapido", "chato", "criativo", "longo")
+# A tag vale com e sem o prefixo (`[medio]`/`[tamanho:medio]`): o prefixo e'
+# historico e continua sendo aceito na leitura e reescrito pelo motor.
 _SIZE_RE = re.compile(
-    r"\[(?:tamanho\s*:\s*)(" + "|".join(_SIZES) + r")\]", re.IGNORECASE
+    r"\[(?:tamanho\s*:\s*)?(" + "|".join(_NIVEIS + _NIVEIS_LEGADOS) + r")\]",
+    re.IGNORECASE,
 )
 # Vinculo com a linha do banco, escrito pela Aya: `[id:12]`.
 # Vinculo com a linha do banco. A forma invisivel (`<!-- aya:12 -->`) e a que a
@@ -87,19 +98,15 @@ class Documento:
         return str(self.caminho.resolve())
 
 
-# Tag de tamanho escrita por quem usa (`[chato]`, `[tamanho:longo]`) — pode
-# estar sem o prefixo `tamanho:`, e por isso nao serve o `_SIZE_RE` do parse.
-_SIZE_QUALQUER_RE = re.compile(
-    r"\[(?:tamanho\s*:\s*)?(?:" + "|".join(_SIZES) + r")\]", re.IGNORECASE
-)
-
-
 def _marcadores(corpo: str) -> tuple[str, str, int]:
-    """``(texto, tamanho, id)`` depois de tirar `[rapido]` e `[id:12]`."""
+    """``(texto, nivel, id)`` depois de tirar `[medio]` e `[id:12]`."""
     tamanho = ""
     achado_tamanho = _SIZE_RE.search(corpo)
     if achado_tamanho:
-        tamanho = achado_tamanho.group(1).lower()
+        achado = achado_tamanho.group(1).lower()
+        # Tag legada (`[chato]`) sai do titulo e nao vira nivel: o vocabulario
+        # do esforco morreu, e inventar equivalencia mentiria sobre o item.
+        tamanho = achado if achado in _NIVEIS else ""
         corpo = _SIZE_RE.sub(" ", corpo)
     item_id = 0
     achado_id = _ID_RE.search(corpo)
@@ -302,7 +309,7 @@ def criar_arquivo(
 
 def _marcador_tamanho(tamanho: str) -> str:
     valor = " ".join(str(tamanho or "").split()).lower()
-    return f"[{valor}]" if valor in _SIZES else ""
+    return f"[{valor}]" if valor in _NIVEIS else ""
 
 
 def append_item(
@@ -314,7 +321,7 @@ def append_item(
     item_id: int = 0,
     descricao: str = "",
 ) -> None:
-    """Acrescenta ``- [ ] texto [tamanho] [id:N]`` no fim do arquivo.
+    """Acrescenta ``- [ ] texto [nivel] [id:N]`` no fim do arquivo.
 
     Nao reescreve o documento: comentario, secao e ordem de quem usa ficam
     intactos. Se o arquivo ainda nao existe, nasce com o titulo (e a descricao,
@@ -377,9 +384,16 @@ def gravar_id(caminho: Path, item_id: int, *, texto: str = "") -> bool:
 
 
 def gravar_tamanho(caminho: Path, item_id: int, tamanho: str, *, texto: str = "") -> bool:
-    """Troca (ou acrescenta) a tag ``[rapido]``/``[longo]`` na linha do item."""
+    """Troca, acrescenta ou **tira** a tag de nivel (``[leve]``/``[alto]``).
+
+    ``tamanho=""`` remove a tag: no vocabulario de hoje o vazio e' um valor
+    ("o nivel do motor"), nao ausencia de edicao -- sem isso o item nunca
+    voltaria ao raciocinio padrao pelo seletor da tela.
+    """
     valor = " ".join(str(tamanho or "").split()).lower()
-    if not caminho.is_file() or not valor:
+    if valor and valor not in _NIVEIS:
+        return False
+    if not caminho.is_file():
         return False
     linhas = caminho.read_text(encoding="utf-8").splitlines()
     procurado = " ".join(str(texto or "").split()).lower()
@@ -393,8 +407,8 @@ def gravar_tamanho(caminho: Path, item_id: int, tamanho: str, *, texto: str = ""
         # `[id:N]` do arquivo antigo; os dois sao a mesma coisa.
         mesmo_id = bool(item_id) and _id_da_linha(linha) == int(item_id)
         if mesmo_id or (procurado and item.lower() == procurado):
-            sem_tag = _SIZE_RE.sub(" ", linha)
-            linhas[indice] = f"{sem_tag.rstrip()} [{valor}]"
+            sem_tag = " ".join(_SIZE_RE.sub(" ", linha).split())
+            linhas[indice] = f"{sem_tag} [{valor}]" if valor else sem_tag
             caminho.write_text("\n".join(linhas) + "\n", encoding="utf-8")
             return True
     return False
@@ -565,9 +579,7 @@ def renomear_item(
         marca = re.match(r"^([-*+])\s+", limpa)
         marcador = marca.group(1) if marca else "-"
         feito = bool(re.match(r"^[-*+]\s+\[x\]", limpa, re.IGNORECASE))
-        # `[chato]` escrito a mao nao tem o `tamanho:` do prefixo: usar o
-        # `_SIZE_RE` aqui perderia a tag ao renomear.
-        tamanho = _SIZE_QUALQUER_RE.search(linha)
+        tamanho = _SIZE_RE.search(linha)
         identificador = _ID_RE.search(linha)
         partes = [f"{recuo}{marcador} {'[x]' if feito else '[ ]'} {novo}"]
         if tamanho:

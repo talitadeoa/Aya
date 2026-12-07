@@ -655,7 +655,7 @@ class OrchestratorTarget:
         return dict(resultado or {})
 
     def pendencias_set_item(self, item_id: int, campos: dict[str, Any]) -> dict[str, Any]:
-        """Edicao do item: tamanho/esforco e executor (banco + `.md`)."""
+        """Edicao do item: nivel de raciocinio e executor (banco + `.md`)."""
         return dict(self._pendencias().set_item(int(item_id), dict(campos or {})) or {})
 
     def pendencias_concluir(self, item_id: int) -> dict[str, Any]:

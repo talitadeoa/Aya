@@ -22,6 +22,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from aya.config import normalizar_thinking
 from aya.pendencias import markdown
 from aya.pendencias.config import PendingConfig
 from aya.pendencias.projects import Projeto, do_projeto, para_mapa
@@ -263,9 +264,9 @@ class BacklogFacade:
         encontrados = inseridos = atualizados = removidos = total = 0
         atuais: dict[str, dict[str, Any]] = {}
         lidos: list[tuple[str, str, str, list[tuple[str, bool]], bool]] = []
-        # Tamanho e `[id:N]` andam junto com o item: o primeiro vem da tag do
-        # `.md`, o segundo e o vinculo com a linha do banco (escrito no item
-        # novo, usado para achar a linha no re-sync).
+        # Nivel de raciocinio e `[id:N]` andam junto com o item: o primeiro vem
+        # da tag do `.md`, o segundo e o vinculo com a linha do banco (escrito
+        # no item novo, usado para achar a linha no re-sync).
         meta: dict[str, tuple[list[str], list[int]]] = {}
         for documento in documentos:
             itens = documento.itens
@@ -365,7 +366,9 @@ class BacklogFacade:
                 continue
             tamanho = tamanhos[indice] if indice < len(tamanhos) else ""
             item_id = int(item.get("id") or 0)
-            if tamanho and str(item.get("size") or "") != tamanho:
+            # O `.md` e a fonte tambem do nivel: tag que sumiu da linha limpa o
+            # nivel no banco (vazio e' um valor, ver `gravar_tamanho`).
+            if str(item.get("size") or "") != tamanho:
                 service.set_size(item_id, tamanho)
             tem_id = indice < len(ids) and bool(ids[indice])
             if caminho is not None and item_id and not tem_id:
@@ -469,7 +472,10 @@ class BacklogFacade:
         if not titulo:
             raise ValueError("item vazio")
         nome = " ".join(str(project or "").split())
-        tamanho = str(size or "").strip().lower()
+        # Nivel de raciocinio do item: o vocabulario de `agent.thinking`. Tag
+        # que o motor nao conhece (`.md` antigo) nao vira nivel -- some, em vez
+        # de viajar como ``--thinking chato`` para o pi.
+        tamanho = normalizar_thinking(str(size or ""))
         # Executor do item: o do projeto declarado; sem projeto, o que a pessoa
         # escolheu (senao vazio -- o job resolve no despacho).
         projeto_cfg = do_projeto(self.cfg, nome)
@@ -483,7 +489,7 @@ class BacklogFacade:
         item = self.service().add_chat_item(
             titulo, project=nome, size=tamanho, executor=execucao
         )
-        # 2. arquivo: o `.md` e a fonte e recebe a linha com tamanho e id.
+        # 2. arquivo: o `.md` e a fonte e recebe a linha com nivel e id.
         if nome:
             try:
                 caminho = self._gravar_no_arquivo(
@@ -713,11 +719,11 @@ class BacklogFacade:
         }
 
     def set_item(self, item_id: int, campos: dict[str, Any]) -> dict[str, Any]:
-        """Edita um item (tamanho/executor) e reflete no banco e no `.md`.
+        """Edita um item (nivel de raciocinio/executor) no banco e no `.md`.
 
         O `.md` e a fonte, mas o item pode ter nascido no chat (sem arquivo) --
-        nesse caso so o banco muda. O tamanho no arquivo vale para o proximo
-        sync (a tag `[rapido]` e lida de lá).
+        nesse caso so o banco muda. O nivel no arquivo vale para o proximo sync
+        (a tag `[medio]` e lida de lá).
         """
         if not self.enabled:
             raise RuntimeError("backlog desligado (backlog.enabled = false)")
@@ -725,8 +731,10 @@ class BacklogFacade:
         if item is None:
             raise KeyError(item_id)
         service = self.service()
-        tamanho = str(campos.get("size") or "").strip().lower()
-        if tamanho:
+        # ``size`` vazio e' um valor de verdade ("nivel do motor"): limpa o que
+        # estava no `.md` e no banco em vez de ser ignorado como antes.
+        if "size" in campos:
+            tamanho = normalizar_thinking(str(campos.get("size") or ""))
             service.set_size(int(item_id), tamanho)
             self._gravar_tamanho(item, tamanho)
         executor = str(campos.get("executor") or "").strip().lower()

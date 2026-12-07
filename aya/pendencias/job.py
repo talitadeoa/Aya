@@ -45,6 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from aya.config import normalizar_thinking
 from aya.pendencias.config import PendingConfig
 from aya.pendencias.projects import Projeto, do_projeto
 from aya.pi.config import PiConfig
@@ -359,7 +360,6 @@ class BacklogJob:
         """
         titulo = str(item.get("title") or "").strip()
         contexto = str(item.get("context") or "").strip()
-        tamanho = str(item.get("size") or "").strip()
         ferramenta = str(self.cfg.artifacts_tool or "").strip()
         descricao = getattr(projeto, "descricao", "") or ""
         texto = (
@@ -368,8 +368,6 @@ class BacklogJob:
             f"{trabalho} (cwd atual).\n\n"
             f"Tarefa do backlog:\n{titulo}\n"
         )
-        if tamanho:
-            texto += f"\nTamanho/esforco declarado: {tamanho}.\n"
         if contexto:
             texto += f"\nContexto do backlog:\n{contexto}\n"
         if descricao:
@@ -404,7 +402,7 @@ class BacklogJob:
 
     def run_pi(self, item: dict[str, Any], destino: Path, repo: str, branch: str):
         try:
-            resultado: PiResult = self._pi.run(
+            resultado: PiResult = self._runner_do_item(item).run(
                 self.prompt(item, repo, branch), destino
             )
         except PiError as exc:
@@ -422,13 +420,47 @@ class BacklogJob:
         runner: Any,
     ) -> PiResult:
         try:
-            return runner.run(
+            return self._runner_do_item(item, base=runner).run(
                 self.prompt_pasta(item, projeto, trabalho, entrega), trabalho
             )
         except PiError as exc:
             raise BacklogJobError(f"pi: {exc}") from exc
         except Exception as exc:
             raise BacklogJobError(f"pi: {exc}") from exc
+
+    def thinking_of(self, item: dict[str, Any]) -> str:
+        """Nivel de raciocinio do item (``""`` = nenhum, o do motor).
+
+        O vocabulario e' o de ``agent.thinking``
+        (``aya/config/models.py::THINKING_LEVELS``): a mesma coluna ``size`` do
+        banco e o mesmo `[medio]` do `.md`. Valor fora da lista nao vira flag --
+        a tag antiga do `.md` (`[chato]`) nao pode viajar como
+        ``--thinking chato`` para o pi, que so' conhece os niveis dele.
+        """
+        return normalizar_thinking(str(item.get("size") or ""))
+
+    def _runner_do_item(self, item: dict[str, Any], *, base: Any = None) -> Any:
+        """Runner do pi com o ``--thinking`` do item (so' quando ele declara).
+
+        O nivel e' por item, nao global: no mesmo projeto um item pede
+        ``[alto]`` (escrever o ensaio) e outro ``[leve]`` (trocar o titulo). Sem
+        nivel declarado o runner e' o do motor, entao ``[pi] extra_args``
+        (``extra_args = ["--thinking", "high"]``) continua valendo e nao e'
+        sobrescrito por um item que nao pediu nada.
+        """
+        runner = base if base is not None else self._pi
+        nivel = self.thinking_of(item)
+        if not nivel:
+            return runner
+        config = getattr(runner, "cfg", None)
+        if not isinstance(config, PiConfig):
+            return runner
+        return PiRunner(
+            config.model_copy(
+                update={"extra_args": [*config.extra_args, "--thinking", nivel]}
+            ),
+            env=getattr(runner, "_env", None),
+        )
 
     # ------------------------------------------------------- commit e push
     def commit_and_push(

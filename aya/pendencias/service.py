@@ -259,7 +259,11 @@ class BacklogService:
             )
 
     def set_size(self, item_id: int, size: str) -> None:
-        """Tamanho do item (`rapido`/`chato`/`criativo`/`longo`), do `.md`."""
+        """Nivel de raciocinio do item (`off`/`leve`/`medio`/`alto`, do `.md`).
+
+        O nome da coluna e' `size` (schema v14) e nao muda; o vocabulario e' o
+        de `agent.thinking`. Vazio limpa o nivel (o item volta ao do motor).
+        """
         momento = _now()
         with self.store._lock, self._conn() as conn:
             conn.execute(

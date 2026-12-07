@@ -147,11 +147,13 @@ pelo `/backlog add` ou apagar o arquivo muda o card — o banco guarda só o
 estado do despacho (fila, PR/entregável). Sem `[backlog] fontes`, só os itens
 avulsos do chat aparecem.
 
-O item pode declarar esforço (`[rapido]`/`[chato]`/`[criativo]`/`[longo]`) e
-carrega um vínculo invisível (`<!-- aya:N -->`) escrito pela Aya: é ele que
-mantém o status/PR quando o texto do item for reescrito. O parágrafo antes da
-lista é a descrição do projeto (vai para o prompt do pi). Tudo isso é editável
-pelo próprio card do backlog, que grava este bloco TOML por você.
+O item pode declarar o nível de raciocínio (`[off]`/`[leve]`/`[medio]`/`[alto]`,
+baixado como "esforço" até a v14) e carrega um vínculo invisível (`<!-- aya:N -->
+`) escrito pela Aya: é ele que mantém o status/PR quando o texto do item for
+reescrito. Os níveis são os mesmos de `agent.thinking` e viram
+`--thinking <nível>` no `pi` — item sem tag usa o nível do motor. O parágrafo
+antes da lista é a descrição do projeto (vai para o prompt do pi). Tudo isso é
+editável pelo próprio card do backlog, que grava este bloco TOML por você.
 
 Regras:
 

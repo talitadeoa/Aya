@@ -111,6 +111,37 @@ def test_add_grava_no_md_e_no_banco_sem_duplicar(motor):
     assert [(item["id"], item["source"]) for item in itens] == [(1, "agenda")]
 
 
+def test_add_grava_o_nivel_de_raciocinio_no_md_e_no_banco(motor):
+    """O nivel do item e' o de `agent.thinking`, nao o esforco aposentado."""
+    motor.pending_edit("project_add", projeto="site")
+    motor.pending_edit("add", texto="escrever ensaio", projeto="site")
+    motor.set_item(1, {"size": "alto"})
+    arquivo = Path(motor.directory) / "pendencias" / "site.md"
+    texto = arquivo.read_text(encoding="utf-8")
+    assert "[alto]" in texto
+    # O `.md` e' a fonte: o re-sync mantem o nivel (e nao o apaga).
+    motor.sync()
+    itens = [item for g in motor.snapshot()["groups"] for item in g["items"]]
+    assert itens[0]["size"] == "alto"
+    # Vazio volta o item ao nivel do motor (limpa a tag e a coluna).
+    motor.set_item(1, {"size": ""})
+    texto = arquivo.read_text(encoding="utf-8")
+    assert "[alto]" not in texto
+    motor.sync()
+    itens = [item for g in motor.snapshot()["groups"] for item in g["items"]]
+    assert itens[0]["size"] == ""
+
+
+def test_nivel_fora_do_vocabulario_nao_e_gravado(motor):
+    motor.pending_edit("project_add", projeto="site")
+    motor.pending_edit("add", texto="roteiro", projeto="site")
+    motor.set_item(1, {"size": "chato"})
+    arquivo = Path(motor.directory) / "pendencias" / "site.md"
+    assert "[chato]" not in arquivo.read_text(encoding="utf-8")
+    itens = [item for g in motor.snapshot()["groups"] for item in g["items"]]
+    assert itens[0]["size"] == ""
+
+
 def test_concluir_fecha_o_md(motor):
     motor.pending_edit("project_add", projeto="site")
     motor.pending_edit("add", texto="comprar cafe", projeto="site")

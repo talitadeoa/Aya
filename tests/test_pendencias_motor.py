@@ -112,6 +112,57 @@ def test_fingerprint_ignora_caixa_acento_e_pontuacao():
     assert fingerprint("a") != fingerprint("b")
 
 
+# ------------------------------------------------- nivel de raciocinio ---
+
+
+def test_tag_do_item_e_o_nivel_de_raciocinio(tmp_path):
+    """`[medio]`/`[alto]` saem do texto e viram o nivel — vocabulario do motor.
+
+    Os valores sao os de `THINKING_LEVELS` (`aya/config/models.py`), os mesmos
+    do seletor "raciocinio" do card do motor: um vocabulario so' na instalacao.
+    """
+    from aya.config import THINKING_LEVELS
+
+    assert set(markdown._NIVEIS) == set(THINKING_LEVELS)
+    pasta = tmp_path / "b"
+    pasta.mkdir()
+    arquivo = pasta / "aya.md"
+    arquivo.write_text(
+        "# aya\n\n- [ ] escrever ensaio [alto]\n- [ ] trocar titulo [tamanho:leve]\n",
+        encoding="utf-8",
+    )
+    documento = markdown.interpretar(arquivo)
+    assert documento.itens == [("escrever ensaio", False), ("trocar titulo", False)]
+    assert documento.tamanhos == ["alto", "leve"]
+
+
+def test_tag_antiga_de_esforco_sai_do_titulo_e_nao_vira_nivel(tmp_path):
+    """`[chato]` num `.md` antigo nao vira `--thinking chato` para o pi."""
+    pasta = tmp_path / "b"
+    pasta.mkdir()
+    arquivo = pasta / "aya.md"
+    arquivo.write_text("# aya\n\n- [ ] roteiro [chato]\n", encoding="utf-8")
+    documento = markdown.interpretar(arquivo)
+    assert documento.itens == [("roteiro", False)]
+    assert documento.tamanhos == [""]
+
+
+def test_gravar_tamanho_troca_acrescenta_e_remove_a_tag(tmp_path):
+    arquivo = tmp_path / "aya.md"
+    arquivo.write_text("# aya\n\n- [ ] item <!-- aya:7 -->\n", encoding="utf-8")
+    assert markdown.gravar_tamanho(arquivo, 7, "alto") is True
+    assert "[alto]" in arquivo.read_text(encoding="utf-8")
+    assert markdown.gravar_tamanho(arquivo, 7, "leve") is True
+    texto = arquivo.read_text(encoding="utf-8")
+    assert "[leve]" in texto and "[alto]" not in texto
+    assert "<!-- aya:7 -->" in texto  # o vinculo com o banco sobrevive
+    # Vazio e' um valor ("o nivel do motor"): limpa a tag.
+    assert markdown.gravar_tamanho(arquivo, 7, "") is True
+    assert "[leve]" not in arquivo.read_text(encoding="utf-8")
+    # Nivel que o motor nao conhece nao e' gravado.
+    assert markdown.gravar_tamanho(arquivo, 7, "chato") is False
+
+
 # ------------------------------------------------------------------- banco ---
 
 
@@ -480,6 +531,40 @@ def test_execute_caminho_feliz_clone_branch_pi_commit_push_pr(cfg, tmp_path):
     assert "Arrumar README" in prompt
     assert "nao faca commit, push nem abra PR" in prompt
     assert destino == clone
+
+
+def test_nivel_do_item_vira_flags_thinking_do_pi(cfg, tmp_path):
+    """O nivel do item vai como `--thinking <nivel>` para o pi.
+
+    Sem nivel, o runner e' o do motor (o `[pi] extra_args` de quem configurou
+    continua valendo); com nivel, a flag e' a do item — sem sobrescrever o
+    resto da configuracao do pi.
+    """
+    from aya.pi.config import PiConfig
+    from aya.pi.runner import PiRunner
+
+    fake = FakeCommand()
+    job = _job(tmp_path, cfg, fake)
+    # O runner de verdade (o `FakePi` dos outros testes nao tem config do pi).
+    job._pi = PiRunner(job.pi_cfg)
+
+    def argumentos(item):
+        runner = job._runner_do_item(item)
+        assert isinstance(runner, PiRunner)
+        return runner._argumentos("faca algo")
+
+    # Sem nivel: o pi do motor, sem flag de raciocinio nenhuma.
+    assert "--thinking" not in argumentos({"title": "x"})
+    # Com nivel: a flag sai com o valor do vocabulario de `agent.thinking`.
+    assert argumentos({"size": "alto"})[-4:] == ["--thinking", "alto", "--", "faca algo"]
+    # O resto do config do pi sobrevive (modelo, args extras de quem configurou).
+    job.pi_cfg = PiConfig(model="m", extra_args=["--no-skills"])
+    job._pi = PiRunner(job.pi_cfg)
+    args = argumentos({"size": "leve"})
+    assert "--model" in args and "m" in args and "--no-skills" in args
+    assert args[-4:] == ["--thinking", "leve", "--", "faca algo"]
+    # Tag antiga do `.md` nao vira flag: o pi nao conhece "chato".
+    assert "--thinking" not in job._runner_do_item({"size": "chato"})._argumentos("p")
 
 
 def test_execute_falha_sem_clone_sujo(cfg, tmp_path):

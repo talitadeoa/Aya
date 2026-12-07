@@ -194,6 +194,14 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   com a classe `.mudou` (`prefers-reduced-motion` respeitado). Item apagado
   **sai do `.md` antes do banco** (senão o próximo sync o traz de volta com id
   novo) e o `.md` de um projeto apagado vai para `<data_dir>/pendencias-trash`.
+- **O nível de raciocínio do item é o de `agent.thinking`.** A coluna continua
+  se chamando `size` (schema v14) e a tag do `.md` continua virando "tamanho"
+  nas variáveis — o **vocabulário** é o único: `off|leve|medio|alto`
+  (`THINKING_LEVELS`), com `""` = o nível do motor. O job traduz para
+  `--thinking <nível>` no `pi` (sem sobrescrever `[pi] extra_args`); tag antiga
+  (`[rapido]`/`[chato]`/`[criativo]`/`[longo]`) sai do título e **não** vira
+  flag nem nível. `gravar_tamanho("" )` remove a tag: vazio é valor, não
+  "não edite".
 - **Nova rota que muda o que a tela mostra:** ligue
   `set_canal(change_watch=...)` e emita o evento com o **canal** em `type` e o
   assunto em `event` (`RemoteUI.emit` já renomeia chave reservada no payload
@@ -291,7 +299,9 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   o card do backlog só aparecer no F5.
 - **Card do aside mostra um recorte.** O de automações lista as 3 próximas:
   ancorar a recém-criada é obrigatório, senão o que a pessoa acabou de criar some
-  da tela e parece que não criou.
+  da tela e parece que não criou. O de pendências não tem o formulário de
+  projeto (`novo/editar projeto`): em 320px os campos não cabem e empurravam a
+  lista — ele mora só na tela `#pendencias` (`local !== "card"`).
 - **`default_mode` inválido não avisa.** `resolve_mode()` cai no fallback
   (`or all_personas(cfg)[DEFAULT_MODE]`): um nome errado em
   `interface.default_mode` não gera erro e a pessoa acha que configurou. O modo

@@ -164,7 +164,7 @@ def post_detect(ctx: Ctx) -> None:
 
 
 def post_item(ctx: Ctx) -> None:
-    """`POST /pendencias/item`: edita tamanho/esforço e executor do item."""
+    """`POST /pendencias/item`: edita o nível de raciocínio e o executor."""
     funcao = _alvo(ctx, "pendencias_set_item")
     item_id = _id_do_corpo(ctx)
     campos = dict(ctx.corpo or {})
