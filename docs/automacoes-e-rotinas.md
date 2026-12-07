@@ -243,13 +243,19 @@ de acesso em [`perfil.md`](perfil.md).
 ## 5. Modos (personas) — não confundir
 
 Modo é **persona/conversa**, não automação. Trocar de modo não liga nem
-desliga nada. Os quatro ids (`assistente`, `pesquisadora`, `trabalhadora`,
-`investidora`) e suas diretrizes estão em `aya/controller/modes.py` e
-resumidos no [`../README.md`](../README.md#modos); `/modo <nome>`, `Tab` e `F3`
-trocam. `[interface] default_mode` decide o modo de boot.
+desliga nada. O núcleo traz **um** modo, `assistente`, com a sua diretriz em
+`aya/controller/modes.py` (`PERSONAS`); `/modo <nome>`, `Tab` e `F3` trocam e
+`[interface] default_mode` decide o de boot.
 
-Os modos antigos `#smalltalk`/`#normal` e `#work`/`#trabalho` ainda são
-aliases válidos (`ALIASES` em `modes.py`).
+Os outros modos não vêm no código: são texto de prompt e entram por
+`[interface].personas`/`persona_aliases` no TOML ou por
+`Capability.personas`/`aliases` no perfil (ver
+[`perfil.md`](perfil.md#2-personas-e-nome--sem-código)). Sem perfil,
+`all_personas()` devolve só `assistente` e um `default_mode` desconhecido cai
+no default sem avisar.
+
+Sinônimos falados do núcleo (`ALIASES` em `modes.py`): `conversa`, `conversar`
+e `informal`, todos para `assistente`.
 
 ---
 

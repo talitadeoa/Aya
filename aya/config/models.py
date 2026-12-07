@@ -239,7 +239,9 @@ class InterfaceConfig(BaseModel):
     echo_language: str = "zh"
     # Respostas renderizadas como Markdown (títulos, ênfase, código).
     markdown_render: bool = True
-    # Modo inicial: pesquisadora | trabalhadora | investidora | assistente.
+    # Modo inicial. O nucleo so tem `assistente`; outros modos sao texto de
+    # prompt e chegam por `personas` abaixo ou por ``Capability.personas`` do
+    # perfil. Nome invalido nao avisa: ``resolve_mode`` cai no default.
     default_mode: str = "assistente"
     # Nome de quem usa a Aya (aparece no prompt, no historico e nos cards).
     # Vazio = "você": o repo nao sabe o nome de ninguem.

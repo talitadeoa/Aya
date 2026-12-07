@@ -71,16 +71,18 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 | `aya/agent/session.py` | `AgentSession` e `SessionStore` (JSON em `sessions/`) |
 | `aya/agent/providers/` | `factory.py` (`PRESETS`, `PUBLIC_PROVIDERS`, `preset_api_key`), `openai_compat.py`, `anthropic.py` |
 | `aya/agent/tools/` | `build_tools()` registra `read/list/glob/grep/write/edit/bash`, e sob condição: planilha (com SecondBrain), audiobook (`[audiobook]`), `pi` (`[pi]`), `criar_automacao` (cfg+store), `anotar_pendencia` (`Capability.pending_label`), reações (canal que reage), skills aprendidas e MCP; agrega `Capability.tools` |
-| `aya/controller/orchestrator.py` | cola entre UI e agente; mixins de fala, turnos, voz, comandos, registro e iniciativa |
+| `aya/controller/orchestrator.py` | cola entre UI e agente; compõe 9 mixins: `Speech`, `Turn`, `Voice`, `Commands`, `Memory`, `Registration`, `Routine`, `Initiative`, `Scheduler` |
 | `aya/controller/contract.py` | contrato explícito entre os mixins do `Orchestrator` (só declarações, para o mypy) |
 | `aya/controller/turns.py` | execução de um turno, eventos, permissão |
 | `aya/controller/prompt.py` | prompt em camadas (`SystemPrompt.static` + `dynamic`) |
 | `aya/controller/modes.py` | personas/modos (`PERSONAS`: só `assistente` no núcleo) |
 | `aya/controller/commands.py` + `command_catalog.py` | comandos de barra e o catálogo que alimenta `/ajuda`, `GET /commands` e a paleta do web |
-| `aya/controller/initiative.py` | lembretes e check-in proativo |
-| `aya/controller/memory.py`, `proactive.py`, `routines.py` | consolidação diária, laço proativo, gate único das rotinas |
+| `aya/controller/initiative.py` | lembretes, check-in e o laço proativo |
+| `aya/controller/initiative.py` | lembretes, check-in e o laço proativo (`_proactive_loop`) |
+| `aya/controller/memory.py`, `routines.py` | consolidação diária e sonho; gate único das rotinas |
+| `aya/controller/proactive.py` | regras puras: parse de lembrete em português, quiet hours, saudação (sem laço) |
 | `aya/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra, gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
-| `aya/controller/scheduler.py` | agendador único: lê `automations`, chama o handler (`_AUTOMATION_METHODS`), faz retry e notifica falha; despacha as `user:*` pela coluna `skill` |
+| `aya/controller/scheduler.py` | agendador único: lê `automations`, chama o handler (`_AUTOMATION_METHODS`), faz retry e notifica falha; as `user:*` vão pela coluna `skill` via `user_skill_method` |
 | `aya/controller/pendencias.py` | serviço das pendências (`Orchestrator.pending_create`) |
 | `aya/memory/store.py` | SQLite (`aya.db`, schema **v14**). Tabelas: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `pending_items`, `routines` |
 | `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
@@ -192,11 +194,12 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   `controller/scheduler.py::_AUTOMATION_METHODS`. Se executar de verdade, envolva
   o corpo com `record_run(...)` **depois** do gate de horário. Skill de domínio
   entra por `Capability.skills`.
-- **Nova rota:** as rotas do núcleo moram em `aya/serve/rotas/*` (uma `Rota` com
-  método, caminho, handler, política de corpo e de acesso) — `server.py` só acha
-  a rota, monta o `Ctx` e chama o handler. Acesso é seguro por padrão
-  (`Acesso.CHAT`); handler levanta `ErroHttp` para o que já sabia e deixa o resto
-  para o middleware.
+- **Nova rota:** rota nova entra em `aya/serve/rotas/*` (uma `Rota` com método,
+  caminho, handler, política de corpo e de acesso) e o `do_GET`/`do_POST` de
+  `server.py` a despacha por `rotas_mod.tem(...)`/`despachar(...)`. Ainda restam
+  ~46 `if rota ==`/`startswith` no `server.py` (o que não migrou); rota nova não
+  entra por lá. Acesso é seguro por padrão (`Acesso.CHAT`), e o handler levanta
+  `ErroHttp` para o que já sabia — o resto o middleware traduz.
 - **Nova rota do painel:** `aya/serve/control_api.py` + o método em
   `aya/control/center.py`. Toda `/control/api/*` exige `AYA_CONTROL_TOKEN`; o
   teste entra num vizinho de `tests/test_control_*.py`.
@@ -281,8 +284,10 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 - **SIGTERM demora** (worker de memória com `asyncio.shield`, timeout 15 s);
   cada deploy paga isso.
 - **`bash` não é sandbox:** `aya/agent/tools/shell.py` chama `subprocess.run`
-  com `shell=True` e herda o ambiente do processo, incluindo o `.env` (chaves e
-  tokens). O guard de caminho cobre `read/write/edit/list/glob/grep`, não o shell.
+  com `shell=True` e **sem `env=`**, então herda o `os.environ` do processo: o
+  subprocesso lê `~/.config/aya/.env` e o `.env` do cwd pelo mesmo caminho que
+  qualquer comando faria. O guard de caminho cobre `read/write/edit/list/glob/
+  grep`, não o shell.
 - **`always` de permissão** hoje é global ao processo (`AgentClient._always_approved`
   é um `set` por instância), não à sessão (pendência registrada em
   `docs/prompt-correcoes.md`).
