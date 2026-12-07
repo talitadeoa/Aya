@@ -33,6 +33,7 @@ from aya.config.env import (
     _load_dotenv,
     _migrate_legacy_locations,
     _parse_bool,
+    parse_dotenv,
 )
 from aya.config.env import _ENV_PREFIX as _ENV_PREFIX
 from aya.config.env import _LEGACY_PREFIX as _LEGACY_PREFIX
@@ -115,6 +116,7 @@ __all__ = [
     "_replace_agent_key",
     "model_env_override",
     "normalizar_thinking",
+    "parse_dotenv",
     "save_agent_model",
     "save_agent_thinking",
     "write_default_config",

@@ -69,22 +69,66 @@ def _export_env(env: dict[str, str]) -> None:
         os.environ.setdefault(key, value)
 
 
+def parse_dotenv(texto: str) -> dict[str, str]:
+    """Le `KEY=VALUE` de um `.env`, com o que os arquivos reais tem.
+
+    Uma regra so, usada pelo nucleo e pelos clientes de dominio (`agenda.client`,
+    `estudos.client` importam daqui):
+
+    * `#` inicia comentario — **no inicio da linha ou depois do valor**;
+    * aspas (simples ou duplas) em volta do valor sao removidas, e dentro delas
+      `#` e' literal (`TOKEN="a#b"` vale `a#b`);
+    * `export KEY=...` e' aceito (arquivo colado de um shell);
+    * linha sem `=` ou chave invalida e' ignorada.
+
+    O caso que motivou isto: `CHAVE=valor-da-chave   # <<< PREENCHER` — o parser
+    antigo devolvia o valor COM o comentario, a requisicao ia com a chave suja e
+    o Supabase respondia 401 dizendo "chave nao registrada". O erro nao estava
+    na chave: estava no leitor do arquivo.
+    """
+    dados: dict[str, str] = {}
+    for linha in texto.splitlines():
+        bruto = linha.strip()
+        if not bruto or bruto.startswith("#") or "=" not in bruto:
+            continue
+        if bruto.startswith("export "):
+            bruto = bruto[len("export ") :].lstrip()
+        chave, _, resto = bruto.partition("=")
+        chave = chave.strip()
+        if not chave or not chave.replace("_", "").isalnum():
+            continue
+        dados[chave] = _valor_dotenv(resto.strip())
+    return dados
+
+
+def _valor_dotenv(resto: str) -> str:
+    """Valor de uma linha de `.env`, sem aspas e sem comentario no fim."""
+    if not resto:
+        return ""
+    if resto[0] in {"'", '"'}:
+        fecho = resto.find(resto[0], 1)
+        if fecho != -1:
+            # Aspas fechadas: o que vem depois e' comentario (ou lixo ignorado).
+            return resto[1:fecho]
+        return resto[1:]
+    for indice, chave in enumerate(resto):
+        # Comentario embutido exige espaco antes do `#`: `a#b` e' valor (senha).
+        if chave == "#" and indice > 0 and resto[indice - 1] in {" ", "\t"}:
+            return resto[:indice].rstrip()
+    return resto
+
+
 def _load_dotenv(path: Path, env: dict[str, str]) -> None:
     """Carrega KEY=VALUE simples sem sobrescrever o ambiente existente."""
     if not path.is_file():
         return
     try:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            key, _, value = line.partition("=")
-            key = key.strip()
-            value = value.strip().strip('"').strip("'")
-            if key and key not in env:
-                env[key] = value
+        texto = path.read_text(encoding="utf-8")
     except OSError:
         return
+    for key, value in parse_dotenv(texto).items():
+        if key not in env:
+            env[key] = value
 
 
 _ENV_MAP: dict[str, tuple[str, str]] = {
@@ -98,6 +142,8 @@ _ENV_MAP: dict[str, tuple[str, str]] = {
     "AYA_PI_BINARY": ("pi", "binary"),
     "AYA_PI_WORKSPACE": ("pi", "workspace"),
     "AYA_PI_MODEL": ("pi", "model"),
+    "AYA_MCP_ENABLED": ("mcp", "enabled"),
+    "AYA_MCP_STARTUP_TIMEOUT": ("mcp", "startup_timeout"),
     "AYA_BROWSER_ENABLED": ("browser", "enabled"),
     "AYA_BROWSER_HEADLESS": ("browser", "headless"),
     "AYA_BROWSER_PROFILE_DIR": ("browser", "profile_dir"),
