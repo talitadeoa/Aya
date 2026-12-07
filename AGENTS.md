@@ -1,35 +1,29 @@
 # AGENTS.md — manual do agente que trabalha neste repo
 
 Fonte de verdade para agentes de código (humanos ou IA) que mexem na Aya. Se o
-código e a documentação divergirem, **o código vence** — e a doc deve ser
-corrigida na mesma mudança. `README.md` é o manual do usuário; `docs/README.md`
-classifica o resto da documentação.
+código e a documentação divergirem, **o código vence** — e a doc se corrige na
+mesma mudança. `README.md` é o manual do usuário; o índice da documentação está
+em `docs/README.md`.
 
 ## O que é
 
 Aya: assistente pessoal local em Python 3.12. Fala e ouve em pt-BR (STT
 `faster-whisper` local, TTS `edge-tts`/`say`), roda um loop de agente próprio com
-ferramentas, guarda memória em SQLite + Second Brain em Markdown, e é proativa
-(lembretes, check-in, consolidação e sonho noturno). Roda em macOS e Linux,
-inclusive headless, controlada por Telegram ou por `aya serve`.
+ferramentas, guarda memória em SQLite + Second Brain em Markdown e é proativa
+(lembretes, check-in, consolidação diária e sonho noturno). Roda em macOS e
+Linux, inclusive headless, controlada por Telegram ou por `aya serve`.
 
-**Este repositório é o motor genérico.** Agenda, estudos, carteira, vagas e
-vocabulário de uma pessoa não vivem aqui: entram por um *perfil*
-(`profile.toml` + pacote Python que declara `Capability`). O núcleo não pode
-importar o pacote do perfil — ver `aya/capabilities.py` e `docs/perfil.md`.
+**O núcleo é genérico.** Agenda, estudos, carteira, vagas e vocabulário de uma
+pessoa não vivem aqui: entram por um *perfil* (`profile.toml` + pacote Python
+que registra `Capability`). O núcleo nunca importa o pacote do perfil — ver
+`aya/capabilities.py` e `docs/perfil.md`.
 
-**Pendências são do núcleo, de propósito.** Projetos e tarefas não são domínio
-de um perfil: todo mundo tem. `aya/pendencias/` é o pacote (arquivo `.md` como
-fonte, banco para o despacho, executor por projeto), `controller/pendencias.py`
-é o serviço que o motor instancia e `serve/rotas/pendencias.py` serve
-`/pendencias/*` com o alias `/backlog/*` (link salvo e `[backlog]` do TOML
-antigo). O que é de perfil é o **vocabulário** (`Capability.pending_label`) e a
-persona — nada do backend.
-
-Histórico, porque o contrário foi verdade e a doc mentiu por isso: até a v14 o
-backlog era "passivo de domínio no núcleo", 235 refs em 16 módulos, e o plano
-era extrair (`E4`). A decisão invertida é que ele **sobe**: passa a ser
-capacidade de primeira classe, e o perfil só configura (fontes, projetos).
+**Pendências são do núcleo, de propósito.** Projetos e tarefas todo mundo tem.
+`aya/pendencias/` é o pacote (arquivo `.md` como fonte, banco para o despacho,
+executor por projeto), `aya/controller/pendencias.py` é o serviço e
+`aya/serve/rotas/pendencias.py` serve `/pendencias/*` com alias `/backlog/*`.
+O que é de perfil é o **vocabulário** (`Capability.pending_label`) e a persona —
+nada do backend.
 
 ## Comandos
 
@@ -46,7 +40,7 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 # uso
 .venv/bin/aya                  # TUI (padrão; config interface.ui)
 .venv/bin/aya -old             # terminal Rich
-.venv/bin/aya --watch          # reinicia ao mudar .py
+.venv/bin/aya --watch          # reinicia ao mudar arquivos do pacote
 .venv/bin/aya ask "..."        # turno único, sem interface
 .venv/bin/aya serve            # motor + HTTP/SSE + (opcional) Telegram
 .venv/bin/aya --remote URL     # cliente fino do serve
@@ -61,9 +55,7 @@ aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 `ruff`/`mypy` inteiros): isso é a parte lenta e não acha nada que a rodada final
 não ache. Termine a mudança, rode os três **uma vez** e commite. Rodada extra se
 justifica em dois casos só — o usuário pediu, ou você vai mexer em algo que
-sabidamente depende de um teste ainda não exercitado neste mesmo trabalho. Na
-dúvida, não rode: o custo de descobrir no fim é um `git diff` a mais, o de rodar
-a cada edição é a sessão inteira.
+sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 
 ## Mapa do código
 
@@ -71,48 +63,50 @@ a cada edição é a sessão inteira.
 |---|---|
 | `aya/cli.py`, `cli_parser.py`, `cli_commands.py`, `cli_integrations.py`, `cli_runtime.py`, `cli_serve.py` | entrada, subcomandos, bootstrap |
 | `aya/config/` | modelo de config (pydantic), env `AYA_*`, migração legada, template TOML, `Config.extras` |
-| `aya/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, telas, mixins, roles, `config_models` |
-| `aya/profile.py` | `profile.toml` (pasta do perfil), `aya profile show/dir/export/import` |
+| `aya/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, telas, rotas, mixins, roles, `config_models` |
+| `aya/profile.py` | `profile.toml` (pasta do perfil) e `aya profile show/dir/export/import` |
+| `aya/identity.py` | `AGENT_NAME` ("Aya") e `interface.user_name` — o repo não sabe o nome de ninguém |
 | `aya/roles.py` | bloco adaptativo do prompt ("o que está instalado") |
 | `aya/agent/runtime.py` | loop do agente: provedor, streaming, ferramentas, permissões |
 | `aya/agent/session.py` | `AgentSession` e `SessionStore` (JSON em `sessions/`) |
-| `aya/agent/providers/` | `factory.py` (presets), `openai_compat.py`, `anthropic.py` |
-| `aya/agent/tools/` | `build_tools()` registra `read/list/glob/grep/write/edit/bash` + planilha + audiobook + `pi` (com `[pi] enabled`) + `criar_automacao` + `anotar_pendencia` (só com `Capability.pending_label`) + `reagir`/`reaction` (só com canal que reage) + skills; agrega `Capability.tools` |
-| `aya/controller/orchestrator.py` | cola entre UI e agente; conversa, sessão, workers |
+| `aya/agent/providers/` | `factory.py` (`PRESETS`, `PUBLIC_PROVIDERS`, `preset_api_key`), `openai_compat.py`, `anthropic.py` |
+| `aya/agent/tools/` | `build_tools()` registra `read/list/glob/grep/write/edit/bash`, e sob condição: planilha (com SecondBrain), audiobook (`[audiobook]`), `pi` (`[pi]`), `criar_automacao` (cfg+store), `anotar_pendencia` (`Capability.pending_label`), reações (canal que reage), skills aprendidas e MCP; agrega `Capability.tools` |
+| `aya/controller/orchestrator.py` | cola entre UI e agente; mixins de fala, turnos, voz, comandos, registro e iniciativa |
+| `aya/controller/contract.py` | contrato explícito entre os mixins do `Orchestrator` (só declarações, para o mypy) |
 | `aya/controller/turns.py` | execução de um turno, eventos, permissão |
-| `aya/controller/commands.py` | comandos de barra (`/status`, `/modelo`, `/sonhar`…) + despacho dos comandos do perfil |
-| `aya/controller/command_catalog.py` | catálogo dos comandos: ajuda do terminal, `GET /commands` e paleta do web |
-| `aya/controller/modes.py` | personas/modos (prompt, não infraestrutura) |
-| `aya/controller/prompt.py` | prompt em camadas (prefixo estável + bloco dinâmico) |
+| `aya/controller/prompt.py` | prompt em camadas (`SystemPrompt.static` + `dynamic`) |
+| `aya/controller/modes.py` | personas/modos (`PERSONAS`: só `assistente` no núcleo) |
+| `aya/controller/commands.py` + `command_catalog.py` | comandos de barra e o catálogo que alimenta `/ajuda`, `GET /commands` e a paleta do web |
 | `aya/controller/initiative.py` | lembretes e check-in proativo |
-| `aya/controller/memory.py` | consolidação diária e sonho |
-| `aya/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra e gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
-| `aya/controller/scheduler.py` | agendador único: lê `automations`, calcula `due()`, chama o handler da skill, faz retry e notifica falha; despacha as `user:*` pela coluna `skill` |
-| `aya/controller/routines.py` | gate único (`_routine_on`) e "rodar agora" das rotinas contínuas |
-| `aya/memory/store.py` | SQLite (`aya.db`, schema **v14**). Tabelas: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `routines`, `pending_items` (era `backlog_items`; a v14 copia as linhas) |
+| `aya/controller/memory.py`, `proactive.py`, `routines.py` | consolidação diária, laço proativo, gate único das rotinas |
+| `aya/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra, gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
+| `aya/controller/scheduler.py` | agendador único: lê `automations`, chama o handler (`_AUTOMATION_METHODS`), faz retry e notifica falha; despacha as `user:*` pela coluna `skill` |
+| `aya/controller/pendencias.py` | serviço das pendências (`Orchestrator.pending_create`) |
+| `aya/memory/store.py` | SQLite (`aya.db`, schema **v14**). Tabelas: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `pending_items`, `routines` |
 | `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
 | `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
-| `aya/interface/terminal.py` | UI Rich; `textual_app.py` | TUI |
+| `aya/interface/terminal.py`, `textual_app.py` | UI Rich e TUI |
 | `aya/interface/remote.py` | `RemoteUI`: serializa eventos para o serve (fan-out + histórico) |
-| `aya/serve/server.py` | HTTP + SSE + `/control`; `app.py` | ponte `OrchestratorTarget`; `voice.py` | modo voz do web; `control_api.py` | rotas do painel; `session.py` | nonces de cookie; `instances.py` | `instances.json` e sonda `/health`; `web.py`/`static/` | web |
-| `aya/control/` | Control Center: `runs`, `skills`, `automations` (agenda + seed/load/retry), `routines`, `health`, `secrets`, `settings`, `providers`, `center` |
-| `aya/agent/tools/automations.py` | ferramenta `criar_automacao` (aprovação obrigatória; só existe com `cfg`+`store`) |
-| `aya/mcp/` | cliente MCP stdio: `config.py` (`[mcp]`), `client.py` (JSON-RPC), `session.py` (servidores vivos), `tools.py` (tool do servidor -> `Tool`) |
-| `aya/cli_mcp.py` | `aya mcp list` / `aya mcp call`: diagnóstico sem passar pelo modelo |
+| `aya/serve/server.py`, `app.py`, `target.py` | transporte HTTP/SSE, ponte `OrchestratorTarget`, modo voz |
+| `aya/serve/rotas/` | tabela de rotas do núcleo (`nucleo`, `agente`, `automacoes`, `pendencias`, `voz`) |
+| `aya/serve/control_api.py`, `aya/control/` | Control Center: `runs`, `skills`, `automations`, `routines`, `health`, `secrets`, `settings`, `providers`, `center` |
+| `aya/serve/web.py`, `serve/static/` | chat web (`index.html`), assets estáticos e os do perfil |
+| `aya/serve/instances.py`, `session.py` | `instances.json` (600) e nonces de cookie |
+| `aya/mcp/` + `aya/cli_mcp.py` | cliente MCP stdio (`config`, `client`, `session`, `tools`) e `aya mcp list/call` |
 | `aya/client/remote_client.py` | cliente `aya --remote` |
-| `aya/telegram/`, `whatsapp/`, `browser/` | canais e integrações |
+| `aya/telegram/`, `aya/whatsapp/`, `aya/browser/` | canais e integrações |
 | `aya/audiobook/` | PDF/texto → MP3: `extract.py` (PDF sem dependência), `normalize.py` (limpeza + capítulos), `jobs.py` (narração, ID3/CHAP), `service.py` (lote inbox→outbox) |
-| `aya/pi/` | ponte com o pi: `config.py` (`[pi]` do TOML), `runner.py` (subprocesso `pi --print --mode json` → JSONL → `PiResult`) |
+| `aya/pi/` | ponte com o pi: `config.py` (`[pi]`), `runner.py` (subprocesso `pi --print --mode json` → JSONL) |
 
 ## Fluxo de um turno
 
-1. A UI (terminal/TUI/Telegram/serve) chama `Orchestrator`.
+1. A UI (TUI/terminal/Telegram/serve) chama o `Orchestrator`.
 2. `turns.py` monta o prompt via `controller/prompt.py`, registra o turno no
-   `MemoryStore` e chama `AgentClient.prompt_async(session_id, ...)`.
-3. `AgentClient` fala direto com a API do provedor (sem servidor intermediário),
-   emite eventos (`TextDelta`, `ReasoningDelta`, `ToolStarted`,
-   `PermissionAsked`…) e executa ferramentas em thread (`asyncio.to_thread`).
-4. A UI consome eventos. No `serve`, `RemoteUI` serializa em `queue.Queue` e o
+   `MemoryStore` e chama `prompt_async(session_id, ...)` do runtime do agente.
+3. `aya/agent/runtime.py` fala direto com a API do provedor (sem servidor
+   intermediário), emite eventos (`TextDelta`, `ReasoningDelta`, `ToolStarted`,
+   `PermissionAsked`…) e executa ferramentas em thread.
+4. A UI consome os eventos. No `serve`, `RemoteUI` serializa em fila e o
    transporte HTTP/SSE entrega aos clientes.
 
 ## Invariantes — não quebre
@@ -121,139 +115,127 @@ a cada edição é a sessão inteira.
   Brain, dos workers proativos e do poller do Telegram. Nunca rode dois
   processos com o mesmo banco nem dois pollers do Telegram (409 `getUpdates` e
   mensagem duplicada).
-- **A seta é única: o núcleo nunca importa o perfil.** `grep -rnE
-  "^\s*(from|import) aya_personal" aya --include=*.py` tem de sair vazio. O
-  perfil importa o núcleo à vontade; sem perfil, o app sobe genérico — e é isso
-  que a suíte prova (fixture `sem_perfil_instalado` em `tests/conftest.py`).
-- **Seção de domínio não mora no `Config`.** `[agenda]`,
-  `[briefing]`, `[career]`, `[estudos]`, `[focus]` e `[x]` chegam cruas em
-  `Config.extras`; o schema (e o default) é do perfil, publicado em
-  `Capability.config_models`. O núcleo lê caminho (`career.enabled`), não
-  modelo — `control/settings.py`, `control/routines.py`, `control/skills.py`,
+- **A seta é única: o núcleo nunca importa o perfil.** `scripts/checar_camadas.py`
+  (rodado pelo CI e por `tests/test_camadas.py`) verifica isso por AST, junto com
+  a direção das camadas. Sem perfil, o app sobe genérico — é o que a fixture
+  `sem_perfil_instalado` (`tests/conftest.py`) prova.
+- **Seção de domínio não mora no `Config`.** `[agenda]`, `[career]`, `[estudos]`,
+  `[focus]` chegam cruas em `Config.extras`; o schema é do perfil, publicado em
+  `Capability.config_models`. O núcleo lê caminho (`career.enabled`), não modelo:
+  `control/settings.py`, `control/routines.py`, `control/skills.py`,
   `control/automations.py` e `roles.py` fazem atributo e depois `extras`.
-  `[pendencias]` (e o antigo `[backlog]`) também chega em `extras`, mas quem
+  `[pendencias]` (e o antigo `[backlog]`) também chegam em `extras`, mas quem
   valida é o motor: `PendingConfig` em `aya/pendencias/config.py`.
-- **Canais têm escopo.** O modo ativo é salvo por canal (`mode` no `cli`,
+- **Canais têm escopo.** O modo ativo é salvo por canal (`mode` no cli,
   `mode@telegram`/`mode@serve` fora dele). `channel` é `cli`, `telegram` ou
   `serve`.
 - **Permissões são a fronteira de segurança.** `write`, `edit` e `bash` exigem
   aprovação. `agent.auto_approve` é opt-in. No Telegram, `auto_approve` só vale
-  com `allowed_chat_id` fixado, e `bash/write/edit` continuam negados a menos
-  que `telegram.shell_access = true`. Em `serve`, a decisão remota passa pelo
-  `RemoteUI` (`POST /permission/{id}`).
-- **Segredos só no `.env`/ambiente**, nunca no TOML. A precedência é
-  ambiente/`.env` > `config.toml`. `Config.public_dict()` redige os segredos
-  conhecidos (`agent.api_key`, WhatsApp, Telegram, embed, `serve.token` e
-  `serve.control_token`).
+  com `telegram.allowed_chat_id` fixado, e `bash/write/edit` continuam negados a
+  menos que `telegram.shell_access = true`. Em `serve`, a decisão remota passa
+  pelo `RemoteUI` (`POST /permission/{id}`).- **Segredos só no `.env`/ambiente**, nunca no TOML. `Config.public_dict()`
+  redige `agent.api_key`, WhatsApp (`access_token`, `verify_token`), Telegram
+  (`bot_token`), `secondbrain.embed_api_key`, `serve.token` e
+  `serve.control_token`.
 - **O Control Center tem token próprio.** `/control/api/*` exige
-  `AYA_CONTROL_TOKEN`, nunca `AYA_SERVE_TOKEN`. Sem ele, a API responde 503.
-  Toda resposta mascara segredo (`sk-…1234`) e nenhum valor completo aparece em
-  JSON ou log.
+  `AYA_CONTROL_TOKEN`, nunca `AYA_SERVE_TOKEN`. Sem ele, o painel fica
+  desativado. Resposta de segredo sai mascarada (`aya/control/secrets.py::mask`).
 - **Duas sessões de cookie, dois segredos.** O chat autentica com
-  `AYA_SERVE_TOKEN` (`POST /session` -> cookie `aya_chat`, `Path=/`); o painel
-  com `AYA_CONTROL_TOKEN` (`POST /control/api/session` -> `aya_control`,
-  `Path=/control`). Um nonce nunca vale no conjunto do outro, e o `Bearer`
-  continua aceito nas duas. Guardar token no `localStorage` é opt-in ("lembrar
-  token neste navegador"); o padrão é não guardar.
-- **`instances.json` é manual e nunca exposto.** Fica em `AYA_DATA_DIR`
-  (segredos, `chmod 600`); `GET /instances` devolve só `id`/`name`/`url`/
-  `current`/`has_*_token` + status medido pelo servidor. O seletor **navega**
-  para a outra URL: cookie é por origem, então não há CORS com credenciais.
+  `AYA_SERVE_TOKEN` (cookie `aya_chat`); o painel com `AYA_CONTROL_TOKEN`
+  (cookie `aya_control`). Um nonce nunca vale no conjunto do outro; `Bearer`
+  continua aceito nas duas.
+- **`instances.json` é manual e nunca exposto.** Fica em `AYA_DATA_DIR` com
+  `chmod 600`; `GET /instances` devolve só `id`/`name`/`url`/`current`/
+  `has_*_token` + status medido pelo servidor.
 - **Dados ficam fora do repo por padrão:** `~/.local/share/aya`
-  (`AYA_DATA_DIR`).
-- **Legado:** `ZAYA_*` é espelhado para `AYA_*` e `zaya.db` é renomeado para
-  `aya.db` na primeira execução. Não remova essa migração sem migrar os dados.
+  (`AYA_DATA_DIR`). O launcher `Abrir Aya.command` muda isso para `./data`.
+- **Legado:** `ZAYA_*`/`GAIA_*` são espelhados para `AYA_*` e `zaya.db`/`gaia.db`
+  viram `aya.db` na primeira execução. Não remova essa migração sem migrar os
+  dados.
 - **Second Brain:** escrever fora da raiz é proibido; editar/excluir pede
   confirmação, gera backup em `.aya/backups` e move para `.aya/trash`.
-- **Prompt em duas camadas:** prefixo estável (persona/preferências, cacheável) +
-  bloco dinâmico (data/hora/modo). Respeite isso ao adicionar contexto.
+- **Prompt em duas camadas:** `SystemPrompt.static` (persona, ambiente,
+  preferências — cacheável) + `dynamic` (data/hora, diretriz do turno). Respeite
+  isso ao adicionar contexto.
 - **Estilo do repo:** UI, mensagens e testes em português; comentários em ASCII
   sem acento ("sessao", "execucao"). Evite dependência nova.
 - **Audiobook é estado em disco, não em banco.** `inbox` = pendente;
-  `processados`/`erros` = terminado (nunca reprocessa). Trechos já narrados ficam
-  em `tmp/<hash>/NNNN.mp3` para retomar após queda; só são apagados no sucesso.
-  A ferramenta `audiobook` roda em `asyncio.create_task` e devolve na hora — quem
-  entrega o MP3 é o canal (`AgentClient.set_audiobook_watch`), não a ferramenta.
+  `processados`/`erros` = terminado. Trechos já narrados ficam em
+  `tmp/<hash>/NNNN.mp3` para retomar após queda; só são apagados no sucesso. A
+  ferramenta roda em task e devolve na hora — quem entrega o MP3 é o canal
+  (`set_canal(audiobook_watch=...)`).
 
 ## Receitas
 
-- **Nova ferramenta:** crie o spec/handler em `aya/agent/tools/`, registre em
-  `build_tools()` e marque `requires_approval=True` se alterar algo. Para
-  ferramenta de domínio, ela entra pelo perfil (`Capability.tools`), nunca aqui.
-  Caso especial: ferramenta que só **registra** algo do domínio (como
-  `anotar_pendencia`) não precisa ir para o perfil — o núcleo tem o mecanismo e
-  o perfil publica o vocabulário (`Capability.pending_label`) e o corpo
-  (`Orchestrator.pending_create`). Sem o campo, a ferramenta não entra no
-  ToolSet.
-- **Nova rota que muda o que a tela mostra:** chame
-  `AgentClient.set_canal(change_watch=...)` e emita o evento com o **canal** em
-  `type` e o assunto em `event` (`RemoteUI.emit` reserva o envelope — passar
-  `type=` no payload já estragou o card do backlog uma vez). A tela deve
-  recarregar de forma **idempotente** (`estado.automacoesCarregando`): N eventos
-  no mesmo turno custam uma requisição, não N.
-- **Ferramenta `pi` (delegar código ao harness):** desligada por padrão em
-  `[pi] enabled = false`. O pi roda com `cwd = pi.workspace` (padrão
-  `~/pr-workspace`). O binário sai de `pi.binary`, do `PATH` ou de
-  `~/.pi/agent/bin/pi`. O GitHub **não** vai no `.env`: `gh auth login` grava
-  `~/.config/gh/hosts.yml` (600) e o subprocesso herda por `HOME`. Testes em
-  `tests/test_pi.py` (JSONL fake, nada de rede).
+- **Nova ferramenta:** crie spec/handler em `aya/agent/tools/`, registre em
+  `build_tools()` e marque `requires_approval=True` se alterar algo. Ferramenta
+  de domínio entra pelo perfil (`Capability.tools`), nunca aqui. Exceção:
+  ferramenta que só **registra** algo do domínio (como `anotar_pendencia`) não
+  precisa ir para o perfil — o núcleo tem o mecanismo, o perfil publica o
+  vocabulário (`Capability.pending_label`) e o corpo
+  (`Orchestrator.pending_create`). Sem o campo, a ferramenta não entra no ToolSet.
+- **Nova rota que muda o que a tela mostra:** ligue
+  `set_canal(change_watch=...)` e emita o evento com o **canal** em `type` e o
+  assunto em `event` (`RemoteUI.emit` já renomeia chave reservada no payload
+  para `_<chave>`). A tela recarrega de forma **idempotente**: N eventos no mesmo
+  turno custam uma requisição, não N.
+- **Ferramenta `pi`:** desligada por padrão em `[pi] enabled = false`. O pi roda
+  com `cwd = pi.workspace` (padrão `~/pr-workspace`). O binário sai de
+  `pi.binary`, do `PATH` ou de `~/.pi/agent/bin/pi`. O GitHub **não** vai no
+  `.env`: `gh auth login` grava `~/.config/gh/hosts.yml` (600) e o subprocesso
+  herda por `HOME`. Testes em `tests/test_pi.py` (JSONL fake, nada de rede).
 - **Nova skill no Control Center (do núcleo):** adicione um `Skill(...)` em
   `aya/control/skills.py` (id, kind, `requires`, `provides`, `schedule_hint`,
   `module`). Se tiver horário, descreva a janela em
   `control/automations.py::describe` e registre o handler em
-  `controller/scheduler.py::_AUTOMATION_METHODS`. Se executar de verdade,
-  envolva o corpo com `record_run(...)` **depois** do gate de horário. Skill de
-  domínio entra por `Capability.skills`.
-- **Nova rota do chat:** adicione no `do_GET`/`do_POST` de
-  `aya/serve/server.py` (atrás de `_autorizado()`) e implemente o método
-  opcional no `OrchestratorTarget` (`aya/serve/app.py`). A suíte de `serve/`
-  foi podada em 2026-12-06: escreva o teste junto com a rota.
-- **Nova rota do painel:** adicione no `get`/`post` de
-  `aya/serve/control_api.py` e o método correspondente em
-  `aya/control/center.py`. Toda rota `/control/api/*` exige
-  `AYA_CONTROL_TOKEN` (o teste da rota entra em `tests/test_control_health.py`
-  ou num vizinho de `control/` que ainda exista — a suíte enxugou em
-  2026-12-06).
+  `controller/scheduler.py::_AUTOMATION_METHODS`. Se executar de verdade, envolva
+  o corpo com `record_run(...)` **depois** do gate de horário. Skill de domínio
+  entra por `Capability.skills`.
+- **Nova rota:** as rotas do núcleo moram em `aya/serve/rotas/*` (uma `Rota` com
+  método, caminho, handler, política de corpo e de acesso) — `server.py` só acha
+  a rota, monta o `Ctx` e chama o handler. Acesso é seguro por padrão
+  (`Acesso.CHAT`); handler levanta `ErroHttp` para o que já sabia e deixa o resto
+  para o middleware.
+- **Nova rota do painel:** `aya/serve/control_api.py` + o método em
+  `aya/control/center.py`. Toda `/control/api/*` exige `AYA_CONTROL_TOKEN`; o
+  teste entra num vizinho de `tests/test_control_*.py`.
 - **Novo comando de barra (do núcleo):** adicione o `elif` em
-  `controller/commands.py:_handle_command` **e** o `Command(...)` em
-  `controller/command_catalog.py` (de lá saem a ajuda do terminal e a paleta do
-  web; o catálogo e o despacho são comparados por AST — se o par divergir, a
-  suíte acusa).
-  Comando de domínio entra por `Capability.commands` (com `handler`).
+  `controller/commands.py::_handle_command` **e** o `Command(...)` em
+  `controller/command_catalog.py` (de lá saem a ajuda, `GET /commands` e a
+  paleta do web). Comando de domínio entra por `Capability.commands`.
 - **Novo provedor:** edite `aya/agent/providers/factory.py` (`PRESETS`,
   `PUBLIC_PROVIDERS`, `preset_api_key`) e documente em `.env.example` e README.
-- **Novo campo de config:** adicione no modelo pydantic, em `_ENV_MAP`, no
-  `_DEFAULT_CONFIG_TEMPLATE` e em `.env.example`; atualize README se for
-  visível. Campo de domínio é do perfil (ele publica o schema em
-  `Capability.config_models` e aplica o env no `boot(cfg)`).
-- **Novo idioma do eco (tradução embaixo de cada mensagem):** é um item em
-  `ECHO_LANGUAGES`/`ECHO_LABELS`/`ECHO_NAMES` (`aya/config/models.py`) mais a
-  tupla `(instrucao, system, titulo)` em `ECHO_PROMPTS` (`commands.py`). O
-  caminho é um só: `Orchestrator.translate_echo`. No `serve`, `IDIOMAS_ECO`
-  (`aya/serve/app.py`) deriva a lista do config e `POST /language` troca
-  `interface.echo_language`.
-- **Novo modo:** `controller/modes.py` (`PERSONAS`).
-  Modo de domínio entra por `Capability.personas`/`aliases`.
+- **Novo campo de config:** adicione no modelo pydantic, em `_ENV_MAP`
+  (`aya/config/env.py`), no `_DEFAULT_CONFIG_TEMPLATE` (`aya/config/template.py`)
+  e em `.env.example`; atualize README se for visível. Campo de domínio é do
+  perfil (`Capability.config_models` + env aplicado no `boot(cfg)`).
+- **Novo idioma do eco:** um item em `ECHO_LANGUAGES`/`ECHO_LABELS`/`ECHO_NAMES`
+  (`aya/config/models.py`) e a tupla do prompt em `ECHO_PROMPTS`
+  (`controller/commands.py`). O caminho é um só: `Orchestrator.translate_echo`.
+  No `serve`, `IDIOMAS_ECO` (`aya/serve/app.py`) deriva a lista do config e
+  `POST /language` troca `interface.echo_language`.
+- **Novo modo:** `controller/modes.py` (`PERSONAS`). Modo de domínio entra por
+  `Capability.personas`/`aliases`.
 - **Nova rotina contínua:** rotina é o que roda **sem horário declarado** —
-  boot, laço, evento ou varredura. São três passos:
+  boot, laço, evento ou varredura. Três passos:
   1. o `Routine(...)` em `aya/control/routines.py` (id namespaced, `trigger`,
-     `requires` com caminhos de config, `module`, `worker` e `runnable`);
+     `requires` com caminhos de config, `module`, `worker`, `runnable`);
   2. o `id -> método` em `aya/controller/routines.py::_ROUTINE_HANDLERS` **só**
      se ela puder rodar à mão; se o laço tiver throttle, zere o relógio em
      `_ROUTINE_CLOCKS`;
   3. a chamada no laço dono passa por `_run_routine("id", handler, now)` (e o
-     boot por `_routine_on("id")`). **Nunca** um `if` solto no laço: o gate tem
-     de ser um só, senão a rotina nasce sem checkbox no painel.
-  A pausa mora na tabela `routines` como **override**: linha ausente
-  = ligada. Disparo automático **não** grava `runs`; só `trigger=manual` grava.
-  Rotina de domínio entra por `Capability.routines`/`routine_handlers`.
+     boot por `_routine_on("id")`). **Nunca** um `if` solto no laço: o gate tem de
+     ser um só, senão a rotina nasce sem checkbox no painel.
+  A pausa mora na tabela `routines` como **override**: linha ausente = ligada.
+  Disparo automático **não** grava `runs`; só `trigger=manual` grava. Rotina de
+  domínio entra por `Capability.routines`/`routine_handlers`.
 - **Nova automação (do núcleo):** `controller/initiative.py`; use `claim_meta`
   para garantir "uma vez por dia". Automação de domínio entra por
   `Capability.automations` + `scheduler.register_automation_methods` (handler,
   relógios de tentativa e `intervals`).
-- **Nova tela do web:** o núcleo só tem o mecanismo (`carregarTelas`, containers
-  `[data-view]`, `eventoDaTelaDoPerfil`). Tela de domínio é um módulo ES
-  declarado em `Capability.views` (contrato no `index.html` e em
+- **Nova tela do web:** o núcleo só tem o mecanismo (`carregarTelas` e
+  `eventoDaTelaDoPerfil` em `serve/static/index.html`, containers `[data-view]`).
+  Tela de domínio é um módulo ES declarado em `Capability.views` (contrato em
   `docs/perfil.md`); o `.js` é servido por `web.profile_asset` com allowlist do
   registro, nunca da URL.
 - **Proteger branch no GitHub:** `scripts/branches-protegidas.sh` aplica o
@@ -272,61 +254,71 @@ a cada edição é a sessão inteira.
 - **`aya/mcp/__init__.py` não pode reexportar `session`/`tools`.** `config`
   importa dali (`Config` precisa de `McpConfig`) e `tools.py` importa
   `aya.agent`, que importa `aya.config` — reexportar fecha o ciclo.
-
-- **SSE:** assine a fila **antes** de enviar os cabeçalhos; o cliente dispara no
-  header e o evento se perde para sempre.
-- **O payload do `emit` não pode carregar `type`.** `emit("backlog",
-  type="backlog_added")` sobrescrevia o canal e o `case "backlog"` do web nunca
-  casava (o card só aparecia no F5). Hoje `type` é o canal e o assunto vai em
-  `event`; chave reservada no payload vira `_<chave>`.
+- **MCP é desligado por padrão.** `McpConfig.enabled = False` e
+  `McpConfig.ativos()` devolve lista vazia sem `enabled = true`: sem isso nenhum
+  processo filho sobe e nenhuma ferramenta aparece.
+- **SSE:** assine a fila **antes** de enviar os cabeçalhos (`server.py::_eventos`
+  faz `subscribe` primeiro); o cliente dispara no header e o evento se perderia.
+- **O payload do `emit` não pode carregar `type`.** `type` é o canal; o assunto
+  vai em `event`, e chave reservada no payload vira `_<chave>`. Errar isso já fez
+  o card do backlog só aparecer no F5.
 - **Card do aside mostra um recorte.** O de automações lista as 3 próximas:
-  ancorar (`estado.automacaoRecem`) é obrigatório, senão o que a pessoa acabou
-  de criar some da tela e parece que não criou.
-- **Permissão:** quem espera é o `RemoteUI`, não o `Target`; o transporte
-  resolve a UI primeiro e só depois avisa o alvo (senão trava até o timeout).
+  ancorar a recém-criada é obrigatório, senão o que a pessoa acabou de criar some
+  da tela e parece que não criou.
+- **`default_mode` inválido não avisa.** `resolve_mode()` cai no fallback
+  (`or all_personas(cfg)[DEFAULT_MODE]`): um nome errado em
+  `interface.default_mode` não gera erro e a pessoa acha que configurou. O modo
+  precisa existir em `[interface].personas` ou em `Capability.personas`.
+- **Permissão:** quem espera é o `RemoteUI`, não o `Target`; o transporte resolve
+  a UI primeiro e só depois avisa o alvo (senão trava até o timeout).
 - **`ui.permission` precisa de `request_id`**; sem ele, nega por padrão.
 - **Texto final do turno** no `serve`/web vem em `run_finished.text`; o
   `stream_end` pode chegar sem texto (provedor sem deltas).
-- **Reindex no start** roda antes de `servidor.start()`; com índice frio o HTTP
-  fica sem resposta por minutos. Evite `reindex_on_start` no serve.
-- **SIGTERM leva ~13 s** (worker de memória com `shield`); cada deploy paga isso.
-- **`bash` não é sandbox:** o guard de caminho cobre `read/write/edit/list/glob/
-  grep`, não o shell. O env do subprocesso herda o `.env` inteiro (chaves e
-  tokens) — trate como pendência de segurança.
-- **`always` de permissão** hoje é global ao processo, não à sessão (pendência
-  registrada em `docs/prompt-correcoes.md`).
+- **Reindex no start** roda no `start_services()` do orquestrador, antes de
+  `servidor.start()`; com índice frio o HTTP fica sem resposta por minutos. Evite
+  `secondbrain.reindex_on_start` no serve.
+- **SIGTERM demora** (worker de memória com `asyncio.shield`, timeout 15 s);
+  cada deploy paga isso.
+- **`bash` não é sandbox:** `aya/agent/tools/shell.py` chama `subprocess.run`
+  com `shell=True` e herda o ambiente do processo, incluindo o `.env` (chaves e
+  tokens). O guard de caminho cobre `read/write/edit/list/glob/grep`, não o shell.
+- **`always` de permissão** hoje é global ao processo (`AgentClient._always_approved`
+  é um `set` por instância), não à sessão (pendência registrada em
+  `docs/prompt-correcoes.md`).
 - **Rotina com gate duplicado escapa do painel.** Se o laço fizer
-  `if self.cfg.x.enabled:` antes de chamar a rotina, o checkbox do painel não tem
-  efeito nenhum. O gate de config mora em `Routine.requires`; no laço só pode
-  existir `_run_routine`/`_routine_on`.
+  `if self.cfg.x.enabled:` antes de chamar a rotina, o checkbox não tem efeito.
+  O gate de config mora em `Routine.requires`; no laço só pode existir
+  `_run_routine`/`_routine_on`.
 - **Seção do perfil ausente = default, não "desligado".** O núcleo não tem o
   schema: sem o pacote, `extras` fica vazio e `automations._configured`/
   `routines.config_value` consideram o caminho **ligado** (só um `false`
   explícito desliga). Quem publica o default é o perfil, no `boot(cfg)`.
-- **Rotina não grava `run` a cada ciclo.** `_memory_loop` e `_proactive_loop`
-  rodam a cada 30-60 s: registrar todo ciclo encheria a tabela `runs`. Só
-  `trigger=manual` (o "rodar agora" da tela) registra.
+- **Rotina não grava `run` a cada ciclo.** `_proactive_loop` acorda a cada
+  `proactive.check_interval_seconds` (mínimo 5 s) e `_memory_loop` a cada 60 s:
+  registrar todo ciclo encheria a tabela `runs`. Só `trigger=manual` registra.
 - **Doc aposentado vira ponteiro, não lixo em `docs/plans/`.** Mover para
   `docs/historico/` (contrato em `docs/historico/README.md`) e atualizar quem
-  citava; deixar um plano morto em `plans/` já rendeu ponteiro para arquivo
-  inexistente em `AGENTS.md` e `README.md`. `docs/README.md` classifica o que é
-  referência viva, plano e histórico — o link tem de existir no disco.
+  citava. `docs/README.md` classifica referência viva, plano e histórico — o link
+  tem de existir no disco.
 
 ## Testes
 
 - **A suíte roda uma vez, no fim do trabalho** — não a cada edição, não "para
-  conferir" antes de terminar, não de novo para o mesmo commit. Ver a regra em
-  Comandos.
+  conferir" antes de terminar, não de novo para o mesmo commit.
 - `pytest` com `asyncio_mode = "auto"`; use `tmp_path` para dados e fakes para
   rede/provedor. A suíte não toca microfone, rede nem baixa modelos.
 - Padrões úteis: `tests/test_pendencias_motor.py` (despacho ao `pi` ponta a
   ponta, com fakes), `tests/test_capabilities.py` (mecanismo das capacidades),
   `tests/test_perfil_descoberta.py` (entry point × `AYA_PROFILE`),
-  `tests/test_camadas.py` (a seta única, por AST), `tests/test_cli.py`
-  (parser e despacho) e `tests/test_proactive.py` (laço proativo).
+  `tests/test_camadas.py` (a seta única, por AST), `tests/test_cli.py` (parser e
+  despacho), `tests/test_proactive.py` (laço proativo) e `tests/com_perfil/`
+  (o app com uma capacidade instalada de verdade). A fixture de perfil limpa o
+  cache (`capabilities.clear()` + `reset_loaded()`), senão um teste enxerga o
+  perfil do anterior.
 - A fixture `sem_perfil_instalado` (autouse) desliga o perfil: a suíte prova o
-  núcleo genérico. Onde o teste precisa de domínio, ele instala uma capacidade
-  de teste (`tests/agenda_de_teste.py`, `tests/rotinas_de_teste.py`).
+  núcleo genérico. Onde o teste precisa de domínio, ele instala uma capacidade de
+  teste (`tests/agenda_de_teste.py`, `tests/rotinas_de_teste.py`,
+  `tests/perfil_de_teste.py`).
 - Para bug, escreva o teste que reproduz antes de corrigir; para permissão,
   teste os dois lados (auto_approve e shell_access).
 
@@ -342,8 +334,9 @@ a cada edição é a sessão inteira.
   remota vs. callback do Telegram, timeout de permissão,
   `docs/prompt-correcoes.md` (spec ativa: lembretes perdidos, `always` por
   sessão, truncamento do `bash` mantendo o fim).
-- Memória: o schema atual é **v13**. O `facts`/`recall`/check-in 18h do plano
-  antigo **não** está implementado — é backlog de produto, não dívida de código.
-- **Pendências no motor, desde a v14:** `aya/pendencias/` + serviço +
-  `/pendencias/*`. Agenda, estudos, carteira, vagas e **vocabulário pessoal**
-  continuam só no perfil. O invariante verificado pela suíte é a seta única.
+- Memória: o schema atual é **v14** (`aya/memory/store.py::SCHEMA_VERSION`). O
+  `facts`/`recall`/check-in 18h do plano antigo **não** está implementado — é
+  backlog de produto, não dívida de código.
+- Pendências no motor (v14): `aya/pendencias/` + serviço + `/pendencias/*`.
+  Agenda, estudos, carteira, vagas e **vocabulário pessoal** continuam só no
+  perfil. O invariante verificado pela suíte é a seta única.
