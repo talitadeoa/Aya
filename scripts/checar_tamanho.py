@@ -7,15 +7,21 @@ proximo `do_POST` nascer com 400 linhas. Entao: um **baseline** medido por
 registrado com o tamanho de hoje, e:
 
 * arquivo/funcao que **cresce** acima do baseline falha;
-* arquivo/funcao que **encolhe** falha pedindo `--atualizar` (o baseline tem de
+* arquivo/funcao que **encolhe** pede `--atualizar` (o baseline tem de
   acompanhar a melhoria, senao o ganho vira credito para crescer de novo);
 * arquivo/funcao novo nasce abaixo do limite (sem baseline para ele).
 
+O `--atualizar` **so baixa teto**: funcao congelada que cresceu continua no
+teto antigo, e o script sai 1 avisando. Subir teto e' decisao explicita
+(`--atualizar --aceitar-crescimento`), ligada uma vez quando o passivo e'
+remedido de proposito -- nunca efeito colateral.
+
 Uso::
 
-    python scripts/checar_tamanho.py            # verifica (sai 1 se regrediu)
-    python scripts/checar_tamanho.py --atualizar  # regrava o baseline
-    python scripts/checar_tamanho.py --listar     # mostra o estado atual
+    python scripts/checar_tamanho.py                          # verifica (sai 1 se regrediu)
+    python scripts/checar_tamanho.py --atualizar              # rebaixa teto do que encolheu
+    python scripts/checar_tamanho.py --atualizar --aceitar-crescimento  # re-baseline explicito
+    python scripts/checar_tamanho.py --listar                 # mostra o estado atual
 
 `tests/test_tamanho.py` roda a mesma verificacao, e o CI roda o script.
 """
@@ -188,12 +194,45 @@ def regressoes(
     return problemas, atualizacoes
 
 
+def _medidas_para_gravar(
+    medidas: list[Medida], baseline: dict[str, int], *, aceitar_crescimento: bool
+) -> tuple[list[Medida], list[str]]:
+    """Medidas que vao para o baseline e as que cresceram (ficam de fora).
+
+    O baseline so pode **baixar**: funcao que encolheu atualiza o teto, e
+    funcao que ja estava congelada fica no teto antigo mesmo que hoje esteja
+    maior. Subir teto e' decisao explicita (`--aceitar-crescimento`), nunca
+    efeito colateral de rodar o script.
+    """
+    if aceitar_crescimento:
+        return medidas, []
+    gravaveis: list[Medida] = []
+    cresceram: list[str] = []
+    for medida in medidas:
+        teto = baseline.get(medida.chave)
+        if teto is not None and medida.tamanho > teto:
+            cresceram.append(f"{medida.chave}: {medida.tamanho} > {teto} (mantido no teto)")
+            gravaveis.append(Medida(medida.chave, teto, medida.limite))
+        else:
+            gravaveis.append(medida)
+    return gravaveis, cresceram
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     medidas = medir()
     if "--atualizar" in argv:
-        gravar_baseline(medidas)
-        print(f"baseline atualizado: {len(medidas)} item(ns) em {BASELINE}")
+        aceitar = "--aceitar-crescimento" in argv
+        gravaveis, cresceram = _medidas_para_gravar(
+            medidas, carregar_baseline(), aceitar_crescimento=aceitar
+        )
+        gravar_baseline(gravaveis)
+        print(f"baseline atualizado: {len(gravaveis)} item(ns) em {BASELINE}")
+        if cresceram:
+            for linha in cresceram:
+                print(f"ERRO {linha}")
+            print("\nCrescimento nao entra no baseline: reduza a funcao.")
+            return 1
         return 0
     if "--listar" in argv:
         for medida in sorted(medidas, key=lambda item: -item.tamanho):

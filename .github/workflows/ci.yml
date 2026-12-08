@@ -19,6 +19,11 @@ jobs:
         run: ruff check aya tests
       - name: Tipos
         run: mypy
+      # Guarda de forma: arquivo/funcao que cresce acima do baseline congela o
+      # passivo. Roda aqui e em `tests/test_tamanho.py`: um guarda que ninguem
+      # roda e' uma opiniao.
+      - name: Tamanho
+        run: python scripts/checar_tamanho.py
 
   test:
     # Audio (sounddevice/PortAudio) e STT sao importados de forma tardia;
