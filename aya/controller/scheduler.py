@@ -43,8 +43,9 @@ _AUTOMATION_METHODS: dict[str, str] = {
     "memory:dream": "_automation_dream",
 }
 
-# Metodo que executa a automacao e os relogios que o "rodar agora" zera.
-_EXTRA_AUTOMATION_METHODS: dict[str, str] = {}
+# Metodo (str) ou funcao de modulo ``(motor, item, now, ...)`` que executa a
+# automacao, e os relogios que o "rodar agora" zera.
+_EXTRA_AUTOMATION_METHODS: dict[str, Any] = {}
 _EXTRA_ATTEMPT_CLOCKS: dict[str, tuple[str, ...]] = {}
 
 # Relogio de intervalo entre tentativas por automacao do nucleo (vazio hoje).
@@ -57,12 +58,16 @@ _EXTRA_INTERVALS: dict[str, Callable[[Any], float]] = {}
 
 
 def register_automation_methods(
-    methods: dict[str, str],
+    methods: dict[str, Any],
     clocks: dict[str, tuple[str, ...]] | None = None,
     *,
     intervals: dict[str, Callable[[Any], float]] | None = None,
 ) -> None:
     """Instala as automacoes do perfil (substitui pelo id).
+
+    Cada valor e' o nome de um metodo do orquestrador (forma antiga) ou uma
+    funcao ``async def (motor, item, now, *, trigger, attempt) -> bool``
+    (forma declarativa, sem mixin).
 
     ``intervals`` e o ritmo de cada rotina do perfil (id -> funcao do config):
     o agendador usa o menor para nao chegar atrasado a nenhuma janela.
@@ -81,8 +86,8 @@ def clear_extra() -> None:
     _EXTRA_INTERVALS.clear()
 
 
-def automation_method(automation_id: str) -> str | None:
-    """Metodo que executa a automacao (nucleo primeiro, depois o perfil)."""
+def automation_method(automation_id: str) -> str | Any | None:
+    """Metodo ou funcao que executa a automacao (nucleo primeiro, depois o perfil)."""
     return _AUTOMATION_METHODS.get(automation_id) or _EXTRA_AUTOMATION_METHODS.get(
         automation_id
     )
@@ -102,10 +107,10 @@ USER_SKILL_METHODS: dict[str, str] = {
     "reminder": "_user_automation_reminder",
 }
 
-_EXTRA_USER_SKILLS: dict[str, str] = {}
+_EXTRA_USER_SKILLS: dict[str, Any] = {}
 
 
-def register_user_skill_methods(methods: dict[str, str]) -> None:
+def register_user_skill_methods(methods: dict[str, Any]) -> None:
     _EXTRA_USER_SKILLS.update(methods)
 
 
@@ -113,7 +118,7 @@ def clear_extra_user_skills() -> None:
     _EXTRA_USER_SKILLS.clear()
 
 
-def user_skill_method(skill: str) -> str | None:
+def user_skill_method(skill: str) -> str | Any | None:
     return USER_SKILL_METHODS.get(skill) or _EXTRA_USER_SKILLS.get(skill)
 
 USER_AUTOMATION_PREFIX = "user:"
@@ -186,14 +191,36 @@ class SchedulerMixin(OrchestratorContract):
         #    criada varias vezes com horarios diferentes); o resto vem do
         #    registry de metodos.
         if item.id.startswith(USER_AUTOMATION_PREFIX):
-            nome = user_skill_method(item.skill)
-            if nome is None:
-                return None
-            return getattr(self, nome, None)
-        nome = automation_method(item.id)
-        if nome is None:
+            alvo = user_skill_method(item.skill)
+        else:
+            alvo = automation_method(item.id)
+        if alvo is None:
             return None
-        return getattr(self, nome, None)
+        if not isinstance(alvo, str):
+            # Funcao de modulo declarada pelo perfil: recebe o motor como
+            # primeiro argumento, sem precisar de mixin na classe.
+            return self._handler_de_funcao(alvo)
+        return getattr(self, alvo, None)
+
+    def _handler_de_funcao(self, funcao: Any):
+        """Liga uma funcao ``(motor, item, now, ...)`` a este orquestrador.
+
+        O scheduler continua chamando ``handler(item, now, trigger=...,
+        attempt=...)``; a funcao declarada so' ganha o motor na frente.
+        """
+
+        async def handler(
+            item_atual: automations_mod.Automation,
+            now: datetime,
+            *,
+            trigger: str = "schedule",
+            attempt: int = 1,
+        ) -> bool:
+            return bool(
+                await funcao(self, item_atual, now, trigger=trigger, attempt=attempt)
+            )
+
+        return handler
 
     def _briefing_spec(self, automation_id: str) -> briefing_mod.BriefingSpec | None:
         """Spec declarada pelo perfil para esta automacao (``None`` = nao ha)."""

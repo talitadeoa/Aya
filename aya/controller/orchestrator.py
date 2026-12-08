@@ -280,10 +280,19 @@ class Orchestrator(
         self._start_memory_worker()
 
     def start_career(self) -> None:
-        """Liga a rotina de vagas sem depender do bootstrap do agente."""
+        """Liga a rotina de vagas sem depender do bootstrap do agente.
+
+        A hora e o gate (`career.enabled`, `telegram.enabled`) sao da
+        automacao ``career:weekly`` na tabela, e quem a executa e o agendador
+        unico. O nucleo nao precisa de gancho do perfil aqui: o mesmo
+        ``start_scheduler`` que liga briefing, carteira e memoria liga vagas.
+        """
         iniciar = getattr(self, "_start_career_worker", None)
         if iniciar is not None:
+            # Compatibilidade com perfis antigos que ainda definem o gancho.
             iniciar()
+            return
+        self.start_scheduler()
 
     def start_automations(self) -> None:
         """Liga o agendador unico (briefing, carteira, vagas, memoria, sonho)."""
