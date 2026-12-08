@@ -25,7 +25,8 @@ divergir do codigo, o codigo vence** — corrige a doc na mesma mudanca.
 |---|---|
 | [`plans/2026-12-06-arquitetura-v2.md`](plans/2026-12-06-arquitetura-v2.md) | **plano vivo.** Contrato de perfil (`Perfil`/`api`/`PROTOCOL=2`), fim do espelho, E0-E9 |
 | [`plans/2026-12-07-refatoracao-organizacao.md`](plans/2026-12-07-refatoracao-organizacao.md) | **plano vivo** — doutrina motor=mecanismo/perfil=dado; M1+M2 entregues 2026-12-07 |
-| [`plans/2026-12-07-prompt-proxima-sessao.md`](plans/2026-12-07-prompt-proxima-sessao.md) | **handoff** — prompt auto-suficiente: estado, bugs verificados do perfil, M3–M6 e ordem |
+| [`plans/2026-12-07-prompt-proxima-sessao.md`](plans/2026-12-07-prompt-proxima-sessao.md) | **handoff anterior** — estado até 2026-12-07; SÓ a doutrina e as regras da casa valem |
+| [`plans/2026-12-08-prompt-proxima-sessao.md`](plans/2026-12-08-prompt-proxima-sessao.md) | **handoff atual.** Estado verificado, RAG entregue, T2 como próximo trabalho, o que está bloqueado |
 | [`plans/2026-12-07-pendencias-tela-no-nucleo.md`](plans/2026-12-07-pendencias-tela-no-nucleo.md) | **executado.** A tela de Pendencias passou do perfil para o nucleo (`serve/static/pendencias.js`, view `#pendencias`) |
 | [`refatoracao.md`](refatoracao.md) | fases tecnicas F0-F7 do motor. Referencia, nao cronograma — leia o cabecalho de status primeiro |
 | [`plans/2026-12-05-recriar-do-zero.md`](plans/2026-12-05-recriar-do-zero.md) | spec de reconstrucao. **Nao seguir como instrucao**: a decisao foi evoluir, nao reescrever (ver §2 da v2) |
