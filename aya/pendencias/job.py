@@ -45,11 +45,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from aya.config import normalizar_thinking
 from aya.pendencias.config import PendingConfig
+from aya.pendencias.executor import (
+    SEM_EXECUTOR,
+    Executor,
+    ExecutorError,
+    PiExecutor,
+    thinking_do_item,
+)
 from aya.pendencias.projects import Projeto, do_projeto
 from aya.pi.config import PiConfig
-from aya.pi.runner import PiError, PiResult, PiRunner
 
 logger = logging.getLogger("aya.pendencias")
 
@@ -178,54 +183,31 @@ class BacklogJob:
         run: CommandRunner | None = None,
         pi_runner: Any = None,
         workspace: Path | None = None,
+        executor: Executor | None = None,
     ) -> None:
         self.cfg = cfg
         self.pi_cfg = pi_cfg
         self._run = run or _run_command
         # O workspace do backlog cai no do pi quando nao ha um proprio: e a
-        # mesma raiz que o runner valida (fora dela ele recusa por seguranca).
+        # mesma raiz que o executor valida (fora dela ele recusa por seguranca).
         self.workspace = Path(
             workspace or cfg.workspace or pi_cfg.workspace
         ).expanduser()
-        self._pi = pi_runner or PiRunner(self._runner_config())
+        # `executor` e' o caminho novo; `pi_runner` continua aceito para quem
+        # monta o job na mao (testes) e e' embrulhado no PiExecutor.
+        self.executor: Executor = executor or PiExecutor(pi_cfg, runner=pi_runner)
 
-    def _runner_config(self) -> PiConfig:
-        """PiConfig com o workspace do backlog como raiz permitida.
+    def _executor_para(self, raiz: Path) -> Executor:
+        """Executor restrito a ``raiz`` (projeto ``pasta`` fica fora do workspace)."""
+        return self.executor.com_workspace(raiz)
 
-        O ``PiRunner`` recusa caminho fora de ``pi.workspace``. Se o backlog
-        aponta para outra pasta (comum no mini), o runner precisa saber dela;
-        tudo o mais (binario, modelo, timeout, protect) continua o do pi.
+    def _sem_executor(self) -> bool:
+        """Nao ha' harness utilizavel: o despacho recusa antes de git/gh.
+
+        A disponibilidade e' do executor (runner injetado ou ``[pi] enabled``):
+        quem sabe se ha' harness e' ele, nao o job.
         """
-        try:
-            atual = Path(self.pi_cfg.workspace).expanduser().resolve()
-            pedida = self.workspace.expanduser().resolve()
-        except OSError:
-            return self.pi_cfg
-        if atual == pedida:
-            return self.pi_cfg
-        return self.pi_cfg.model_copy(update={"workspace": str(pedida)})
-
-    def _runner_para(self, raiz: Path) -> Any:
-        """Runner com ``raiz`` permitida (projeto ``pasta`` fica fora do workspace)."""
-        try:
-            permitida = raiz.expanduser().resolve()
-        except OSError:
-            permitida = raiz
-        try:
-            atual = Path(self.pi_cfg.workspace).expanduser().resolve()
-        except OSError:
-            atual = Path(self.pi_cfg.workspace)
-        if permitida == atual:
-            return self._pi
-        # O `protect` continua valendo: a pasta do projeto nao pode ser o repo
-        # que o deploy reseta.
-        protegido = [p for p in self.pi_cfg.protected() if p == permitida]
-        if protegido:
-            raise BacklogJobError(
-                f"{permitida} esta em pi.protect; aponte outra pasta no projeto"
-            )
-        config = self.pi_cfg.model_copy(update={"workspace": str(permitida)})
-        return PiRunner(config, env=getattr(self._pi, "_env", None))
+        return not self.executor.disponivel()
 
     # ------------------------------------------------------------------ repo
     def projeto_de(self, item: dict[str, Any]) -> Projeto | None:
@@ -400,16 +382,24 @@ class BacklogJob:
             return texto[:limite] + "\n\n[contexto truncado]"
         return texto
 
-    def run_pi(self, item: dict[str, Any], destino: Path, repo: str, branch: str):
+    def run_pi(
+        self, item: dict[str, Any], destino: Path, repo: str, branch: str
+    ) -> Any:
+        """Entrega o prompt ao executor e devolve o resultado dele.
+
+        O ``nome`` do executor entra na mensagem de erro (``pi: ...``) para o
+        card continuar dizendo quem falhou, com harness plugavel ou nao.
+        """
         try:
-            resultado: PiResult = self._runner_do_item(item).run(
-                self.prompt(item, repo, branch), destino
+            return self.executor.executar(
+                self.prompt(item, repo, branch),
+                destino,
+                thinking=thinking_do_item(item),
             )
-        except PiError as exc:
-            raise BacklogJobError(f"pi: {exc}") from exc
+        except ExecutorError as exc:
+            raise BacklogJobError(f"{self.executor.nome}: {exc}") from exc
         except Exception as exc:  # runner quebrado nao pode virar stack no card
-            raise BacklogJobError(f"pi: {exc}") from exc
-        return resultado
+            raise BacklogJobError(f"{self.executor.nome}: {exc}") from exc
 
     def run_pi_pasta(
         self,
@@ -417,50 +407,22 @@ class BacklogJob:
         projeto: Projeto,
         trabalho: Path,
         entrega: Path,
-        runner: Any,
-    ) -> PiResult:
+        executor: Executor,
+    ) -> Any:
         try:
-            return self._runner_do_item(item, base=runner).run(
-                self.prompt_pasta(item, projeto, trabalho, entrega), trabalho
+            return executor.executar(
+                self.prompt_pasta(item, projeto, trabalho, entrega),
+                trabalho,
+                thinking=thinking_do_item(item),
             )
-        except PiError as exc:
-            raise BacklogJobError(f"pi: {exc}") from exc
+        except ExecutorError as exc:
+            raise BacklogJobError(f"{executor.nome}: {exc}") from exc
         except Exception as exc:
-            raise BacklogJobError(f"pi: {exc}") from exc
+            raise BacklogJobError(f"{executor.nome}: {exc}") from exc
 
     def thinking_of(self, item: dict[str, Any]) -> str:
-        """Nivel de raciocinio do item (``""`` = nenhum, o do motor).
-
-        O vocabulario e' o de ``agent.thinking``
-        (``aya/config/models.py::THINKING_LEVELS``): a mesma coluna ``size`` do
-        banco e o mesmo `[medio]` do `.md`. Valor fora da lista nao vira flag --
-        a tag antiga do `.md` (`[chato]`) nao pode viajar como
-        ``--thinking chato`` para o pi, que so' conhece os niveis dele.
-        """
-        return normalizar_thinking(str(item.get("size") or ""))
-
-    def _runner_do_item(self, item: dict[str, Any], *, base: Any = None) -> Any:
-        """Runner do pi com o ``--thinking`` do item (so' quando ele declara).
-
-        O nivel e' por item, nao global: no mesmo projeto um item pede
-        ``[alto]`` (escrever o ensaio) e outro ``[leve]`` (trocar o titulo). Sem
-        nivel declarado o runner e' o do motor, entao ``[pi] extra_args``
-        (``extra_args = ["--thinking", "high"]``) continua valendo e nao e'
-        sobrescrito por um item que nao pediu nada.
-        """
-        runner = base if base is not None else self._pi
-        nivel = self.thinking_of(item)
-        if not nivel:
-            return runner
-        config = getattr(runner, "cfg", None)
-        if not isinstance(config, PiConfig):
-            return runner
-        return PiRunner(
-            config.model_copy(
-                update={"extra_args": [*config.extra_args, "--thinking", nivel]}
-            ),
-            env=getattr(runner, "_env", None),
-        )
+        """Nivel de raciocinio do item (``""`` = nenhum, o do motor)."""
+        return thinking_do_item(item)
 
     # ------------------------------------------------------- commit e push
     def commit_and_push(
@@ -572,9 +534,9 @@ class BacklogJob:
             )
         entrega = pasta_de_artefatos(self.cfg, item, projeto)
         entrega.mkdir(parents=True, exist_ok=True)
-        runner = self._runner_para(trabalho)
+        executor = self._executor_para(trabalho)
         antes = _foto(trabalho)
-        pi = self.run_pi_pasta(item, projeto, trabalho, entrega, runner)
+        pi = self.run_pi_pasta(item, projeto, trabalho, entrega, executor)
         if not pi.ok:
             raise BacklogJobError(pi.error or pi.text or "o pi falhou sem mensagem")
         if projeto.entrega == "copiar":
@@ -631,6 +593,10 @@ class BacklogJob:
         try:
             if not item.get("title"):
                 raise BacklogJobError("item sem titulo")
+            # Antes de git/gh: sem harness, o despacho falha com a acao a tomar
+            # (listar/editar continuam funcionando; so' o item nao roda).
+            if executor != "manual" and self._sem_executor():
+                raise BacklogJobError(SEM_EXECUTOR)
             if executor == "manual":
                 raise BacklogJobError(
                     "projeto manual: este item nao e despachado; feche quando "

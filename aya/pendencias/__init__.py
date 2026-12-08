@@ -33,16 +33,20 @@ Quem chama: `controller/pendencias.py` (servico do motor), as rotas
 from __future__ import annotations
 
 from aya.pendencias.config import PendingConfig, ProjetoConfig
+from aya.pendencias.executor import Executor, ExecutorError, PiExecutor
 from aya.pendencias.facade import BacklogFacade as PendenciasFacade
 from aya.pendencias.facade import _normalizar_projeto
 from aya.pendencias.service import BacklogService as PendenciasService
 from aya.pendencias.worker import BacklogWorker as PendenciasWorker
 
 __all__ = [
+    "Executor",
+    "ExecutorError",
     "PendenciasFacade",
     "PendenciasService",
     "PendenciasWorker",
     "PendingConfig",
+    "PiExecutor",
     "ProjetoConfig",
     "_normalizar_projeto",
 ]

@@ -540,16 +540,17 @@ def test_nivel_do_item_vira_flags_thinking_do_pi(cfg, tmp_path):
     continua valendo); com nivel, a flag e' a do item — sem sobrescrever o
     resto da configuracao do pi.
     """
+    from aya.pendencias.executor import PiExecutor
     from aya.pi.config import PiConfig
     from aya.pi.runner import PiRunner
 
     fake = FakeCommand()
     job = _job(tmp_path, cfg, fake)
     # O runner de verdade (o `FakePi` dos outros testes nao tem config do pi).
-    job._pi = PiRunner(job.pi_cfg)
+    job.executor = PiExecutor(job.pi_cfg)
 
     def argumentos(item):
-        runner = job._runner_do_item(item)
+        runner = job.executor.runner_para(job.thinking_of(item))
         assert isinstance(runner, PiRunner)
         return runner._argumentos("faca algo")
 
@@ -559,12 +560,13 @@ def test_nivel_do_item_vira_flags_thinking_do_pi(cfg, tmp_path):
     assert argumentos({"size": "alto"})[-4:] == ["--thinking", "alto", "--", "faca algo"]
     # O resto do config do pi sobrevive (modelo, args extras de quem configurou).
     job.pi_cfg = PiConfig(model="m", extra_args=["--no-skills"])
-    job._pi = PiRunner(job.pi_cfg)
+    job.executor = PiExecutor(job.pi_cfg)
     args = argumentos({"size": "leve"})
     assert "--model" in args and "m" in args and "--no-skills" in args
     assert args[-4:] == ["--thinking", "leve", "--", "faca algo"]
     # Tag antiga do `.md` nao vira flag: o pi nao conhece "chato".
-    assert "--thinking" not in job._runner_do_item({"size": "chato"})._argumentos("p")
+    runner = job.executor.runner_para(job.thinking_of({"size": "chato"}))
+    assert "--thinking" not in runner._argumentos("p")
 
 
 def test_execute_falha_sem_clone_sujo(cfg, tmp_path):

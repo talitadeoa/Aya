@@ -17,6 +17,7 @@ import logging
 from typing import Any
 
 from aya.pendencias.config import PendingConfig
+from aya.pendencias.executor import PiExecutor
 from aya.pendencias.facade import BacklogFacade as PendenciasFacade
 from aya.pendencias.job import BacklogJob as PendenciasJob
 from aya.pendencias.worker import BacklogWorker as PendenciasWorker
@@ -142,11 +143,23 @@ class PendenciasService:
 
     # ---------------------------------------------------------------- ganchos
     def _novo_job(self, item: dict[str, Any]) -> PendenciasJob:
-        return PendenciasJob(self.pending, self.pi_config())
+        return PendenciasJob(self.pending, self.pi_config(), executor=self.executor())
 
     def pi_config(self) -> Any:
         """`PiConfig` do motor (o `[pi]` do TOML). Sem ele, `pr` recusa."""
         return getattr(self.motor_cfg, "pi", None)
+
+    def executor(self) -> PiExecutor | None:
+        """Harness do despacho, ou ``None`` (o item continua listavel/editavel).
+
+        O ``pi`` e' o unico executor que o motor instala hoje. Sem
+        ``[pi] enabled``, o card e o chat funcionam; so' o despacho falha com
+        a mensagem de acao (``SEM_EXECUTOR``).
+        """
+        pi_cfg = self.pi_config()
+        if pi_cfg is None or not getattr(pi_cfg, "enabled", False):
+            return None
+        return PiExecutor(pi_cfg)
 
     def _marcar_no_md(self, item: dict[str, Any]) -> bool:
         """Gancho do worker: fecha a linha do `.md` quando o item entrega."""
