@@ -73,6 +73,16 @@ def test_sem_linha_na_tabela_a_rotina_esta_ligada(cfg, store, rotinas_de_perfil)
     assert item["status"] == "active"
 
 
+def test_pausar_pelo_painel_muda_o_status(cfg, store, rotinas_de_perfil):
+    store.set_routine("initiative:agenda", enabled=False)
+    item = routines_mod.render(
+        routines_mod.find("initiative:agenda"), cfg, store, NOW
+    )
+    assert item["paused"] is True
+    assert item["enabled"] is False
+    assert item["status"] == "paused"
+
+
 def test_gate_do_config_vence_o_checkbox(cfg, store, rotinas_de_perfil):
     """`paused` e a decisao da pessoa; `disabled` e o TOML desligando a skill."""
     cfg.proactive.enabled = False

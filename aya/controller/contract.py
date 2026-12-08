@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -137,7 +137,7 @@ class OrchestratorContract(ABC):
     _echo_cache: dict[str, dict[str, str]]
     _tasks_next_check: float
     _task_page_updated_at: str | None
-    _agenda_pending_names: list[str]
+    _agenda_pending_names: Sequence[str]
     _agenda_next_check: float
     _agenda_seen: set[str]
     _agenda_day: date | None

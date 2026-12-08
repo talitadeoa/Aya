@@ -256,10 +256,19 @@ mecânico, e é o que o plano já pede em **T2** — só que a medição mostra 
 vale mais que M4 para a fronteira. A ordem revisada:
 
 ```
-M3 (entregue) -> T2 (devolver ~4.000 linhas de teste ao motor)
-  -> M5 (scorer, 968: a maior fatia de mecanismo real)
-  -> M6 (foco, 247) -> M4 (provider, 727; menor retorno)
+M3 (entregue) -> T2 (entregue 2026-12-08) -> M5 (scorer) -> M6 (foco) -> M4 (provider)
 ```
+
+**T2 entregue em 2026-12-08** (working tree, aguardando commit — ver
+`2026-12-08-handoff-t2.md`). Resultado medido: motor de ~500 para **784 testes**;
+perfil de 540 para **247**; os 9 arquivos que provavam `aya.*` saíram do perfil
+(2 deles sobrevivem como `test_config_perfil.py` + os 14 testes de perfil que
+ficam em `test_orchestrator.py`). O `isolated_env` do motor passou a isolar
+`AYA_PROFILE_DIR` (antes o `profile.toml` real da máquina vazava para `extras`),
+e o motor ganhou `config_models_de_perfil` + modelos de teste para o painel. A
+fatia do `test_orchestrator` achou um bug latente do núcleo: `_local_greeting`
+lia `_agenda_pending_names`, que só o mixin do perfil criava — corrigido com
+default na `InitiativeMixin` (sem crescer o `__init__`).
 
 T2 não muda comportamento: muda onde o teste mora. Cada arquivo vai com a
 fixture de perfil que ele já usa (`tests/agenda_de_teste.py`,

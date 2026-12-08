@@ -36,6 +36,13 @@ def isolated_env(tmp_path, monkeypatch):
     monkeypatch.setenv("AYA_DOTENV", str(tmp_path / "nao-existe.env"))
     monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("AYA_CONFIG", str(tmp_path / "config.toml"))
+    # Pasta do perfil pessoal: sem isto o `Config.load()` mescla o
+    # `profile.toml` que a pessoa realmente tem em `~/.config/aya/profile/` e a
+    # suite passa a medir a maquina de quem roda, nao o codigo (secoes de
+    # dominio apareceriam em `extras` do nada). Pasta inexistente = perfil
+    # vazio; quem testa o perfil aponta `AYA_PROFILE_DIR` para a propria
+    # `tmp_path`. Mesmo isolamento que o conftest do repo do perfil ja faz.
+    monkeypatch.setenv("AYA_PROFILE_DIR", str(tmp_path / "perfil"))
     return tmp_path
 
 
@@ -50,6 +57,28 @@ def agenda_de_perfil(monkeypatch, cfg):
     from tests.agenda_de_teste import instalar
 
     instalar(monkeypatch, capabilities, cfg)
+    yield
+    capabilities.clear()
+    capabilities.reset_loaded()
+
+
+@pytest.fixture
+def config_models_de_perfil(cfg):
+    """Declara no registro os schemas das secoes do perfil (painel).
+
+    O painel (`aya/control/settings.py`) so mostra uma secao de dominio quando
+    `capabilities.config_models()` a declara. Este fixture registra modelos de
+    mentira (briefing/career/estudos, em `tests/agenda_de_teste.py`) e publica
+    os defaults em `Config.extras`, como o `boot(cfg)` do perfil faz. Separado
+    de `agenda_de_perfil` de proposito: so quem testa o painel paga o efeito.
+    """
+    from aya.capabilities import Capability
+    from tests.agenda_de_teste import MODELOS, config_extras
+
+    config_extras(cfg)
+    capabilities.register(
+        Capability(id="config_models_de_teste", config_models=dict(MODELOS))
+    )
     yield
     capabilities.clear()
     capabilities.reset_loaded()
