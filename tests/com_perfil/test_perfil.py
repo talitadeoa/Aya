@@ -216,6 +216,8 @@ async def test_briefing_declarado_roda_ponta_a_ponta(com_perfil_instalado, tmp_p
 
     class Motor:
         _briefing_spec = SchedulerMixin._briefing_spec
+        _scoring_spec = SchedulerMixin._scoring_spec
+        _spec_declarada = SchedulerMixin._spec_declarada
         _intervalo_da_spec = SchedulerMixin._intervalo_da_spec
         _handler_de_spec = SchedulerMixin._handler_de_spec
         _automation_handler = SchedulerMixin._automation_handler

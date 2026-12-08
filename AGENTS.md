@@ -114,8 +114,9 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 |---|---|
 | `aya/cli.py`, `cli_parser.py`, `cli_commands.py`, `cli_integrations.py`, `cli_runtime.py`, `cli_serve.py` | entrada, subcomandos, bootstrap |
 | `aya/config/` | modelo de config (pydantic), env `AYA_*`, migração legada, template TOML, `Config.extras` |
-| `aya/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, `briefing_specs`, telas, rotas, mixins, roles, `config_models` |
+| `aya/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, `briefing_specs`, `scoring_specs`, telas, rotas, mixins, roles, `config_models` |
 | `aya/control/briefing.py` | briefing declarado: `BriefingSpec`/`BriefingResultado`, `compor()`, `executar()` (reserva, janela, entrega e `record_run`) e `spec_do_perfil()` |
+| `aya/control/scoring.py` | triagem de vagas declarada: `ScoringSpec`/`SearchResult`, `collect()`, `executar()` (gate, reserva, estado em JSON, entrega e `record_run`), `state_path`/`load_state` e `spec_do_perfil()` |
 | `aya/profile.py` | `profile.toml` (pasta do perfil) e `aya profile show/dir/export/import` |
 | `aya/identity.py` | `AGENT_NAME` ("Aya") e `interface.user_name` — o repo não sabe o nome de ninguém |
 | `aya/roles.py` | bloco adaptativo do prompt ("o que está instalado") |
@@ -287,6 +288,17 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   spec **antes** do registry de métodos. **Não se cria mixin** — mixin é
   mecanismo no perfil, e vai contra a doutrina. O `BriefingSpec` é dado puro:
   não pode importar o pacote do perfil (as seções recebem o motor).
+- **Nova triagem de vagas do perfil:** o perfil publica
+  `Capability.scoring_specs[id] = fabrica(cfg) -> ScoringSpec` (gate, pasta do
+  estado, `fetch`, `reject`, `score`, `key`, `norm`, `compose`, `limite`,
+  `canal`, `relogio`, `deve_enviar`). O motor executa tudo: `claim_meta` do dia,
+  relógio entre tentativas, filtro/dedupe/pontuação, estado em
+  `<data_dir>/<pasta>/state.json` (grava **antes** de enviar), entrega e
+  `record_run` (`aya/control/scoring.py`). O `scheduler` resolve a spec
+  **antes** do registry de métodos, pelo mesmo caminho do briefing
+  (`_spec_declarada`). O `ScoringSpec` é dado puro: `fetch` recebe o motor,
+  não importa o perfil; as vagas cruas são dicionários (`title`, `company`,
+  `url`, `source`...), não objetos do domínio.
 - **Novo comando de barra (do núcleo):** adicione o `elif` em
   `controller/commands.py::_handle_command` **e** o `Command(...)` em
   `controller/command_catalog.py` (de lá saem a ajuda, `GET /commands` e a

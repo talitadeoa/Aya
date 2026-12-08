@@ -256,7 +256,8 @@ mecânico, e é o que o plano já pede em **T2** — só que a medição mostra 
 vale mais que M4 para a fronteira. A ordem revisada:
 
 ```
-M3 (entregue) -> T2 (entregue 2026-12-08) -> M5 (scorer) -> M6 (foco) -> M4 (provider)
+M3 (entregue) -> T2 (entregue 2026-12-08) -> M5 (entregue 2026-12-08)
+  -> M6 (foco) -> M4 (provider)
 ```
 
 **T2 entregue e commitado em 2026-12-08** (`8617866` no motor, `b871d19` no
@@ -270,6 +271,19 @@ e o motor ganhou `config_models_de_perfil` + modelos de teste para o painel. A
 fatia do `test_orchestrator` achou um bug latente do núcleo: `_local_greeting`
 lia `_agenda_pending_names`, que só o mixin do perfil criava — corrigido com
 default na `InitiativeMixin` (sem crescer o `__init__`).
+
+**M5 entregue em 2026-12-08.** O scorer deixou de ser serviço do perfil: o motor
+ganhou `aya/control/scoring.py` (o mesmo molde declarativo do
+`aya/control/briefing.py`) e o perfil publica `Capability.scoring_specs`.
+Medido: `career/service.py` (351) **saiu** do perfil; `career/score.py` ficou
+como **vocabulário** (cargos, requisitos, filtros, pesos e a mensagem) mais os
+adaptadores da spec; `career_handler.py` (141 → 55) é só a ponte. O motor ganhou
+`tests/test_scoring_contrato.py` (8 testes do mecanismo: gate, reserva, estado,
+dedupe, falha do canal e `deve_enviar`) e a suíte do motor foi a **792 testes**;
+perfil segue em 247 (os testes de career foram adaptados ao serviço do motor).
+O `scheduler` passou a resolver qualquer spec declarada (`_spec_declarada`: o
+briefing ou a triagem) antes do registry de métodos. A próxima fatia é **M6**
+(foco, 247) e depois **M4** (provider, 727).
 
 T2 não muda comportamento: muda onde o teste mora. Cada arquivo vai com a
 fixture de perfil que ele já usa (`tests/agenda_de_teste.py`,
