@@ -100,7 +100,7 @@ def planilhas(tmp_path) -> tuple[Path, ToolContext]:
     raiz = tmp_path / "brain"
     arquivo = _criar_xlsx(raiz / "planilhas" / "planner.xlsx")
     assert arquivo.is_file()
-    return raiz, ToolContext(tmp_path, True, None, str(raiz))
+    return raiz, ToolContext(tmp_path, True, secondbrain=str(raiz))
 
 
 # ------------------------------------------------------------------ leitura crua
@@ -201,7 +201,7 @@ def test_ferramenta_usa_arquivo_mais_recente(tmp_path):
     import time
 
     os.utime(antigo, (time.time() - 86400, time.time() - 86400))
-    ctx = ToolContext(tmp_path, True, None, str(raiz))
+    ctx = ToolContext(tmp_path, True, secondbrain=str(raiz))
     saida = planilha({"aba": "ok 6am"}, ctx)
     assert novo.name in saida.content
 

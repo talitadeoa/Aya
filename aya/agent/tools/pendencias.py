@@ -173,6 +173,81 @@ def _resumo(acao: str, resultado: Any, **extra: Any) -> str:
     return " · ".join(parte for parte in partes if str(parte).strip())
 
 
+def _descricao(rotulo: str) -> str:
+    """Texto do catalogo: o que a ferramenta faz e o que ela NAO faz."""
+    return (
+        f"Gerencia a colecao de {rotulo} desta instalacao: cria, conclui, "
+        "apaga e edita item (texto, projeto) e cria/renomeia/apaga "
+        "projeto. Use quando a pessoa pedir para anotar algo, marcar "
+        "como feito, apagar, renomear ou mover uma tarefa, ou criar/"
+        "remover um projeto. A acao sempre vem no campo `acao`. "
+        "Nao executa trabalho: so' organiza a lista. Se a pessoa citar "
+        "um projeto que pode nao existir, mande o nome em `projeto` e a "
+        "ferramenta responde se ele existe."
+    )
+
+
+def _parametros(rotulo: str) -> dict[str, Any]:
+    """Schema da ferramenta; ``rotulo`` entra nas descricoes que a pessoa le."""
+    return schema(
+        {
+            "acao": {
+                "type": "string",
+                "enum": list(ACOES),
+                "description": (
+                    "add = criar item; done = marcar como feito; "
+                    "remove = apagar item; edit = trocar o texto do "
+                    "item; move = mudar o item de projeto; project_add "
+                    "= criar/editar projeto; project_edit = renomear "
+                    "projeto; project_remove = apagar projeto inteiro."
+                ),
+            },
+            "texto": string(
+                "Em `add`: o que precisa ser feito, na frase da pessoa. "
+                "Em `done`/`remove`/`edit`/`move`: o texto atual do item, "
+                "quando você não tem o número. Em `project_add`: o item "
+                "que nasce junto com o projeto (opcional)."
+            ),
+            "projeto": string(
+                f"Projeto dono da {rotulo}, ou o projeto alvo de "
+                "`project_add`/`project_edit`/`project_remove`. Em `move`, "
+                "e' o projeto de destino. Vazio = item solto."
+            ),
+            "id": string(
+                "O número do item (o `#12` que a tela mostra). Use em "
+                "`done`/`remove`/`edit`/`move`; sem ele, essas acoes "
+                "acham o item pelo `texto`."
+            ),
+            "escopo": string(
+                "Em `move`: o projeto de **origem** do item, quando o "
+                "`texto` sozinho existe em mais de um projeto. Em "
+                "`done`/`remove`/`edit`: o projeto onde procurar o texto."
+            ),
+            "novo": string(
+                "Em `edit`: o texto novo do item. Em `project_edit`: o "
+                "nome novo do projeto."
+            ),
+            "descricao": string(
+                "Só para `project_add`: o que é o projeto, em uma frase. "
+                "Em `project_edit`: a descrição nova."
+            ),
+            "executor": {
+                "type": "string",
+                "enum": ["pr", "pasta", "manual"],
+                "description": (
+                    "Só para `project_add`: pr = abre PR no GitHub; "
+                    "pasta = o pi entrega um arquivo; manual = só "
+                    "acompanhamento."
+                ),
+            },
+            "repo": string(
+                "Só para `project_add` com executor `pr`: owner/repo."
+            ),
+        },
+        ["acao"],
+    )
+
+
 def build_pending_tools(label: str) -> list[Tool]:
     """Ferramentas de pendencia com o vocabulario da instalacao.
 
@@ -185,73 +260,8 @@ def build_pending_tools(label: str) -> list[Tool]:
     return [
         Tool(
             name="anotar_pendencia",
-            description=(
-                f"Gerencia a colecao de {rotulo} desta instalacao: cria, conclui, "
-                "apaga e edita item (texto, projeto) e cria/renomeia/apaga "
-                "projeto. Use quando a pessoa pedir para anotar algo, marcar "
-                "como feito, apagar, renomear ou mover uma tarefa, ou criar/"
-                "remover um projeto. A acao sempre vem no campo `acao`. "
-                "Nao executa trabalho: so' organiza a lista. Se a pessoa citar "
-                "um projeto que pode nao existir, mande o nome em `projeto` e a "
-                "ferramenta responde se ele existe."
-            ),
-            parameters=schema(
-                {
-                    "acao": {
-                        "type": "string",
-                        "enum": list(ACOES),
-                        "description": (
-                            "add = criar item; done = marcar como feito; "
-                            "remove = apagar item; edit = trocar o texto do "
-                            "item; move = mudar o item de projeto; project_add "
-                            "= criar/editar projeto; project_edit = renomear "
-                            "projeto; project_remove = apagar projeto inteiro."
-                        ),
-                    },
-                    "texto": string(
-                        "Em `add`: o que precisa ser feito, na frase da pessoa. "
-                        "Em `done`/`remove`/`edit`/`move`: o texto atual do item, "
-                        "quando você não tem o número. Em `project_add`: o item "
-                        "que nasce junto com o projeto (opcional)."
-                    ),
-                    "projeto": string(
-                        f"Projeto dono da {rotulo}, ou o projeto alvo de "
-                        "`project_add`/`project_edit`/`project_remove`. Em `move`, "
-                        "e' o projeto de destino. Vazio = item solto."
-                    ),
-                    "id": string(
-                        "O número do item (o `#12` que a tela mostra). Use em "
-                        "`done`/`remove`/`edit`/`move`; sem ele, essas acoes "
-                        "acham o item pelo `texto`."
-                    ),
-                    "escopo": string(
-                        "Em `move`: o projeto de **origem** do item, quando o "
-                        "`texto` sozinho existe em mais de um projeto. Em "
-                        "`done`/`remove`/`edit`: o projeto onde procurar o texto."
-                    ),
-                    "novo": string(
-                        "Em `edit`: o texto novo do item. Em `project_edit`: o "
-                        "nome novo do projeto."
-                    ),
-                    "descricao": string(
-                        "Só para `project_add`: o que é o projeto, em uma frase. "
-                        "Em `project_edit`: a descrição nova."
-                    ),
-                    "executor": {
-                        "type": "string",
-                        "enum": ["pr", "pasta", "manual"],
-                        "description": (
-                            "Só para `project_add`: pr = abre PR no GitHub; "
-                            "pasta = o pi entrega um arquivo; manual = só "
-                            "acompanhamento."
-                        ),
-                    },
-                    "repo": string(
-                        "Só para `project_add` com executor `pr`: owner/repo."
-                    ),
-                },
-                ["acao"],
-            ),
+            description=_descricao(rotulo),
+            parameters=_parametros(rotulo),
             handler=anotar_pendencia,
         )
     ]

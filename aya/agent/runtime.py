@@ -100,15 +100,14 @@ class AgentClient:
         self._tool_context = ToolContext(
             self.directory,
             cfg.agent.allow_outside_project,
-            # As secoes de dominio sao do perfil desde o Passo B: o nucleo
-            # entrega o dicionario cru (`Config.extras`) e a capacidade que
-            # declara a secao valida com o modelo dela.
-            (cfg.extras or {}).get("agenda"),
-            cfg.secondbrain.path,
+            # As secoes de dominio sao do perfil: o nucleo entrega o dicionario
+            # cru (`Config.extras`) e a capacidade que declara a secao valida
+            # com o modelo dela (`ctx.secao(...)`). O nucleo nao conhece
+            # nenhum nome de secao.
+            extras=dict(cfg.extras or {}),
+            secondbrain=cfg.secondbrain.path,
             audiobook=cfg.audiobook,
-            estudos=(cfg.extras or {}).get("estudos"),
             pi=cfg.pi,
-            x=(cfg.extras or {}).get("x"),
             cfg=cfg,
             skills=self.skills,
             mcp=self.mcp,

@@ -33,10 +33,10 @@ class ToolContext:
 
     directory: Path
     allow_outside_project: bool = True
-    # Secao `[agenda]` do perfil (dict do `Config.extras`): sem ela as
-    # ferramentas da Agenda nao existem. Quem valida e a capacidade que a
-    # declara (``aya_personal/config.py::secao``).
-    agenda: Any = None
+    # Secoes de dominio cruas (`Config.extras`): o nucleo nao conhece nenhum
+    # nome de secao. A ferramenta do perfil le o que lhe cabe por
+    # ``secao(nome)`` e valida com o modelo que a capacidade declara.
+    extras: dict[str, Any] = field(default_factory=dict)
     # Caminho do SecondBrain: habilita a ferramenta de planilhas.
     secondbrain: str = ""
     # Callback(tipo, dados) do canal: a ferramenta avisa que algo mudou e a
@@ -55,16 +55,12 @@ class ToolContext:
     # Callback(emoji) do canal: habilita `reagir` (hoje so o Telegram, que tem
     # mensagem para marcar). Sem ele a ferramenta nao entra no ToolSet.
     reaction_watch: Any = None
-    # Secao `[estudos]` do perfil: habilita as ferramentas de progresso.
-    estudos: Any = None
     # PiConfig | None: habilita a ferramenta `pi` (harness de codigo externo).
     pi: Any = None
     # McpSession | None: servidores MCP ja conectados (ver `aya/mcp/`).
     # Quem abre e fecha e o dono do contexto (`AgentClient`); aqui so chega
     # a sessao viva. Sem ela, nenhuma ferramenta `mcp` entra no ToolSet.
     mcp: Any = None
-    # Secao `[x]` do perfil: habilita a ferramenta `post_x` (publica no X).
-    x: Any = None
     # Config completa + MemoryStore: habilitam `criar_automacao` (a ferramenta
     # grava na tabela `automations`, entao sem banco ela nao existe).
     cfg: Any = None
@@ -72,6 +68,14 @@ class ToolContext:
     # SkillStore: habilita `criar_skill`/`ler_skill`/`listar_skills` (skills
     # que a pessoa ensina na conversa, em Markdown). Sem ele, nada aparece.
     skills: Any = None
+
+    def secao(self, nome: str) -> Any:
+        """Secao de dominio crua do ``Config.extras`` (``None`` se ausente).
+
+        O nucleo nao conhece o nome de nenhuma secao: quem sabe e' a ferramenta
+        do perfil, que valida o dicionario com o modelo da sua capacidade.
+        """
+        return self.extras.get(nome)
 
     def resolve(self, raw: str) -> Path:
         if not (raw or "").strip():
