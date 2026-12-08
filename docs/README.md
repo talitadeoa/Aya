@@ -28,6 +28,7 @@ divergir do codigo, o codigo vence** — corrige a doc na mesma mudanca.
 | [`plans/2026-12-07-prompt-proxima-sessao.md`](plans/2026-12-07-prompt-proxima-sessao.md) | **handoff anterior** — estado até 2026-12-07; SÓ a doutrina e as regras da casa valem |
 | [`plans/2026-12-08-prompt-proxima-sessao.md`](plans/2026-12-08-prompt-proxima-sessao.md) | **handoff anterior** (2026-12-08, RAG) — SÓ o estado do RAG e a doutrina valem |
 | [`plans/2026-12-08-handoff-t2.md`](plans/2026-12-08-handoff-t2.md) | **handoff anterior** — T2 commitado nos dois repos; SÓ o bloco do M5 e a doutrina valem |
+| [`plans/2026-12-08-handoff-m5.md`](plans/2026-12-08-handoff-m5.md) | **handoff atual.** T2 e M5 commitados e empurrados (motor 792, perfil 247); próximo é M6 (foco) |
 | [`plans/2026-12-07-pendencias-tela-no-nucleo.md`](plans/2026-12-07-pendencias-tela-no-nucleo.md) | **executado.** A tela de Pendencias passou do perfil para o nucleo (`serve/static/pendencias.js`, view `#pendencias`) |
 | [`refatoracao.md`](refatoracao.md) | fases tecnicas F0-F7 do motor. Referencia, nao cronograma — leia o cabecalho de status primeiro |
 | [`plans/2026-12-05-recriar-do-zero.md`](plans/2026-12-05-recriar-do-zero.md) | spec de reconstrucao. **Nao seguir como instrucao**: a decisao foi evoluir, nao reescrever (ver §2 da v2) |
