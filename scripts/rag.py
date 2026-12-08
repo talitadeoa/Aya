@@ -1,0 +1,646 @@
+"""RAG do repo para agents: indice FTS5 de simbolos Python.
+
+O `SecondBrainIndex` (`aya/secondbrain/index.py`) indexa notas `.md` e nao entra
+no codigo. Este script e o indice de *desenvolvimento*, para quem escreve a
+Aya: chunk por simbolo (AST), busca lexical com tier + bm25, offline e sem
+dependencia nova.
+
+Todo agent consegue usar so com bash -- nao precisa de MCP nem servidor:
+
+    python scripts/rag.py indexar                 # incrementa (so o que mudou)
+    python scripts/rag.py indexar --total         # reconstroi do zero
+    python scripts/rag.py buscar "claim_meta"
+    python scripts/rag.py buscar "permissao telegram" --tipo teste -n 3
+    python scripts/rag.py buscar "briefing" --full   # com o trecho do corpo
+    python scripts/rag.py arquivo aya/control/briefing.py
+    python scripts/rag.py mapa
+    python scripts/rag.py status
+
+O banco fica em `.aya/rag.db` (ignorado pelo git). O indice e derivado:
+apagar o arquivo e rodar `indexar --total` devolve o mesmo resultado.
+
+Como a nota e calculada: primeiro o tier (onde o termo casou -- nome de
+simbolo 0, titulo 2, corpo 4; teste soma 1 depois de codigo), depois o
+`bm25` do FTS5 com peso por coluna (simbolo 12, titulo 4, tags 1.5, corpo 1).
+O bm25 so' ordena dentro do tier: chunk curto nao vence por ser curto.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import json
+import re
+import sqlite3
+import sys
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+BANCO = RAIZ / ".aya" / "rag.db"
+ESQUEMA = 1
+
+CODIGO = ("aya", "scripts")
+TESTES = ("tests",)
+IGNORAR_DIR = {
+    "__pycache__", ".venv", ".git", "node_modules", ".mypy_cache",
+    ".ruff_cache", ".pytest_cache", ".aya", "data",
+}
+DOCS = ("AGENTS.md", "README.md", "docs")
+
+# Pesos das colunas do FTS, na ordem em que foram declaradas (`id` nao conta:
+# e UNINDEXED). Nome de simbolo ranqueia acima de tudo dentro do tier.
+_COLUNAS_FTS = "4.0, 12.0, 1.0, 1.5"  # titulo, simbolo, texto, tags
+_LEGENDA = {"codigo": "codigo", "teste": "teste"}
+
+_CORPO_MAX = 4000
+_RESUMO_MAX = 200
+
+
+@dataclass(frozen=True)
+class Chunk:
+    tipo: str  # codigo | teste
+    classe: str  # assinatura | corpo | modulo
+    rel: str
+    titulo: str
+    linha: int
+    texto: str
+    simbolo: str = ""
+    resumo: str = ""
+    tags: str = ""
+
+
+# ------------------------------------------------------------------ conexao
+
+
+def _conectar(caminho: Path = BANCO) -> sqlite3.Connection:
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(caminho))
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    _garantir_esquema(conn)
+    return conn
+
+
+def _garantir_esquema(conn: sqlite3.Connection) -> None:
+    with conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS meta (chave TEXT PRIMARY KEY, valor TEXT NOT NULL)"
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS arquivos (
+                rel TEXT PRIMARY KEY,
+                tipo TEXT NOT NULL,
+                hash TEXT NOT NULL,
+                linhas INTEGER NOT NULL,
+                indexado_em TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS chunks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tipo TEXT NOT NULL,
+                classe TEXT NOT NULL,
+                rel TEXT NOT NULL,
+                titulo TEXT NOT NULL,
+                linha INTEGER NOT NULL,
+                texto TEXT NOT NULL,
+                simbolo TEXT NOT NULL DEFAULT '',
+                resumo TEXT NOT NULL DEFAULT '',
+                tags TEXT NOT NULL DEFAULT ''
+            )
+            """
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_chunks_rel ON chunks(rel)")
+        # `id` UNINDEXED: o join com `chunks` ja carrega o que a busca precisa.
+        conn.execute(
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+                id UNINDEXED,
+                titulo,
+                simbolo,
+                texto,
+                tags,
+                tokenize='unicode61 remove_diacritics 2'
+            )
+            """
+        )
+        conn.execute(
+            "INSERT INTO meta (chave, valor) VALUES ('esquema', ?) "
+            "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
+            (str(ESQUEMA),),
+        )
+
+
+def _meta_ler(conn: sqlite3.Connection, chave: str) -> str:
+    row = conn.execute("SELECT valor FROM meta WHERE chave = ?", (chave,)).fetchone()
+    return row["valor"] if row else ""
+
+
+# ---------------------------------------------------------------- colheita
+
+
+TipoSimbolo = ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
+
+
+@dataclass(frozen=True)
+class Simbolo:
+    nome: str
+    node: TipoSimbolo
+    titulo: str
+
+
+def _simbolos(arvore: ast.Module) -> list[Simbolo]:
+    """Classes e funcoes (inclusive metodos), com nome qualificado."""
+    encontrados: list[Simbolo] = []
+
+    def visitar(node: ast.AST, prefixo: str) -> None:
+        for filho in ast.iter_child_nodes(node):
+            if isinstance(filho, ast.ClassDef):
+                nome = f"{prefixo}{filho.name}"
+                encontrados.append(Simbolo(nome, filho, f"class {nome}"))
+                visitar(filho, f"{nome}.")
+            elif isinstance(filho, ast.FunctionDef | ast.AsyncFunctionDef):
+                nome = f"{prefixo}{filho.name}"
+                encontrados.append(Simbolo(nome, filho, _assinatura(filho)))
+                visitar(filho, f"{nome}.")
+            else:
+                visitar(filho, prefixo)
+
+    visitar(arvore, "")
+    return encontrados
+
+
+def _assinatura(node: TipoSimbolo) -> str:
+    """A linha `def`/`class` sem o corpo: o que o agent le primeiro."""
+    if isinstance(node, ast.ClassDef):
+        bases = ", ".join(ast.unparse(base) for base in node.bases)
+        return f"class {node.name}({bases})" if bases else f"class {node.name}"
+    prefixo = "async def" if isinstance(node, ast.AsyncFunctionDef) else "def"
+    retorno = f" -> {ast.unparse(node.returns)}" if node.returns else ""
+    return f"{prefixo} {node.name}({ast.unparse(node.args)}){retorno}"
+
+
+def _resumo(texto: str, limite: int = _RESUMO_MAX) -> str:
+    linha = re.sub(r"\s+", " ", texto or "").strip()
+    return linha[:limite].rstrip() + "..." if len(linha) > limite else linha
+
+
+def _truncar(texto: str, limite: int = _CORPO_MAX) -> str:
+    return texto if len(texto) <= limite else texto[:limite].rstrip() + "\n..."
+
+
+def _texto_do_node(origem: str, node: ast.AST) -> str:
+    inicio = max(getattr(node, "lineno", 1) - 1, 0)
+    fim = getattr(node, "end_lineno", None) or inicio + 1
+    return "\n".join(origem.splitlines()[inicio:fim])
+
+
+def _chunks_do_arquivo(arquivo: Path, rel: str, tipo: str) -> list[Chunk]:
+    try:
+        origem = arquivo.read_text(encoding="utf-8", errors="replace")
+        arvore = ast.parse(origem)
+    except (OSError, SyntaxError, ValueError):
+        return _chunks_textuais(arquivo, rel, tipo)
+    simbolos = _simbolos(arvore)
+    modulo = Path(rel).stem
+    tokens = f"{rel} {modulo} {' '.join(_tokens(modulo))}"
+    chunks: list[Chunk] = []
+    doc_modulo = ast.get_docstring(arvore, clean=True) or ""
+    if doc_modulo.strip():
+        chunks.append(
+            Chunk(tipo, "modulo", rel, modulo, 1, doc_modulo,
+                  resumo=_resumo(doc_modulo), tags=tokens)
+        )
+    for simbolo in simbolos:
+        corpo = _texto_do_node(origem, simbolo.node)
+        doc = ast.get_docstring(simbolo.node, clean=True) or ""
+        resumo = _resumo(doc) or _resumo(corpo)
+        linha = max(getattr(simbolo.node, "lineno", 1), 1)
+        assinatura = _assinatura(simbolo.node)
+        chunks.append(
+            Chunk(tipo, "assinatura", rel, simbolo.titulo, linha,
+                  f"{assinatura}\n{_resumo(doc, 400)}".strip(),
+                  simbolo=simbolo.nome, resumo=resumo, tags=tokens)
+        )
+        chunks.append(
+            Chunk(tipo, "corpo", rel, simbolo.titulo, linha, _truncar(corpo),
+                  simbolo=simbolo.nome, resumo=resumo, tags=tokens)
+        )
+    return chunks
+
+
+def _chunks_textuais(arquivo: Path, rel: str, tipo: str) -> list[Chunk]:
+    """Arquivo que nao parseia (fixture quebrada de proposito): entra textual."""
+    try:
+        origem = arquivo.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    return [Chunk(tipo, "corpo", rel, Path(rel).stem, 1, _truncar(origem),
+                  resumo=_resumo(origem), tags=rel)]
+
+
+def _arquivos_da_raiz(raiz: Path) -> list[Path]:
+    arquivos: list[Path] = []
+    for nome in CODIGO + TESTES:
+        base = raiz / nome
+        if base.is_dir():
+            arquivos.extend(
+                arquivo
+                for arquivo in base.rglob("*.py")
+                if arquivo.is_file() and not (set(arquivo.parts) & IGNORAR_DIR)
+            )
+    return sorted(arquivos)
+
+
+def _tipo_do_rel(rel: str) -> str:
+    return "teste" if rel.startswith("tests/") else "codigo"
+
+
+# ------------------------------------------------------------------ escrita
+
+
+def _hash(arquivo: Path) -> str:
+    return hashlib.sha1(arquivo.read_bytes()).hexdigest()
+
+
+def _remover_rel(conn: sqlite3.Connection, rel: str) -> None:
+    conn.execute(
+        "DELETE FROM chunks_fts WHERE id IN (SELECT id FROM chunks WHERE rel = ?)", (rel,)
+    )
+    conn.execute("DELETE FROM chunks WHERE rel = ?", (rel,))
+
+
+def _inserir(conn: sqlite3.Connection, chunk: Chunk) -> None:
+    # O FTS recebe o nome qualificado no campo `simbolo`: buscar `claim_meta`
+    # acha `Scheduler.claim_meta`, e o titulo (assinatura ou modulo) da o resto.
+    qualificado = f"{chunk.simbolo} {chunk.titulo}" if chunk.simbolo else chunk.titulo
+    cursor = conn.execute(
+        "INSERT INTO chunks (tipo, classe, rel, titulo, linha, texto, simbolo, resumo, "
+        "tags) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (chunk.tipo, chunk.classe, chunk.rel, chunk.titulo, chunk.linha, chunk.texto,
+         chunk.simbolo, chunk.resumo, chunk.tags),
+    )
+    conn.execute(
+        "INSERT INTO chunks_fts (id, titulo, simbolo, texto, tags) VALUES (?, ?, ?, ?, ?)",
+        (cursor.lastrowid, chunk.titulo, qualificado, chunk.texto, chunk.tags),
+    )
+
+
+def _indexar_arquivo(conn: sqlite3.Connection, arquivo: Path, raiz: Path, agora: str) -> str:
+    """'novo' | 'atualizado' | 'igual'; indexa e devolve o que aconteceu."""
+    rel = arquivo.relative_to(raiz).as_posix()
+    digest = _hash(arquivo)
+    row = conn.execute("SELECT hash FROM arquivos WHERE rel = ?", (rel,)).fetchone()
+    if row and row["hash"] == digest:
+        return "igual"
+    try:
+        linhas = len(arquivo.read_text(encoding="utf-8", errors="replace").splitlines())
+    except OSError:
+        return "igual"
+    tipo = _tipo_do_rel(rel)
+    chunks = _chunks_do_arquivo(arquivo, rel, tipo) if arquivo.suffix == ".py" else []
+    with conn:
+        _remover_rel(conn, rel)
+        for chunk in chunks:
+            _inserir(conn, chunk)
+        conn.execute(
+            "INSERT INTO arquivos (rel, tipo, hash, linhas, indexado_em) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(rel) DO UPDATE SET tipo=excluded.tipo, hash=excluded.hash, "
+            "linhas=excluded.linhas, indexado_em=excluded.indexado_em",
+            (rel, tipo, digest, linhas, agora),
+        )
+    return "atualizado" if row else "novo"
+
+
+def indexar(raiz: Path = RAIZ, total: bool = False, conn: sqlite3.Connection | None = None) -> dict:
+    conn = conn or _conectar()
+    agora = datetime.now(UTC).isoformat(timespec="seconds")
+    if total:
+        with conn:
+            conn.execute("DELETE FROM chunks")
+            conn.execute("DELETE FROM chunks_fts")
+            conn.execute("DELETE FROM arquivos")
+    contagem = {"novo": 0, "atualizado": 0, "igual": 0}
+    vistos: set[str] = set()
+    for arquivo in _arquivos_da_raiz(raiz):
+        try:
+            rel = arquivo.relative_to(raiz).as_posix()
+        except ValueError:
+            continue
+        vistos.add(rel)
+        contagem[_indexar_arquivo(conn, arquivo, raiz, agora)] += 1
+    removidos = _remover_orfaos(conn, vistos)
+    with conn:
+        conn.execute(
+            "INSERT INTO meta (chave, valor) VALUES ('ultima_indexacao', ?) "
+            "ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor",
+            (agora,),
+        )
+    return {
+        "novos": contagem["novo"],
+        "atualizados": contagem["atualizado"],
+        "iguais": contagem["igual"],
+        "removidos": removidos,
+        "chunks": _contar(conn, "chunks"),
+        "arquivos": len(vistos),
+    }
+
+
+def _remover_orfaos(conn: sqlite3.Connection, vistos: set[str]) -> int:
+    orfaos = [row["rel"] for row in conn.execute("SELECT rel FROM arquivos").fetchall()]
+    removidos = 0
+    with conn:
+        for rel in orfaos:
+            if rel not in vistos:
+                _remover_rel(conn, rel)
+                conn.execute("DELETE FROM arquivos WHERE rel = ?", (rel,))
+                removidos += 1
+    return removidos
+
+
+def _contar(conn: sqlite3.Connection, tabela: str) -> int:
+    return int(conn.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0])
+
+
+# ------------------------------------------------------------------- busca
+
+
+def _tokens(consulta: str) -> list[str]:
+    """Palavras da consulta, com `claim_meta` e `AgentSession` separados."""
+    vistos: set[str] = set()
+    tokens: list[str] = []
+    for bruto in re.findall(r"\w+", consulta, flags=re.UNICODE):
+        for parte in re.split(r"_|(?<=[a-z0-9])(?=[A-Z])", bruto):
+            chave = parte.casefold()
+            if len(chave) >= 2 and chave not in vistos:
+                vistos.add(chave)
+                tokens.append(parte)
+    return tokens
+
+
+def _tier(tipo: str, classe: str, simbolo: str, titulo: str, texto: str,
+          tokens: list[str]) -> int:
+    """Onde o termo casou define o tier; o bm25 so' ordena dentro dele.
+
+    O bm25 premia chunk curto, o que faria um teste de 5 linhas vencer o codigo
+    que ele testa. Tier explicito e' deterministico:
+    0 = nome de simbolo, 2 = titulo, 4 = corpo; teste soma 1 depois de codigo.
+    """
+    alvo = f"{simbolo} {titulo}".casefold()
+    if any(token.casefold() in alvo for token in tokens):
+        base = 0
+    elif any(token.casefold() in (texto or "").casefold() for token in tokens):
+        base = 4
+    elif classe == "modulo":
+        base = 4
+    else:
+        # Casou so' pelas tags (caminho/modulo): importa, mas depois do corpo.
+        base = 6
+    return base + (1 if tipo == "teste" else 0)
+
+
+def buscar(
+    consulta: str,
+    *,
+    limite: int = 8,
+    tipo: str = "",
+    preferir_corpo: bool = False,
+    conn: sqlite3.Connection | None = None,
+) -> list[dict]:
+    conn = conn or _conectar()
+    tokens = _tokens(consulta)
+    if not tokens:
+        return []
+    match = " OR ".join(f'"{token}"' for token in tokens)
+    parametros: list[object] = [match]
+    filtro = ""
+    if tipo in {"codigo", "teste"}:
+        filtro = " AND c.tipo = ?"
+        parametros.append(tipo)
+    sql = f"""
+        SELECT c.tipo, c.classe, c.rel, c.titulo, c.linha, c.texto, c.simbolo, c.resumo,
+               bm25(chunks_fts, {_COLUNAS_FTS}) AS bruto
+        FROM chunks_fts
+        JOIN chunks c ON c.id = chunks_fts.id
+        WHERE chunks_fts MATCH ?{filtro}
+        ORDER BY bruto ASC
+        LIMIT 200
+    """
+    hits = [dict(row) for row in conn.execute(sql, parametros).fetchall()]
+    # Assinatura e o que o agent le: dentro do mesmo simbolo ela vem antes do
+    # corpo (mesma linha, mesmo tier, bruto menor).
+    for hit in hits:
+        hit["_tier"] = _tier(hit["tipo"], hit["classe"], hit["simbolo"],
+                             hit["titulo"], hit["texto"], tokens)
+    hits.sort(key=lambda hit: (hit["_tier"], hit["bruto"]))
+    return _deduplicar(hits, limite, preferir_corpo)
+
+
+def _deduplicar(hits: list[dict], limite: int, preferir_corpo: bool) -> list[dict]:
+    """Uma entrada por simbolo: assinatura e corpo tem o mesmo `rel:linha`."""
+    escolhidos: dict[tuple[str, int, str], dict] = {}
+    for hit in hits:
+        chave = (hit["rel"], hit["linha"], hit["simbolo"])
+        atual = escolhidos.get(chave)
+        if atual is None:
+            escolhidos[chave] = hit
+        elif preferir_corpo and atual["classe"] != "corpo" and hit["classe"] == "corpo":
+            escolhidos[chave] = hit
+    resultado: list[dict] = []
+    for hit in escolhidos.values():
+        hit.pop("_tier", None)
+        hit.pop("bruto", None)
+        resultado.append(hit)
+    return resultado[:limite]
+
+
+def arquivo(rel: str, conn: sqlite3.Connection | None = None) -> dict:
+    conn = conn or _conectar()
+    alvo = rel.strip().removeprefix("./")
+    candidatos = [alvo, f"aya/{alvo}", f"tests/{alvo}", f"scripts/{alvo}"]
+    row = None
+    for candidato in candidatos:
+        row = conn.execute("SELECT * FROM arquivos WHERE rel = ?", (candidato,)).fetchone()
+        if row:
+            break
+    if not row:
+        row = conn.execute(
+            "SELECT * FROM arquivos WHERE rel = ? OR rel LIKE ? ORDER BY linhas ASC LIMIT 1",
+            (alvo, f"%/{alvo}"),
+        ).fetchone()
+    if not row:
+        return {"rel": rel, "encontrado": False, "chunks": []}
+    chunks = conn.execute(
+        "SELECT classe, titulo, linha, simbolo, resumo FROM chunks "
+        "WHERE rel = ? ORDER BY linha ASC, id ASC",
+        (row["rel"],),
+    ).fetchall()
+    return {
+        "rel": row["rel"],
+        "tipo": row["tipo"],
+        "linhas": row["linhas"],
+        "indexado_em": row["indexado_em"],
+        "encontrado": True,
+        "chunks": [dict(chunk) for chunk in chunks],
+    }
+
+
+def mapa(conn: sqlite3.Connection | None = None) -> str:
+    conn = conn or _conectar()
+    linhas = conn.execute(
+        "SELECT a.rel, a.tipo, a.linhas, COUNT(c.id) AS assinaturas FROM arquivos a "
+        "LEFT JOIN chunks c ON c.rel = a.rel AND c.classe = 'assinatura' "
+        "GROUP BY a.rel ORDER BY a.tipo ASC, a.linhas DESC"
+    ).fetchall()
+    partes: list[str] = []
+    for tipo, titulo in (("codigo", "CODIGO"), ("teste", "TESTES")):
+        grupo = [row for row in linhas if row["tipo"] == tipo]
+        partes.append(f"## {titulo} ({len(grupo)} arquivos)")
+        partes.extend(
+            f"- `{row['rel']}` ({row['linhas']} linhas, {row['assinaturas']} simbolos)"
+            for row in grupo
+        )
+        partes.append("")
+    docs = _arquivos_de_doc()
+    if docs:
+        partes.append(f"## DOCS ({len(docs)} arquivos, busque com grep/rg)")
+        partes.extend(
+            f"- `{doc.relative_to(RAIZ).as_posix()}` ({_linhas(doc)} linhas)" for doc in docs
+        )
+        partes.append("")
+    if not linhas:
+        partes.insert(0, "(indice vazio: rode `python scripts/rag.py indexar`)\n")
+    return "\n".join(partes)
+
+
+def _arquivos_de_doc() -> list[Path]:
+    docs = [RAIZ / nome for nome in DOCS[:2]]
+    pasta = RAIZ / "docs"
+    if pasta.is_dir():
+        docs.extend(sorted(pasta.rglob("*.md")))
+    return [doc for doc in docs if doc.is_file()]
+
+
+def _linhas(caminho: Path) -> int:
+    try:
+        return len(caminho.read_text(encoding="utf-8", errors="replace").splitlines())
+    except OSError:
+        return 0
+
+
+# ----------------------------------------------------------------- formato
+
+
+def formatar_hits(hits: list[dict], texto_completo: bool = False) -> str:
+    if not hits:
+        return "(nada encontrado: tente menos palavras; se o codigo mudou, rode `indexar`)"
+    blocos: list[str] = []
+    for hit in hits:
+        origem = f"[{_LEGENDA.get(hit['tipo'], hit['tipo'])}] `{hit['rel']}:{hit['linha']}`"
+        if hit["simbolo"]:
+            origem += f" — `{hit['simbolo']}`"
+        bloco = f"{origem}\n  {hit['resumo']}" if hit["resumo"] else origem
+        if texto_completo and hit["classe"] != "assinatura":
+            corpo = re.sub(r"\n{3,}", "\n\n", hit["texto"]).strip()
+            if len(corpo) > 900:
+                corpo = corpo[:900].rstrip() + "..."
+            bloco += f"\n\n{corpo}"
+        elif texto_completo:
+            bloco += f"\n  {hit['titulo']}"
+        blocos.append(bloco)
+    return "\n\n".join(blocos)
+
+
+# --------------------------------------------------------------------- CLI
+
+
+def construir_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="rag", description="RAG do repo: indice de simbolos Python para agents."
+    )
+    sub = parser.add_subparsers(dest="comando", required=True)
+
+    indexar_p = sub.add_parser("indexar", help="atualiza o indice (so o que mudou)")
+    indexar_p.add_argument("--total", action="store_true", help="reconstroi do zero")
+
+    buscar_p = sub.add_parser("buscar", help="busca simbolos, assinaturas e corpos")
+    buscar_p.add_argument("consulta", nargs="+", help="termos (OR entre eles)")
+    buscar_p.add_argument("-n", "--limite", type=int, default=8)
+    buscar_p.add_argument("--tipo", choices=("codigo", "teste"), default="",
+                          help="so codigo ou so testes")
+    buscar_p.add_argument("--full", action="store_true", help="inclui o trecho do corpo")
+    buscar_p.add_argument("--json", action="store_true", help="saida estruturada")
+
+    mapa_p = sub.add_parser("mapa", help="modulos, tamanhos e contagem de simbolos")
+    mapa_p.add_argument("--json", action="store_true", help="saida estruturada")
+
+    arquivo_p = sub.add_parser("arquivo", help="simbolos de um arquivo do repo")
+    arquivo_p.add_argument("caminho", help="ex.: aya/control/briefing.py")
+
+    sub.add_parser("status", help="estado do indice")
+    return parser
+
+
+def _cmd_arquivo(caminho: str) -> int:
+    info = arquivo(caminho)
+    if not info["encontrado"]:
+        print(f"(arquivo nao indexado: {info['rel']})", file=sys.stderr)
+        return 1
+    print(f"{info['rel']} ({info['linhas']} linhas, indexado em {info['indexado_em']})")
+    for chunk in info["chunks"]:
+        simbolo = f" `{chunk['simbolo']}`" if chunk["simbolo"] else ""
+        resumo = f" — {chunk['resumo']}" if chunk["resumo"] else ""
+        print(f"  L{chunk['linha']:<5} [{chunk['classe']}]{simbolo}{resumo}")
+    return 0
+
+
+def _cmd_status(conn: sqlite3.Connection) -> str:
+    arquivos = _contar(conn, "arquivos")
+    if not arquivos:
+        return f"indice vazio ({BANCO}). Rode: python scripts/rag.py indexar"
+    ultima = _meta_ler(conn, "ultima_indexacao") or "nunca"
+    return f"{_contar(conn, 'chunks')} chunks de {arquivos} arquivos; ultima indexacao: {ultima}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = construir_parser().parse_args(argv)
+    if args.comando == "indexar":
+        resultado = indexar(total=args.total)
+        print(
+            f"indexado: {resultado['chunks']} chunks de {resultado['arquivos']} arquivos "
+            f"(novos={resultado['novos']} atualizados={resultado['atualizados']} "
+            f"iguais={resultado['iguais']} removidos={resultado['removidos']})"
+        )
+        return 0
+    if args.comando == "buscar":
+        hits = buscar(" ".join(args.consulta), limite=args.limite, tipo=args.tipo,
+                      preferir_corpo=args.full)
+        if args.json:
+            print(json.dumps(hits, ensure_ascii=False, indent=2))
+        else:
+            print(formatar_hits(hits, texto_completo=args.full))
+        return 0 if hits else 1
+    if args.comando == "mapa":
+        conn = _conectar()
+        if args.json:
+            linhas = conn.execute("SELECT rel, tipo, linhas FROM arquivos").fetchall()
+            print(json.dumps({"chunks": _contar(conn, "chunks"),
+                              "arquivos": [dict(row) for row in linhas]},
+                             ensure_ascii=False, indent=2))
+        else:
+            print(mapa(conn))
+        return 0
+    if args.comando == "arquivo":
+        return _cmd_arquivo(args.caminho)
+    print(_cmd_status(_conectar()))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
