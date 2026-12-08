@@ -137,6 +137,8 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 | `aya/controller/scheduler.py` | agendador único: resolve a `BriefingSpec` do perfil antes do registry, lê `automations`, chama o handler (`_AUTOMATION_METHODS`), faz retry e notifica falha; as `user:*` vão pela coluna `skill` via `user_skill_method` |
 | `aya/controller/pendencias.py` | serviço das pendências (`Orchestrator.pending_create`/`pending_edit`) e o ciclo de vida do executor |
 | `aya/pendencias/executor.py` | executor plugável do despacho (`Executor`, `PiExecutor`): sem ele a coleção lista e edita, só o despacho falha |
+| `aya/focus.py` | foco do ciclo: `Focus`/`FocusStore` (JSON), `period_label`, `focus_path(cfg)`. **Só estado** — a astronomia (fases, rituais, signos) é do perfil |
+| `aya/net.py` | HTTP/JSON e credenciais genéricos (`EnvSource`, `HttpJsonError`, `JsonClient`): o mecanismo que os clients de domínio repetiam |
 | `aya/memory/store.py` | SQLite (`aya.db`, schema **v14**). Tabelas: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `pending_items`, `routines` |
 | `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
 | `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
@@ -489,3 +491,11 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 - Pendências no motor (v14): `aya/pendencias/` + serviço + `/pendencias/*`.
   Agenda, estudos, carteira, vagas e **vocabulário pessoal** continuam só no
   perfil. O invariante verificado pela suíte é a seta única.
+- **Foco (M6) e HTTP (M4) no motor.** `self.focus` nasce no
+  `Orchestrator.__init__` (`aya/focus.py`, sempre existe — o perfil lê
+  `motor.focus`); a astronomia fica no perfil, que reexporta o estado. O caminho
+  do JSON vem de `focus_path(cfg)`: atributo `cfg.focus.path` →
+  `extras["focus"]["path"]` → default `~/.config/aya/focus.json` (a mesma ordem
+  do `secao()` do perfil; ler só `extras` apontaria para o arquivo errado). Os
+  clients do perfil (Agenda, estudos, X) usam `aya.net`; `finance/quotes.py` não
+  usa porque o ganho não pagava o risco de mudar a assinatura.

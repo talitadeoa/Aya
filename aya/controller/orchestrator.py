@@ -32,6 +32,7 @@ from aya.controller.scheduler import SchedulerMixin
 from aya.controller.speech import SpeechMixin
 from aya.controller.turns import TurnMixin
 from aya.controller.voice import VoiceMixin
+from aya.focus import FocusStore, focus_path
 from aya.identity import user_name
 from aya.interface.terminal import TerminalUI
 from aya.memory.store import MemoryStore
@@ -135,12 +136,12 @@ class Orchestrator(
         self.pendencias = PendenciasService(
             cfg, store, directory=getattr(self, "directory", None)
         )
-        # O aviso de tela (`change_watch`) nasce no canal, nao aqui: o web
-        # liga em `OrchestratorTarget._bind_reaction`. Como o servico e' do
-        # boot (e nao do turno), ele tambem escuta a UI: a ferramenta de
-        # pendencia e o card gravam pelo mesmo servico, e o evento sai tanto
-        # do turno quanto da rota HTTP.
+        # O aviso de tela (`change_watch`) nasce no canal, nao aqui. Como o
+        # servico e' do boot e escuta a UI, o evento sai tanto do turno quanto
+        # da rota HTTP: ferramenta e card gravam pelo mesmo servico.
         self._ligar_aviso_de_pendencias()
+        # Foco do ciclo: estado do motor; lua/rituais sao do perfil.
+        self.focus = FocusStore(focus_path(cfg))
         self._retry_plan: dict[str, tuple[float, int]] = {}
         self._proactive_count = 0
         self._proactive_day = datetime.now().astimezone().date()

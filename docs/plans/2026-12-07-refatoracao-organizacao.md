@@ -257,7 +257,7 @@ vale mais que M4 para a fronteira. A ordem revisada:
 
 ```
 M3 (entregue) -> T2 (entregue 2026-12-08) -> M5 (entregue 2026-12-08)
-  -> M6 (foco) -> M4 (provider)
+  -> M6 (entregue 2026-12-08, so' o estado) -> M4 (entregue 2026-12-08)
 ```
 
 **T2 entregue e commitado em 2026-12-08** (`8617866` no motor, `b871d19` no
@@ -282,8 +282,30 @@ adaptadores da spec; `career_handler.py` (141 → 55) é só a ponte. O motor ga
 dedupe, falha do canal e `deve_enviar`) e a suíte do motor foi a **792 testes**;
 perfil segue em 247 (os testes de career foram adaptados ao serviço do motor).
 O `scheduler` passou a resolver qualquer spec declarada (`_spec_declarada`: o
-briefing ou a triagem) antes do registry de métodos. A próxima fatia é **M6**
-(foco, 247) e depois **M4** (provider, 727).
+briefing ou a triagem) antes do registry de métodos.
+
+**M6 entregue em 2026-12-08, com desenho reduzido por decisão do usuário.** O
+plano previa levar foco **e** astronomia ao motor, com o perfil só publicando
+vocabulário. A decisão foi manter a astronomia no perfil (é dado/opinião dele) e
+levar **só o estado**: `aya/focus.py` tem `Focus`, `FocusStore`, `period_label` e
+`focus_path(cfg)`; `aya_personal/focus.py` mantém `PHASES`/`RITUALS`/signos/
+`moon_details`/`principal_phase_today` e **reexporta** o estado do motor.
+`self.focus` deixou de nascer no `PersonalServicesMixin` e nasce no
+`Orchestrator.__init__` — o atributo existe sem perfil, como o perfil espera.
+O `focus_path` segue a ordem do `secao()` do perfil (atributo → `extras` →
+default); ler só `extras` teria trocado o arquivo de quem declara `path` no
+`profile.toml`. Motor: 14 testes novos em `tests/test_focus.py`; perfil perdeu
+as cópias (sem teste novo — os existentes cobrem o reexport).
+
+**M4 entregue em 2026-12-08.** O HTTP/JSON e a resolução de credenciais
+repetidos pelos clients saíram para `aya/net.py` (`load_env_file`,
+`EnvSource`, `HttpJsonError`, `JsonClient`). Agenda (279 → 251), estudos
+(123 → 99) e X (137 → 143, com o adaptador de mensagem) passaram a usá-lo; o
+que ficou é vocabulário (tabelas, colunas, URLs, mensagens de domínio).
+`finance/quotes.py` **não** foi convertido: o ganho não pagava o risco de mudar
+uma assinatura pública que já recebe `http` injetável. 20 testes do mecanismo
+em `tests/test_net.py`. Medido: motor **826 testes**, perfil **247**; os três
+comandos e os dois guardas verdes nos dois repos.
 
 T2 não muda comportamento: muda onde o teste mora. Cada arquivo vai com a
 fixture de perfil que ele já usa (`tests/agenda_de_teste.py`,

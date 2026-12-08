@@ -73,10 +73,13 @@ class OrchestratorContract(ABC):
     owns_telegram: bool
 
     goals: GoalTracker
-    # Servicos de dominio (Agenda, estudos, foco, tarefas, carteira): o perfil
+    # Servicos de dominio (Agenda, estudos, tarefas, carteira): o perfil
     # instala os mixins dele, que declaram os tipos. Aqui ficam `Any` para o
     # nucleo nao conhecer os clientes.
     watchlist: Any
+    # Foco e' do motor (`aya.focus.FocusStore`, criado no `__init__`): a
+    # astronomia e' que mora no perfil. `Any` porque quem le pode ser mixin
+    # de dominio.
     focus: Any
     tasks: Any
     agenda: Any
