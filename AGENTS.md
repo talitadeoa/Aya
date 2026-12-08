@@ -443,6 +443,19 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   núcleo genérico. Onde o teste precisa de domínio, ele instala uma capacidade de
   teste (`tests/agenda_de_teste.py`, `tests/rotinas_de_teste.py`,
   `tests/perfil_de_teste.py`).
+- **Teste que prova módulo do motor mora aqui**, não no repo do perfil (T2,
+  2026-12-08): `tests/test_config.py`, `test_serve_web.py`,
+  `test_control_automations.py`, `test_automation_builder.py` e a fatia genérica
+  de `test_orchestrator.py` vieram de lá. O perfil ficou só com o que exige
+  `aya_personal` instalado. O critério é mecânico: no perfil,
+  `grep -L aya_personal tests/test_*.py` só devolve exceção com motivo escrito.
+- `tests/agenda_de_teste.py` é a fixture de domínio compartilhada: `ajustar(cfg,
+  "career", at="09:00")` escreve a seção em `Config.extras` (o núcleo não tem
+  schema), `config_extras` publica os defaults e `MODELOS` são os schemas que o
+  perfil declara em `Capability.config_models`. O fixture `config_models_de_perfil`
+  registra os modelos de teste para os casos do painel.
+- `isolated_env` também isola `AYA_PROFILE_DIR`: sem isso o `profile.toml` real
+  da máquina vaza para `Config.extras` e a suíte mede o ambiente de quem roda.
 - Para bug, escreva o teste que reproduz antes de corrigir; para permissão,
   teste os dois lados (auto_approve e shell_access).
 

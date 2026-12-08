@@ -259,8 +259,9 @@ vale mais que M4 para a fronteira. A ordem revisada:
 M3 (entregue) -> T2 (entregue 2026-12-08) -> M5 (scorer) -> M6 (foco) -> M4 (provider)
 ```
 
-**T2 entregue em 2026-12-08** (working tree, aguardando commit — ver
-`2026-12-08-handoff-t2.md`). Resultado medido: motor de ~500 para **784 testes**;
+**T2 entregue e commitado em 2026-12-08** (`8617866` no motor, `b871d19` no
+perfil — ver `2026-12-08-handoff-t2.md`). Resultado medido: motor de ~500 para
+**784 testes**;
 perfil de 540 para **247**; os 9 arquivos que provavam `aya.*` saíram do perfil
 (2 deles sobrevivem como `test_config_perfil.py` + os 14 testes de perfil que
 ficam em `test_orchestrator.py`). O `isolated_env` do motor passou a isolar
