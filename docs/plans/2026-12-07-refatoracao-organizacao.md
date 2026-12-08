@@ -268,6 +268,35 @@ Critério de aceite: `grep -L aya_personal tests/test_*.py` no perfil vazio ou
 com motivo; `test` do motor rodando os arquivos devolvidos com `aya_personal`
 instalado e sem ele.
 
+**Correção de 2026-12-08 (depois de medir o primeiro arquivo).** "Mover o
+arquivo inteiro" não é a receita para os grandes: `test_orchestrator.py` (1.980)
+e `test_serve_web.py` (1.348) usam o perfil de **produção** como fixture
+(`career_handler`, `Watchlist`, `TaskStore`, `ajustar`, os testes de vagas em
+`test_orchestrator`). Movê-los inteiros criaria no motor uma dependência de
+`aya_personal` que ele não tem hoje. O que se move, por arquivo:
+
+| arquivo | ação | motivo |
+|---|---|---|
+| `test_config.py` (699) | **move inteiro** | 2 testes (linhas 446-530) importam `aya_personal.config`; viram um bloco pequeno que fica no perfil (`test_config_perfil.py`) |
+| `test_serve_web.py` (1.348) | **move inteiro** | só cita `aya_personal` num comentário; zero import |
+| `test_control_settings/health/routines/center` (~540) | **move inteiro** | só `ajustar` (3 linhas de helpers no conftest; ver abaixo) |
+| `test_control_automations.py` (448) | **move**, com adaptação | `ajustar`/`briefing_config` → literais no TOML do teste (o motor já tem `tests/agenda_de_teste.py`) |
+| `test_automation_builder.py` (469) | **move**, com adaptação | idem; os `automation_targets` viram fixture do motor |
+| `test_orchestrator.py` (1.980) | **parte**: o que prova o `Orchestrator` genérico sai; career/briefing/Watchlist/TaskStore ficam | 45 referências ao perfil de produção |
+| `test_scheduler.py` (552) | **fica** | importa `handlers` e `ajustar` do perfil; já é teste do caminho "perfil instalado" |
+
+O que o motor precisa ganhar para receber os movidos: uma fixture `ajustar`
+(vale 15 linhas: `MODELOS[nome]` não existe no motor — trocar por
+`cfg.extras[nome] = {**atual, **campos}` validado pelo modelo da seção), e a
+variável `AYA_PROFILE` apontando para `tests.perfil_de_teste` nos arquivos que
+exercitam o caminho com perfil (o job `com_perfil` já faz isso).
+
+O motivo de valer a pena mesmo assim: hoje **um teste que prova o motor só
+roda no repo do perfil**. Se o CI do perfil estiver vermelho por outro motivo,
+a regressão do motor passa; e o motor pode mudar `serve/web`, `config` ou
+`control/automations` sem nenhum teste seu falhar.
+
+
 
 ### Camada 1 — Nomes e fronteiras (primeiro porque destrava todo o resto)
 
