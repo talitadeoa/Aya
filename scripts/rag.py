@@ -17,8 +17,10 @@ Todo agent consegue usar so com bash -- nao precisa de MCP nem servidor:
     python scripts/rag.py mapa
     python scripts/rag.py status
 
-O banco fica em `.aya/rag.db` (ignorado pelo git). O indice e derivado:
-apagar o arquivo e rodar `indexar --total` devolve o mesmo resultado.
+O banco fica em `<raiz>/.aya/rag.db` (ignorado pelo git). O indice e derivado:
+apagar o arquivo e rodar `indexar --total` devolve o mesmo resultado. `--raiz`
+aponta outro repo (ex.: `--raiz ~/GitHub/aya-perfil`): o pacote e' descoberto
+pela pasta de nivel superior com `*.py`, e o banco e' local a essa raiz.
 
 Como a nota e calculada: a consulta e' primeiro `AND` (todos os termos), com
 `OR` como reserva; depois vem o tier e, dentro dele, o `bm25` do FTS5 com peso
@@ -49,9 +51,49 @@ CODIGO = ("aya", "scripts")
 TESTES = ("tests",)
 IGNORAR_DIR = {
     "__pycache__", ".venv", ".git", "node_modules", ".mypy_cache",
-    ".ruff_cache", ".pytest_cache", ".aya", "data",
+    ".ruff_cache", ".pytest_cache", ".aya", "data", "dist", "build",
 }
 DOCS = ("AGENTS.md", "README.md", "docs")
+
+
+@dataclass(frozen=True)
+class Corpus:
+    """O que o indice varre. `aya` e `scripts/` tem nomes fixos; o resto e'
+    convencao -- um repo de perfil tambem tem um pacote e uma pasta de testes.
+
+    Fora do motor, os caminhos sao descobertos: qualquer pasta de nivel superior
+    que tenha `*.py` vira codigo, `tests/` continua sendo teste, e os `.md` da
+    raiz/doc viram doc. Assim `--raiz ~/GitHub/aya-perfil` funciona sem
+    configurar nada, e `--corpus` cobre o resto.
+    """
+
+    raiz: Path
+    codigo: tuple[str, ...] = CODIGO
+    testes: tuple[str, ...] = TESTES
+    docs: tuple[str, ...] = DOCS
+
+    @classmethod
+    def descobrir(cls, raiz: Path) -> Corpus:
+        raiz = raiz.expanduser().resolve()
+        codigo = [p for p in CODIGO if (raiz / p).is_dir()]
+        for filho in sorted(raiz.iterdir()):
+            if (
+                filho.is_dir()
+                and filho.name not in IGNORAR_DIR
+                and filho.name not in TESTES
+                and not filho.name.startswith(".")
+                and any(filho.rglob("*.py"))
+            ):
+                codigo.append(filho.name)
+        docs = [
+            p for p in DOCS
+            if (raiz / p).exists()
+        ] or [p.name for p in sorted(raiz.glob("*.md"))]
+        return cls(raiz, tuple(codigo), TESTES, tuple(docs))
+
+    def banco(self) -> Path:
+        return self.raiz / ".aya" / "rag.db"
+
 
 # Pesos das colunas do FTS, na ordem em que foram declaradas (`id` nao conta:
 # e UNINDEXED). Nome de simbolo ranqueia acima de tudo dentro do tier.
@@ -79,7 +121,7 @@ class Chunk:
 # ------------------------------------------------------------------ conexao
 
 
-def _conectar(caminho: Path = BANCO) -> sqlite3.Connection:
+def _conectar(caminho: Path) -> sqlite3.Connection:
     caminho.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(caminho))
     conn.row_factory = sqlite3.Row
@@ -305,9 +347,10 @@ def _chunks_de_doc(arquivo: Path, rel: str) -> list[Chunk]:
     return chunks if chunks else _chunks_textuais(arquivo, rel, "doc")
 
 
-def _arquivos_da_raiz(raiz: Path) -> list[Path]:
+def _arquivos_da_raiz(corpus: Corpus) -> list[Path]:
+    raiz = corpus.raiz
     arquivos: list[Path] = []
-    for nome in CODIGO + TESTES:
+    for nome in corpus.codigo + corpus.testes:
         base = raiz / nome
         if base.is_dir():
             arquivos.extend(
@@ -315,18 +358,22 @@ def _arquivos_da_raiz(raiz: Path) -> list[Path]:
                 for arquivo in base.rglob("*.py")
                 if arquivo.is_file() and not (set(arquivo.parts) & IGNORAR_DIR)
             )
-    docs = [raiz / nome for nome in DOCS[:2]]
-    pasta = raiz / "docs"
-    if pasta.is_dir():
-        docs.extend(pasta.rglob("*.md"))
+    docs: list[Path] = []
+    for nome in corpus.docs:
+        alvo = raiz / nome
+        if alvo.is_file():
+            docs.append(alvo)
+        elif alvo.is_dir():
+            docs.extend(alvo.rglob("*.md"))
     arquivos.extend(arquivo for arquivo in docs if arquivo.is_file())
     return sorted(set(arquivos))
 
 
-def _tipo_do_rel(rel: str) -> str:
-    if rel.startswith("tests/"):
+def _tipo_do_rel(corpus: Corpus, rel: str) -> str:
+    partes = Path(rel).parts
+    if partes and partes[0] in corpus.testes:
         return "teste"
-    if rel.startswith("docs/") or rel in DOCS[:2]:
+    if rel in corpus.docs or any(rel.startswith(f"{doc}/") for doc in corpus.docs):
         return "doc"
     return "codigo"
 
@@ -361,9 +408,10 @@ def _inserir(conn: sqlite3.Connection, chunk: Chunk) -> None:
     )
 
 
-def _indexar_arquivo(conn: sqlite3.Connection, arquivo: Path, raiz: Path, agora: str) -> str:
+def _indexar_arquivo(conn: sqlite3.Connection, corpus: Corpus, arquivo: Path,
+                     agora: str) -> str:
     """'novo' | 'atualizado' | 'igual'; indexa e devolve o que aconteceu."""
-    rel = arquivo.relative_to(raiz).as_posix()
+    rel = arquivo.relative_to(corpus.raiz).as_posix()
     digest = _hash(arquivo)
     row = conn.execute("SELECT hash FROM arquivos WHERE rel = ?", (rel,)).fetchone()
     if row and row["hash"] == digest:
@@ -372,7 +420,7 @@ def _indexar_arquivo(conn: sqlite3.Connection, arquivo: Path, raiz: Path, agora:
         linhas = len(arquivo.read_text(encoding="utf-8", errors="replace").splitlines())
     except OSError:
         return "igual"
-    tipo = _tipo_do_rel(rel)
+    tipo = _tipo_do_rel(corpus, rel)
     if arquivo.suffix == ".md":
         chunks = _chunks_de_doc(arquivo, rel)
     elif arquivo.suffix == ".py":
@@ -392,8 +440,11 @@ def _indexar_arquivo(conn: sqlite3.Connection, arquivo: Path, raiz: Path, agora:
     return "atualizado" if row else "novo"
 
 
-def indexar(raiz: Path = RAIZ, total: bool = False, conn: sqlite3.Connection | None = None) -> dict:
-    conn = conn or _conectar()
+def indexar(corpus: Corpus | Path | None = None, total: bool = False,
+            conn: sqlite3.Connection | None = None) -> dict:
+    if not isinstance(corpus, Corpus):
+        corpus = Corpus.descobrir(corpus or RAIZ)
+    conn = conn or _conectar(corpus.banco())
     agora = datetime.now(UTC).isoformat(timespec="seconds")
     if total:
         with conn:
@@ -402,13 +453,13 @@ def indexar(raiz: Path = RAIZ, total: bool = False, conn: sqlite3.Connection | N
             conn.execute("DELETE FROM arquivos")
     contagem = {"novo": 0, "atualizado": 0, "igual": 0}
     vistos: set[str] = set()
-    for arquivo in _arquivos_da_raiz(raiz):
+    for arquivo in _arquivos_da_raiz(corpus):
         try:
-            rel = arquivo.relative_to(raiz).as_posix()
+            rel = arquivo.relative_to(corpus.raiz).as_posix()
         except ValueError:
             continue
         vistos.add(rel)
-        contagem[_indexar_arquivo(conn, arquivo, raiz, agora)] += 1
+        contagem[_indexar_arquivo(conn, corpus, arquivo, agora)] += 1
     removidos = _remover_orfaos(conn, vistos)
     with conn:
         conn.execute(
@@ -501,6 +552,10 @@ def _consultar(conn: sqlite3.Connection, match: str, filtro: str,
     return [dict(row) for row in conn.execute(sql, [match, *parametros, limite]).fetchall()]
 
 
+def _abrir(corpus: Corpus | None = None) -> sqlite3.Connection:
+    return _conectar((corpus or Corpus.descobrir(RAIZ)).banco())
+
+
 def buscar(
     consulta: str,
     *,
@@ -509,7 +564,7 @@ def buscar(
     preferir_corpo: bool = False,
     conn: sqlite3.Connection | None = None,
 ) -> list[dict]:
-    conn = conn or _conectar()
+    conn = conn or _abrir()
     tokens = _tokens(consulta)
     if not tokens:
         return []
@@ -565,7 +620,7 @@ def _deduplicar(hits: list[dict], limite: int, preferir_corpo: bool) -> list[dic
 
 
 def arquivo(rel: str, conn: sqlite3.Connection | None = None) -> dict:
-    conn = conn or _conectar()
+    conn = conn or _abrir()
     alvo = rel.strip().removeprefix("./")
     candidatos = [alvo, f"aya/{alvo}", f"tests/{alvo}", f"scripts/{alvo}"]
     row = None
@@ -596,7 +651,7 @@ def arquivo(rel: str, conn: sqlite3.Connection | None = None) -> dict:
 
 
 def mapa(conn: sqlite3.Connection | None = None) -> str:
-    conn = conn or _conectar()
+    conn = conn or _abrir()
     linhas = conn.execute(
         "SELECT a.rel, a.tipo, a.linhas, COUNT(c.id) AS itens FROM arquivos a "
         "LEFT JOIN chunks c ON c.rel = a.rel AND c.classe IN ('assinatura', 'secao') "
@@ -652,6 +707,12 @@ def construir_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="rag", description="RAG do repo: indice de simbolos Python para agents."
     )
+    # `--raiz` no pai vale para qualquer subcomando: o indice de um repo e'
+    # outro banco (`.aya/rag.db` dentro da raiz), e o perfil usa o mesmo script.
+    parser.add_argument(
+        "--raiz", default="",
+        help="repo a indexar (padrao: o de scripts/rag.py). O banco fica em <raiz>/.aya",
+    )
     sub = parser.add_subparsers(dest="comando", required=True)
 
     indexar_p = sub.add_parser("indexar", help="atualiza o indice (so o que mudou)")
@@ -662,7 +723,7 @@ def construir_parser() -> argparse.ArgumentParser:
     )
 
     buscar_p = sub.add_parser("buscar", help="busca simbolos, assinaturas e corpos")
-    buscar_p.add_argument("consulta", nargs="+", help="termos (OR entre eles)")
+    buscar_p.add_argument("consulta", nargs="+", help="termos (AND, OR como reserva)")
     buscar_p.add_argument("-n", "--limite", type=int, default=8)
     buscar_p.add_argument("--tipo", choices=("codigo", "teste", "doc"), default="",
                           help="so codigo, so testes ou so docs")
@@ -679,8 +740,8 @@ def construir_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _cmd_arquivo(caminho: str) -> int:
-    info = arquivo(caminho)
+def _cmd_arquivo(caminho: str, conn: sqlite3.Connection) -> int:
+    info = arquivo(caminho, conn=conn)
     if not info["encontrado"]:
         print(f"(arquivo nao indexado: {info['rel']})", file=sys.stderr)
         return 1
@@ -692,18 +753,23 @@ def _cmd_arquivo(caminho: str) -> int:
     return 0
 
 
-def _cmd_status(conn: sqlite3.Connection) -> str:
+def _cmd_status(conn: sqlite3.Connection, corpus: Corpus) -> str:
     arquivos = _contar(conn, "arquivos")
     if not arquivos:
-        return f"indice vazio ({BANCO}). Rode: python scripts/rag.py indexar"
+        return f"indice vazio ({corpus.banco()}). Rode: python scripts/rag.py indexar"
     ultima = _meta_ler(conn, "ultima_indexacao") or "nunca"
     return f"{_contar(conn, 'chunks')} chunks de {arquivos} arquivos; ultima indexacao: {ultima}"
 
 
+def _corpus_do_cli(args: argparse.Namespace) -> Corpus:
+    return Corpus.descobrir(Path(args.raiz) if args.raiz else RAIZ)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = construir_parser().parse_args(argv)
+    corpus = _corpus_do_cli(args)
     if args.comando == "indexar":
-        resultado = indexar(total=args.total)
+        resultado = indexar(corpus, total=args.total)
         mudou = any(
             resultado[chave] for chave in ("novos", "atualizados", "removidos")
         )
@@ -716,14 +782,14 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.comando == "buscar":
         hits = buscar(" ".join(args.consulta), limite=args.limite, tipo=args.tipo,
-                      preferir_corpo=args.full)
+                      preferir_corpo=args.full, conn=_abrir(corpus))
         if args.json:
             print(json.dumps(hits, ensure_ascii=False, indent=2))
         else:
             print(formatar_hits(hits, texto_completo=args.full))
         return 0 if hits else 1
     if args.comando == "mapa":
-        conn = _conectar()
+        conn = _abrir(corpus)
         if args.json:
             linhas = conn.execute("SELECT rel, tipo, linhas FROM arquivos").fetchall()
             print(json.dumps({"chunks": _contar(conn, "chunks"),
@@ -733,8 +799,8 @@ def main(argv: list[str] | None = None) -> int:
             print(mapa(conn))
         return 0
     if args.comando == "arquivo":
-        return _cmd_arquivo(args.caminho)
-    print(_cmd_status(_conectar()))
+        return _cmd_arquivo(args.caminho, _abrir(corpus))
+    print(_cmd_status(_abrir(corpus), corpus))
     return 0
 
 

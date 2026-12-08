@@ -96,6 +96,12 @@ git) e é derivado: apagar e rodar `indexar --total` devolve o mesmo.
 Rode `indexar` de novo depois de mexer em código; o índice velho não esconde
 nada, só devolve linha errada.
 
+**Outro repo:** `--raiz ~/GitHub/aya-perfil` aponta o corpus e o banco para
+lá (o banco é `<raiz>/.aya/rag.db`, nunca compartilhado). Sem `aya/`, o pacote
+é descoberto pela pasta de nível superior que tem `*.py` — `aya_personal/`
+entra como código, `tests/` como teste, `docs/` como doc. Vale para o repo do
+perfil, que usa o mesmo script sem cópia.
+
 **Verificação é no fim, uma vez.** Enquanto você edita, não rode a suíte (nem o
 `ruff`/`mypy` inteiros): isso é a parte lenta e não acha nada que a rodada final
 não ache. Termine a mudança, rode os três **uma vez** e commite. Rodada extra se

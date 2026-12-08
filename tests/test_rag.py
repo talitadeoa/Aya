@@ -165,6 +165,51 @@ def test_ranking_nome_vence_corpo_e_codigo_vence_teste(tmp_path):
         conn.close()
 
 
+def test_corpus_descobre_pacote_de_fora_do_motor(tmp_path):
+    """Um repo de perfil nao tem `aya/`: a descoberta acha o pacote pelo conteudo."""
+    rag = _modulo()
+    pacote = tmp_path / "aya_personal"
+    (pacote / "career").mkdir(parents=True)
+    (pacote / "career" / "score.py").write_text(
+        '''"""Rubrica de score do perfil."""
+
+
+def score_job(texto: str) -> int:
+    """Pontua pela rubrica."""
+    return len(texto)
+''',
+        encoding="utf-8",
+    )
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_score.py").write_text(
+        "def test_score():\n    assert True\n", encoding="utf-8"
+    )
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "perfil.md").write_text(
+        "# Perfil\n\n## O que e\n\nDado e configuracao.\n", encoding="utf-8"
+    )
+    corpus = rag.Corpus.descobrir(tmp_path)
+    assert "aya_personal" in corpus.codigo and "tests" not in corpus.codigo
+    assert corpus.docs == ("docs",) or "docs" in corpus.docs
+    assert corpus.banco() == (tmp_path / ".aya" / "rag.db").resolve()
+
+    conn = rag._conectar(corpus.banco())
+    try:
+        resultado = rag.indexar(corpus, total=True, conn=conn)
+        assert resultado["arquivos"] == 3
+        tipos = {
+            row["rel"]: row["tipo"]
+            for row in conn.execute("SELECT rel, tipo FROM arquivos").fetchall()
+        }
+        assert tipos["aya_personal/career/score.py"] == "codigo"
+        assert tipos["tests/test_score.py"] == "teste"
+        assert tipos["docs/perfil.md"] == "doc"
+        hits = rag.buscar("score_job", conn=conn)
+        assert hits[0]["simbolo"] == "score_job"
+    finally:
+        conn.close()
+
+
 def test_ranking_doc_por_titulo(tmp_path):
     rag = _modulo()
     raiz = _repo(tmp_path)
