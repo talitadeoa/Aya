@@ -246,9 +246,9 @@ arquivos de teste no motor). O motor foi podado (`0767732 test: poda a suite`),
 mas o `test` dele **não importa `aya_personal`** — ele está verde porque nunca
 exercita o caso "perfil instalado", que é onde o perfil diverge.
 
-O sintoma já apareceu: `test_automation_builder.py` **só existe no perfil** e
-o `test` do motor verdes enquanto o `lint` do perfil estava vermelho
-(2026-12-07). É a mesma classe de drift da 2.7 original, do outro lado.
+O sintoma já apareceu: `test_automation_builder.py` **só existe no perfil**;
+em 2026-12-07 o `test` do motor ficou verde enquanto o `lint` do perfil estava
+vermelho. É a mesma classe de drift da 2.7 original, do outro lado.
 
 **Conclusão da ordem:** *teste que prova módulo do motor sai do perfil e vai
 para o motor*, com a fixture de perfil como caso separado. Isso é barato,
