@@ -19,7 +19,8 @@ Leia antes de editar:
 - `aya/agent/tools/shell.py` — ferramenta bash.
 - `aya/controller/initiative.py` — loop proativo e lembretes.
 - `aya/controller/voice.py` — loop contínuo de voz (também dispara lembretes).
-- `aya/memory/store.py` — SQLite (schema v13), tabela `reminders`.
+- `aya/memory/store.py` — SQLite (schema v14), tabela `reminders`. O número
+  real sai de `store.SCHEMA_VERSION`; não escreva "vN" em outro lugar.
 - `aya/config/models.py` — `ProactiveConfig` e `AgentConfig`.
 - `tests/test_memory.py`, `tests/test_proactive.py`, `tests/test_turns_events.py` — padrão de teste.
 
@@ -27,7 +28,7 @@ Leia antes de editar:
 
 1. **Não faça commit nem push.** Deixe o diff para revisão.
 2. O working tree já tem alterações não commitadas em `README.md`, `config.py`,
-   `modes.py`, `textual_app.py`, `textual_render.py`, `tests/` e `uv.lock`.
+   `modes.py`, `textual_app.py`, `textual_render.py` e `tests/`.
    **Não reverta, não reformate e não toque** nesses arquivos além do estritamente
    necessário para a Tarefa 1.2.
 3. Comentários e mensagens de UI em português, seguindo o estilo do repo

@@ -20,7 +20,7 @@
 | **F0.1** | `scripts/checar_camadas.py` + `tests/test_camadas.py` | grafo por `ast` (import tardio incluido), 5 excecoes com motivo; a violacao real (`memory -> controller`) foi corrigida por injecao (`DailyMemory(mode_label=...)`) |
 | **F0.2** | `scripts/checar_tamanho.py` + `scripts/baseline-tamanho.toml` + `tests/test_tamanho.py` | cresce = falha; encolhe = pede `--atualizar`; ja pegou uma funcao de 69 linhas nova |
 | **F0.3** | `tests/perfil_de_teste.py` + `tests/com_perfil/` + job `perfil` no CI | persona, tool, skill, rotina, automacao, comando, mixin, rota e `config_models` exercitados |
-| **F0.4** | `AGENTS.md`, `docs/prompt-correcoes.md` | schema v13 (era v11/v5/v4), mapa do `serve/` e do `commands.py`, CI com os dois guardas |
+| **F0.4** | `AGENTS.md`, `docs/prompt-correcoes.md` | schema correto (hoje `SCHEMA_VERSION` = 14; na epoca v13), mapa do `serve/` e do `commands.py`, CI com o guarda de camadas |
 | **F1.1** | `aya/serve/rotas/` (`__init__` = router, `nucleo`/`agente`/`automacoes`/`voz` = tabelas) | entregue e commitado (6 arquivos em `git ls-files`); `server.py` chama `rotas_mod.despachar` em 2 pontos |
 | **F1.2** | middleware em `rotas._executar` | `ErroHttp` (rota sabe) + tabela `ValueError`/`KeyError`/`RuntimeError`/`NotImplementedError`; `Ctx.alvo` mata os `RuntimeError("este motor nao tem X")` na borda |
 | **F1.3** | `aya/serve/target.py` | `Target`, `_opcional`, `_aguardar` fora do `server.py` |
@@ -54,7 +54,7 @@ fonte.
 ## Por que refatorar
 
 O problema da Aya **nao e falta de teste nem de disciplina** — a suite cobre
-~995 casos hoje, o lint e o mypy estao verdes e os invariantes estao escritos em
+os testes passam, o lint e o mypy estao verdes e os invariantes estao escritos em
 `AGENTS.md`. O problema e **forma**: funcionalidades novas entram sempre nos
 mesmos tres ou quatro arquivos e cada uma cobra uma linha de acoplamento
 manual.
@@ -156,8 +156,10 @@ se existir um perfil de teste que exercite a extracao.
 
 Corrigir na mesma passada (achados reais):
 
-- `docs/prompt-correcoes.md` diz "schema v4"; o real e **v13** (`store.py:20`).
-- `AGENTS.md:76` diz "schema v11" e `AGENTS.md:287` diz "v5/v6"; real e 13.
+- `docs/prompt-correcoes.md` dizia "schema v4"; o real era **v13** na epoca (hoje
+  `store.SCHEMA_VERSION` = 14). Corrigido; o numero sai do codigo, nunca da prosa.
+- `AGENTS.md` dizia "schema v11" e "v5/v6"; o schema e um so, o de
+  `store.SCHEMA_VERSION`.
 - `AGENTS.md` cita `capabilities.orchestrator_base`; o simbolo real e
   `orchestrator_class` / `build_orchestrator` — conferir e alinhar.
 
@@ -467,7 +469,7 @@ Medidas no inicio e no fim, com o mesmo script (`scripts/checar_tamanho.py`):
 | Metodos do `app.py` | 53 repasses | 0 repasses manuais |
 | Maior funcao | 345 (`do_POST`) | < 60 |
 | Arquivos acima de 500 linhas | 20 | < 5 |
-| Testes | ~995 | nunca cai (numero no CI, nao aqui) |
+| Testes | contagem do CI (nao escrever aqui) | nunca cai |
 | `ruff` / `mypy` | verdes | verdes em todo PR |
 | Suite com perfil | nao existe | job proprio no CI |
 
