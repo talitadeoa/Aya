@@ -393,80 +393,21 @@ def parse_pending_intent(text: str) -> PendingIntent | None:
     # "cria o projeto X e coloca a tarefa Y": duas intencoes numa frase. O
     # projeto nasce com o item dentro, senao a pessoa cria o projeto e o item
     # se perde (e o modelo inventa um `add` em projeto que ainda nao existe).
-    cadeia = _CHAIN_RE.search(raw)
-    if cadeia and criar and projeto:
-        cabeca = raw[: cadeia.start()]
-        cauda = raw[cadeia.end() :]
-        nome_c = _nome_do_projeto(cabeca)
-        item_c = _ADD_VERB_RE.sub("", "adiciona " + cauda, count=1)
-        item_c = _limpar_item(item_c)
-        if nome_c and item_c:
-            return PendingIntent(
-                action="project_add",
-                projeto=nome_c,
-                texto=item_c,
-                descricao=_descricao_do_projeto(cabeca, nome_c),
-            )
+    cadeia = _intencao_de_projeto_e_item(raw, criar=criar, tem_projeto=bool(projeto))
+    if cadeia is not None:
+        return cadeia
 
     # Renomear/apagar/criar projeto: o alvo e' o nome, e o verbo decide o que
     # fazer. So' quando o verbo aponta para o **projeto** ("cria o projeto
     # site"); "adiciona X no projeto aya" e' `add`, checado mais abaixo.
     if (projeto or plural) and not falando_do_item and _PROJECT_HEAD_RE.match(raw):
-        nomes = _nomes_dos_projetos(raw, plural=plural is not None)
-        nome = nomes[0] if nomes else ""
-        # "renomeia o projeto site para blog": edicao, nao criacao.
-        if nome and _EDIT_VERB_RE.match(raw):
-            novo_match = _NOVO_RE.search(raw)
-            if novo_match:
-                novo = novo_match.group(1).strip(" ,.;:-\"'“”")
-                if novo and novo.lower() != nome.lower():
-                    return PendingIntent(action="project_edit", projeto=nome, novo=novo)
-        if nome and remover:
-            if len(nomes) > 1:
-                return PendingIntent(action="project_remove", projeto=nome, projetos=nomes)
-            return PendingIntent(action="project_remove", projeto=nome)
-        if nome and criar:
-            return PendingIntent(
-                action="project_add",
-                projeto=nome,
-                descricao=_descricao_do_projeto(raw, nome),
-            )
+        return _intencao_so_de_projeto(raw, plural=plural is not None, remover=remover, criar=criar)
 
     # Editar item: verbo de edicao + alvo + "para X". O destino e' o resto.
     if _EDIT_VERB_RE.match(raw):
-        novo_match = _NOVO_RE.search(raw)
-        if novo_match:
-            # O alvo e' o que ficou entre o verbo e o "para X".
-            cabeca = raw[: novo_match.start()]
-            id_alvo, texto_alvo = _pendencia_alvo(cabeca)
-            novo = novo_match.group(1).strip(" ,.;:-\"'“”")
-            # "... para o projeto blog": mudar de projeto, nao de texto. O
-            # projeto citado **antes** do "para" e' a origem (verbo "mover").
-            projeto_destino = _projeto_do_pedido(novo) or _projeto_apos_para(novo)
-            if projeto_destino:
-                origem = ""
-                if re.match(r"^\s*(?:aya[,\s]+)?(?:move|mover|mova)\b", raw, re.I):
-                    origem = _projeto_no_inicio(cabeca)
-                    if origem:
-                        texto_alvo = _sem_projeto_no_texto(texto_alvo)
-                return PendingIntent(
-                    action="move",
-                    id=id_alvo,
-                    texto=texto_alvo,
-                    projeto=projeto_destino,
-                    escopo=origem,
-                )
-            # "... de <texto> para ...": o alvo vem depois do "de"/"da".
-            if not id_alvo and not texto_alvo:
-                achado = re.search(
-                    r"\b(?:de|da|do)\s+[\"“']?(.+?)[\"“']?\s*$", cabeca, re.IGNORECASE
-                )
-                if achado:
-                    texto_alvo = achado.group(1).strip(" ,.;:-\"'“”")
-            if (id_alvo or texto_alvo) and novo:
-                return PendingIntent(
-                    action="edit", id=id_alvo, texto=texto_alvo, novo=novo
-                )
+        editado = _intencao_de_editar_item(raw)
+        if editado is not None:
+            return editado
 
     identificador, alvo_texto = _pendencia_alvo(raw)
     # Sem o substantivo da colecao, so' passa o verbo que nao tem outro
@@ -490,20 +431,121 @@ def parse_pending_intent(text: str) -> PendingIntent | None:
             action="done", id=identificador, texto=alvo_texto, escopo=escopo
         )
     if _ADD_VERB_RE.match(raw):
-        resto = _limpar_item(_ADD_VERB_RE.sub("", raw, count=1))
-        projeto_item = _projeto_do_pedido(raw) or _projeto_no_inicio(raw)
-        # "no projeto doutorado: enviar prova": os dois-pontos separam o nome
-        # do item (a frase ditou primeiro o projeto e depois a tarefa).
-        if ":" in projeto_item:
-            nome_p, _, extra = projeto_item.partition(":")
-            projeto_item = nome_p.strip()
-            if extra.strip() and not resto:
-                resto = _limpar_item(extra)
-        if projeto_item:
-            resto = _sem_projeto_no_texto(resto)
-            resto = _sem_projeto_nome_no_texto(resto, projeto_item)
-        if resto:
-            return PendingIntent(action="add", texto=resto, projeto=projeto_item)
+        return _intencao_de_adicionar(raw)
+    return None
+
+
+def _intencao_de_adicionar(raw: str) -> PendingIntent | None:
+    """``add``: o texto do item e, se houver, o projeto de destino."""
+    resto = _limpar_item(_ADD_VERB_RE.sub("", raw, count=1))
+    projeto_item = _projeto_do_pedido(raw) or _projeto_no_inicio(raw)
+    # "no projeto doutorado: enviar prova": os dois-pontos separam o nome do
+    # item (a frase ditou primeiro o projeto e depois a tarefa).
+    if ":" in projeto_item:
+        nome_p, _, extra = projeto_item.partition(":")
+        projeto_item = nome_p.strip()
+        if extra.strip() and not resto:
+            resto = _limpar_item(extra)
+    if projeto_item:
+        resto = _sem_projeto_no_texto(resto)
+        resto = _sem_projeto_nome_no_texto(resto, projeto_item)
+    if not resto:
+        return None
+    return PendingIntent(action="add", texto=resto, projeto=projeto_item)
+
+
+def _intencao_de_projeto_e_item(
+    raw: str, *, criar: bool, tem_projeto: bool
+) -> PendingIntent | None:
+    """"cria o projeto X e coloca a tarefa Y": projeto com item dentro.
+
+    O projeto nasce com o item junto, senao a pessoa cria o projeto e o item se
+    perde (e o modelo inventa um `add` em projeto que ainda nao existe).
+    """
+    cadeia = _CHAIN_RE.search(raw)
+    if not (cadeia and criar and tem_projeto):
+        return None
+    cabeca = raw[: cadeia.start()]
+    cauda = raw[cadeia.end() :]
+    nome_c = _nome_do_projeto(cabeca)
+    item_c = _limpar_item(_ADD_VERB_RE.sub("", "adiciona " + cauda, count=1))
+    if not (nome_c and item_c):
+        return None
+    return PendingIntent(
+        action="project_add",
+        projeto=nome_c,
+        texto=item_c,
+        descricao=_descricao_do_projeto(cabeca, nome_c),
+    )
+
+
+def _intencao_so_de_projeto(
+    raw: str, *, plural: bool, remover: bool, criar: bool
+) -> PendingIntent | None:
+    """Renomear/apagar/criar **projeto**: o alvo e' o nome, o verbo decide.
+
+    So' quando o verbo aponta para o projeto ("cria o projeto site");
+    "adiciona X no projeto aya" e' `add` e nao passa por aqui.
+    """
+    nomes = _nomes_dos_projetos(raw, plural=plural)
+    nome = nomes[0] if nomes else ""
+    if not nome:
+        return None
+    # "renomeia o projeto site para blog": edicao, nao criacao.
+    if _EDIT_VERB_RE.match(raw):
+        novo_match = _NOVO_RE.search(raw)
+        if novo_match:
+            novo = novo_match.group(1).strip(" ,.;:-\"'“”")
+            if novo and novo.lower() != nome.lower():
+                return PendingIntent(action="project_edit", projeto=nome, novo=novo)
+    if remover:
+        if len(nomes) > 1:
+            return PendingIntent(action="project_remove", projeto=nome, projetos=nomes)
+        return PendingIntent(action="project_remove", projeto=nome)
+    if criar:
+        return PendingIntent(
+            action="project_add",
+            projeto=nome,
+            descricao=_descricao_do_projeto(raw, nome),
+        )
+    return None
+
+
+def _intencao_de_editar_item(raw: str) -> PendingIntent | None:
+    """Editar item: verbo de edicao + alvo + "para X" (texto ou projeto).
+
+    "... para o projeto blog" muda o **projeto** (``move``); o resto muda o
+    **texto** (``edit``). O projeto citado antes do "para" e' a origem quando o
+    verbo e' "mover".
+    """
+    novo_match = _NOVO_RE.search(raw)
+    if not novo_match:
+        return None
+    # O alvo e' o que ficou entre o verbo e o "para X".
+    cabeca = raw[: novo_match.start()]
+    id_alvo, texto_alvo = _pendencia_alvo(cabeca)
+    novo = novo_match.group(1).strip(" ,.;:-\"'“”")
+    projeto_destino = _projeto_do_pedido(novo) or _projeto_apos_para(novo)
+    if projeto_destino:
+        origem = ""
+        if re.match(r"^\s*(?:aya[,\s]+)?(?:move|mover|mova)\b", raw, re.I):
+            origem = _projeto_no_inicio(cabeca)
+            if origem:
+                texto_alvo = _sem_projeto_no_texto(texto_alvo)
+        return PendingIntent(
+            action="move",
+            id=id_alvo,
+            texto=texto_alvo,
+            projeto=projeto_destino,
+            escopo=origem,
+        )
+    # "... de <texto> para ...": o alvo vem depois do "de"/"da".
+    if not id_alvo and not texto_alvo:
+        achado = re.search(r"\b(?:de|da|do)\s+[\"“']?(.+?)[\"“']?\s*$", cabeca, re.IGNORECASE)
+        if achado:
+            texto_alvo = achado.group(1).strip(" ,.;:-\"'“”")
+    if (id_alvo or texto_alvo) and novo:
+        return PendingIntent(action="edit", id=id_alvo, texto=texto_alvo, novo=novo)
     return None
 
 
