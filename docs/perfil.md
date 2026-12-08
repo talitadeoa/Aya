@@ -66,13 +66,14 @@ registra `Capability(...)` com as partes que dependem de código:
 |---|---|
 | `personas` / `aliases` | modos extras e sinônimos falados |
 | `tools` | ferramentas do agente (`build_tools` agrega) |
-| `commands` | comandos de barra (`/ajuda` e paleta do web) |
+| `commands` | comandos de barra (`/ajuda` e paleta do web); o corpo é um handler `(motor, argumento)`, não um método de mixin |
 | `skills` | descritores do painel |
 | `routines` | rotinas contínuas do painel |
 | `automations` | agenda declarada (semente da tabela `automations`) |
+| `briefing_specs` | conteúdo dos briefings por id de automação (`cfg -> BriefingSpec`); o motor executa reserva, janela, entrega e `record_run` |
 | `views` | telas do web do perfil + o `.js` servido em `/static/` (pendências **não** entram: a tela delas é do núcleo) |
 | `pending_label` | como a instalação chama a coleção de pendências/tarefas; habilita a ferramenta `anotar_pendencia` (o núcleo só tem o mecanismo) |
-| `mixins` | mixins extras do `Orchestrator` |
+| `mixins` | mixins extras do `Orchestrator` (legado: mecanismo deve migrar para o motor; ver `docs/plans/2026-12-07-refatoracao-organizacao.md`) |
 | `roles` | frases do bloco "o que está instalado" do prompt |
 | `config_models` | schema (`BaseModel`) de cada seção de config do perfil |
 

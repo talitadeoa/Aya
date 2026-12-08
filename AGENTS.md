@@ -18,15 +18,37 @@ pessoa não vivem aqui: entram por um *perfil* (`profile.toml` + pacote Python
 que registra `Capability`). O núcleo nunca importa o pacote do perfil — ver
 `aya/capabilities.py` e `docs/perfil.md`.
 
+**A doutrina: motor = mecanismo; perfil = dado e configuração.** O motor tem o
+ciclo de vida (agendar, reservar, executar, entregar, registrar); o perfil tem
+o conteúdo (textos, seções, schemas, vocabulário). Código de mecanismo que mora
+no perfil é dívida: migra para o motor como serviço genérico que executa uma
+declaração. O plano dessa inversão está em
+`docs/plans/2026-12-07-refatoracao-organizacao.md`.
+
 **Pendências são do núcleo, de propósito.** Projetos e tarefas todo mundo tem.
 `aya/pendencias/` é o pacote (arquivo `.md` como fonte, banco para o despacho,
-executor por projeto), `aya/controller/pendencias.py` é o serviço e
+executor plugável — hoje só o `pi`), `aya/controller/pendencias.py` é o serviço e
 `aya/serve/rotas/pendencias.py` serve `/pendencias/*` com alias `/backlog/*`.
 O que é de perfil é o **vocabulário** (`Capability.pending_label`) e a persona —
 nada do backend, **nem a tela**: o card do aside e a view `#pendencias` vêm de
 `aya/serve/static/pendencias.js`, que o `index.html` importa em
 `carregarPendencias()`. Sem perfil, a tela continua inteira (só o rótulo é o
 padrão do núcleo).
+
+**O despacho das pendências é plugável (`Executor`).** Pendências são do motor
+— a coleção, a tela, as rotas e o banco existem com ou sem perfil. Quem
+implementa o item é um `Executor` (`aya/pendencias/executor.py`): hoje só o
+`pi` (`PiExecutor`, ligado por `[pi] enabled`). O `BacklogJob` não conhece
+binário, modelo nem `--thinking`; ele monta o prompt, faz clone/commit/push/PR
+(ou recolhe a pasta) e entrega o texto ao executor, que devolve `ok/text/error`.
+Sem executor instalado, listar, sincronizar e editar continuam funcionando; só o
+despacho falha, com `SEM_EXECUTOR` dizendo o que ligar. Um harness novo
+implementa o mesmo contrato (`nome`, `disponivel()`, `com_workspace(raiz)`,
+`executar(prompt, workspace, thinking=...)`) e é injetado via
+`BacklogJob(executor=...)` — não precisa importar o pacote do `pi`.
+
+Isso é o oposto de mover o banco de pendências para o perfil: o motor tem o
+mecanismo, o ambiente fornece o executor.
 
 ## Comandos
 
@@ -66,7 +88,8 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 |---|---|
 | `aya/cli.py`, `cli_parser.py`, `cli_commands.py`, `cli_integrations.py`, `cli_runtime.py`, `cli_serve.py` | entrada, subcomandos, bootstrap |
 | `aya/config/` | modelo de config (pydantic), env `AYA_*`, migração legada, template TOML, `Config.extras` |
-| `aya/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, telas, rotas, mixins, roles, `config_models` |
+| `aya/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, `briefing_specs`, telas, rotas, mixins, roles, `config_models` |
+| `aya/control/briefing.py` | briefing declarado: `BriefingSpec`/`BriefingResultado`, `compor()`, `executar()` (reserva, janela, entrega e `record_run`) e `spec_do_perfil()` |
 | `aya/profile.py` | `profile.toml` (pasta do perfil) e `aya profile show/dir/export/import` |
 | `aya/identity.py` | `AGENT_NAME` ("Aya") e `interface.user_name` — o repo não sabe o nome de ninguém |
 | `aya/roles.py` | bloco adaptativo do prompt ("o que está instalado") |
@@ -80,13 +103,13 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 | `aya/controller/prompt.py` | prompt em camadas (`SystemPrompt.static` + `dynamic`) |
 | `aya/controller/modes.py` | personas/modos (`PERSONAS`: só `assistente` no núcleo) |
 | `aya/controller/commands.py` + `command_catalog.py` | comandos de barra e o catálogo que alimenta `/ajuda`, `GET /commands` e a paleta do web |
-| `aya/controller/initiative.py` | lembretes, check-in e o laço proativo |
 | `aya/controller/initiative.py` | lembretes, check-in e o laço proativo (`_proactive_loop`) |
 | `aya/controller/memory.py`, `routines.py` | consolidação diária e sonho; gate único das rotinas |
 | `aya/controller/proactive.py` | regras puras: parse de lembrete em português, quiet hours, saudação (sem laço) |
 | `aya/controller/automation_builder.py` | frase -> automação: slots (dia/hora/skill/entrega), confiança por regra, gravação em `automations`; o perfil acrescenta alvos por `register_targets` |
-| `aya/controller/scheduler.py` | agendador único: lê `automations`, chama o handler (`_AUTOMATION_METHODS`), faz retry e notifica falha; as `user:*` vão pela coluna `skill` via `user_skill_method` |
-| `aya/controller/pendencias.py` | serviço das pendências (`Orchestrator.pending_create`/`pending_edit`) |
+| `aya/controller/scheduler.py` | agendador único: resolve a `BriefingSpec` do perfil antes do registry, lê `automations`, chama o handler (`_AUTOMATION_METHODS`), faz retry e notifica falha; as `user:*` vão pela coluna `skill` via `user_skill_method` |
+| `aya/controller/pendencias.py` | serviço das pendências (`Orchestrator.pending_create`/`pending_edit`) e o ciclo de vida do executor |
+| `aya/pendencias/executor.py` | executor plugável do despacho (`Executor`, `PiExecutor`): sem ele a coleção lista e edita, só o despacho falha |
 | `aya/memory/store.py` | SQLite (`aya.db`, schema **v14**). Tabelas: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `pending_items`, `routines` |
 | `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
 | `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
@@ -230,6 +253,14 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 - **Nova rota do painel:** `aya/serve/control_api.py` + o método em
   `aya/control/center.py`. Toda `/control/api/*` exige `AYA_CONTROL_TOKEN`; o
   teste entra num vizinho de `tests/test_control_*.py`.
+- **Novo briefing do perfil:** o perfil publica
+  `Capability.briefing_specs[id] = fabrica(cfg) -> BriefingSpec` (abertura,
+  seções, rodapé, gate, canal, `prompt_nota`). O motor executa tudo: gate
+  `enabled`, `claim_meta` do slot, relógio entre tentativas, composição,
+  entrega e `record_run` (`aya/control/briefing.py`). O `scheduler` resolve a
+  spec **antes** do registry de métodos. **Não se cria mixin** — mixin é
+  mecanismo no perfil, e vai contra a doutrina. O `BriefingSpec` é dado puro:
+  não pode importar o pacote do perfil (as seções recebem o motor).
 - **Novo comando de barra (do núcleo):** adicione o `elif` em
   `controller/commands.py::_handle_command` **e** o `Command(...)` em
   `controller/command_catalog.py` (de lá saem a ajuda, `GET /commands` e a
@@ -347,6 +378,18 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   `docs/historico/` (contrato em `docs/historico/README.md`) e atualizar quem
   citava. `docs/README.md` classifica referência viva, plano e histórico — o link
   tem de existir no disco.
+- **`checar_tamanho.py --atualizar` só baixa teto.** Função congelada que
+  cresceu continua no teto antigo e o script sai 1: subir é decisão explícita
+  (`--atualizar --aceitar-crescimento`), nunca efeito colateral de rodar o
+  atualizador. Achatar o baseline para "deixar o CI verde" esconde exatamente a
+  regressão que o guarda existe para pegar.
+- **`BriefingSpec` é dado puro.** Ele carrega callables, mas não pode importar
+  o pacote do perfil: o motor o consome sem conhecer domínio. Se o spec
+  precisa de dado do perfil, o caminho é a função de seção receber o motor e
+  ler `motor.cfg`/serviços — nunca um import cruzado.
+- **Sem executor não significa sem pendências.** `SEM_EXECUTOR` só derruba o
+  despacho: listar, sincronizar, editar e a tela continuam funcionando. Não
+  transforme "falta executor" em 503 na coleção inteira.
 
 ## Testes
 
@@ -355,13 +398,21 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 - `pytest` com `asyncio_mode = "auto"`; use `tmp_path` para dados e fakes para
   rede/provedor. A suíte não toca microfone, rede nem baixa modelos.
 - Padrões úteis: `tests/test_pendencias_motor.py` (despacho ao `pi` ponta a
-  ponta, com fakes), `tests/test_capabilities.py` (mecanismo das capacidades),
+  ponta, com fakes), `tests/test_briefing_contrato.py` (mecanismo do briefing
+  isolado) e `tests/test_briefing_declarativo.py` (pelo scheduler, com spec de
+  perfil), `tests/test_capabilities.py` (mecanismo das capacidades),
   `tests/test_perfil_descoberta.py` (entry point × `AYA_PROFILE`),
-  `tests/test_camadas.py` (a seta única, por AST), `tests/test_cli.py` (parser e
-  despacho), `tests/test_proactive.py` (laço proativo) e `tests/com_perfil/`
+  `tests/test_camadas.py` (a seta única, por AST), `tests/test_tamanho.py` (o
+  baseline de tamanho, mesma função do script), `tests/test_docs.py` (caminho
+  citado na doc existe), `tests/test_cli.py` (parser e despacho),
+  `tests/test_proactive.py` (laço proativo) e `tests/com_perfil/`
   (o app com uma capacidade instalada de verdade). A fixture de perfil limpa o
   cache (`capabilities.clear()` + `reset_loaded()`), senão um teste enxerga o
   perfil do anterior.
+- **Guarda de tamanho:** `tests/test_tamanho.py` roda a mesma verificação de
+  `scripts/checar_tamanho.py`, e o CI executa o script no job `lint`. O
+  baseline em `scripts/baseline-tamanho.toml` é o passivo congelado; a
+  contagem de itens sai do script, não da doc.
 - A fixture `sem_perfil_instalado` (autouse) desliga o perfil: a suíte prova o
   núcleo genérico. Onde o teste precisa de domínio, ele instala uma capacidade de
   teste (`tests/agenda_de_teste.py`, `tests/rotinas_de_teste.py`,
