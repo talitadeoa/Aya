@@ -77,20 +77,24 @@ O CI (`.github/workflows/ci.yml`) instala as deps e roda `pytest`, `ruff check
 aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
 **Encontrar coisa no repo: `scripts/rag.py`.** Antes de varrer arquivos por
-assunto, consulte o índice — ele ranqueia por símbolo, não por `grep`:
+assunto, consulte o índice — ele ranqueia por símbolo e por seção de doc, não
+por `grep`:
 
 ```bash
 .venv/bin/python scripts/rag.py indexar            # incrementa (hash por arquivo)
 .venv/bin/python scripts/rag.py buscar "claim_meta"   # nome, assinatura e corpo
 .venv/bin/python scripts/rag.py buscar "permissao telegram" -n 3 --tipo teste
+.venv/bin/python scripts/rag.py buscar "doutrina" --tipo doc
 .venv/bin/python scripts/rag.py arquivo aya/control/briefing.py
 .venv/bin/python scripts/rag.py mapa               # módulos, tamanhos, símbolos
 ```
 
-O banco fica em `.aya/rag.db` (ignorado pelo git) e é derivado: apagar e rodar
-`indexar --total` devolve o mesmo. `tests/test_rag.py` cobre colheita, incremento
-e ordenação. Rode `indexar` de novo depois de mexer em código; o índice velho
-não esconde nada, só devolve linha errada.
+Corpus: `aya/`, `scripts/`, `tests/` (símbolos) e `AGENTS.md`/`README.md`/
+`docs/` (uma entrada por seção). O banco fica em `.aya/rag.db` (ignorado pelo
+git) e é derivado: apagar e rodar `indexar --total` devolve o mesmo.
+`tests/test_rag.py` cobre colheita, incremento, corte de seção e a ordenação.
+Rode `indexar` de novo depois de mexer em código; o índice velho não esconde
+nada, só devolve linha errada.
 
 **Verificação é no fim, uma vez.** Enquanto você edita, não rode a suíte (nem o
 `ruff`/`mypy` inteiros): isso é a parte lenta e não acha nada que a rodada final

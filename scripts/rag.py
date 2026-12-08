@@ -1,9 +1,9 @@
-"""RAG do repo para agents: indice FTS5 de simbolos Python.
+"""RAG do repo para agents: indice FTS5 de simbolos Python e secoes de doc.
 
 O `SecondBrainIndex` (`aya/secondbrain/index.py`) indexa notas `.md` e nao entra
 no codigo. Este script e o indice de *desenvolvimento*, para quem escreve a
-Aya: chunk por simbolo (AST), busca lexical com tier + bm25, offline e sem
-dependencia nova.
+Aya: chunk por simbolo (AST) e por secao de Markdown, busca lexical com tier +
+bm25, offline e sem dependencia nova.
 
 Todo agent consegue usar so com bash -- nao precisa de MCP nem servidor:
 
@@ -11,6 +11,7 @@ Todo agent consegue usar so com bash -- nao precisa de MCP nem servidor:
     python scripts/rag.py indexar --total         # reconstroi do zero
     python scripts/rag.py buscar "claim_meta"
     python scripts/rag.py buscar "permissao telegram" --tipo teste -n 3
+    python scripts/rag.py buscar "doutrina" --tipo doc
     python scripts/rag.py buscar "briefing" --full   # com o trecho do corpo
     python scripts/rag.py arquivo aya/control/briefing.py
     python scripts/rag.py mapa
@@ -19,10 +20,12 @@ Todo agent consegue usar so com bash -- nao precisa de MCP nem servidor:
 O banco fica em `.aya/rag.db` (ignorado pelo git). O indice e derivado:
 apagar o arquivo e rodar `indexar --total` devolve o mesmo resultado.
 
-Como a nota e calculada: primeiro o tier (onde o termo casou -- nome de
-simbolo 0, titulo 2, corpo 4; teste soma 1 depois de codigo), depois o
-`bm25` do FTS5 com peso por coluna (simbolo 12, titulo 4, tags 1.5, corpo 1).
-O bm25 so' ordena dentro do tier: chunk curto nao vence por ser curto.
+Como a nota e calculada: a consulta e' primeiro `AND` (todos os termos), com
+`OR` como reserva; depois vem o tier e, dentro dele, o `bm25` do FTS5 com peso
+por coluna (simbolo 12, titulo 4, tags 1.5, corpo 1). O tier e' **onde casou**
+-- metade dos termos no titulo/nome vale 0, metade no corpo vale 3 -- e so'
+entao o tipo (codigo > doc > teste). Chunk curto nao vence por ser curto; um
+titulo de secao que cobre a pergunta vence o codigo que so' a cita no corpo.
 """
 
 from __future__ import annotations
@@ -53,7 +56,8 @@ DOCS = ("AGENTS.md", "README.md", "docs")
 # Pesos das colunas do FTS, na ordem em que foram declaradas (`id` nao conta:
 # e UNINDEXED). Nome de simbolo ranqueia acima de tudo dentro do tier.
 _COLUNAS_FTS = "4.0, 12.0, 1.0, 1.5"  # titulo, simbolo, texto, tags
-_LEGENDA = {"codigo": "codigo", "teste": "teste"}
+_LEGENDA = {"codigo": "codigo", "teste": "teste", "doc": "doc"}
+_RECURSOS = {"codigo": "codigo", "teste": "teste", "doc": "docs"}
 
 _CORPO_MAX = 4000
 _RESUMO_MAX = 200
@@ -61,8 +65,8 @@ _RESUMO_MAX = 200
 
 @dataclass(frozen=True)
 class Chunk:
-    tipo: str  # codigo | teste
-    classe: str  # assinatura | corpo | modulo
+    tipo: str  # codigo | teste | doc
+    classe: str  # assinatura | corpo | modulo | secao
     rel: str
     titulo: str
     linha: int
@@ -245,6 +249,62 @@ def _chunks_textuais(arquivo: Path, rel: str, tipo: str) -> list[Chunk]:
                   resumo=_resumo(origem), tags=rel)]
 
 
+# Cabecalho ATX (`## Titulo`), pulando o que esta dentro de bloco ```.
+_CABECALHO = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+_SECOES_GENERICAS = {"introducao", "introdução", "conteudo", "conteúdo"}
+
+
+def _chunks_de_doc(arquivo: Path, rel: str) -> list[Chunk]:
+    """Um chunk por secao de Markdown: `AGENTS.md` inteiro nao cabe no resultado.
+
+    Bloco de codigo nao abre secao (o `#` de shell nao e cabecalho), mas o
+    conteudo dele fica no texto da secao -- e onde moram os comandos.
+    """
+    try:
+        origem = arquivo.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    modulo = arquivo.stem
+    tags = f"{rel} {modulo} {' '.join(_tokens(modulo))}"
+    pai = ""
+    secao = ""  # titulo atual, com o pai ("Comandos > Testes")
+    buffer: list[str] = []
+    inicio = 1
+    chunks: list[Chunk] = []
+
+    def fechar() -> None:
+        texto = "\n".join(buffer).strip()
+        if texto:
+            chunks.append(
+                Chunk("doc", "secao", rel, secao or modulo, inicio, _truncar(texto),
+                      resumo=_resumo(texto), tags=tags)
+            )
+
+    dentro_de_bloco = False
+    for numero, linha in enumerate(origem.splitlines(), start=1):
+        if linha.lstrip().startswith("```"):
+            dentro_de_bloco = not dentro_de_bloco
+        cabecalho = None if dentro_de_bloco else _CABECALHO.match(linha)
+        if cabecalho:
+            fechar()
+            nivel = len(cabecalho.group(1))
+            titulo = cabecalho.group(2).strip()
+            if nivel == 1:
+                pai = ""
+                secao = titulo
+            elif nivel == 2:
+                pai = titulo
+                secao = titulo
+            else:
+                secao = f"{pai} > {titulo}" if pai else titulo
+            buffer = [linha]
+            inicio = numero
+        else:
+            buffer.append(linha)
+    fechar()
+    return chunks if chunks else _chunks_textuais(arquivo, rel, "doc")
+
+
 def _arquivos_da_raiz(raiz: Path) -> list[Path]:
     arquivos: list[Path] = []
     for nome in CODIGO + TESTES:
@@ -255,11 +315,20 @@ def _arquivos_da_raiz(raiz: Path) -> list[Path]:
                 for arquivo in base.rglob("*.py")
                 if arquivo.is_file() and not (set(arquivo.parts) & IGNORAR_DIR)
             )
-    return sorted(arquivos)
+    docs = [raiz / nome for nome in DOCS[:2]]
+    pasta = raiz / "docs"
+    if pasta.is_dir():
+        docs.extend(pasta.rglob("*.md"))
+    arquivos.extend(arquivo for arquivo in docs if arquivo.is_file())
+    return sorted(set(arquivos))
 
 
 def _tipo_do_rel(rel: str) -> str:
-    return "teste" if rel.startswith("tests/") else "codigo"
+    if rel.startswith("tests/"):
+        return "teste"
+    if rel.startswith("docs/") or rel in DOCS[:2]:
+        return "doc"
+    return "codigo"
 
 
 # ------------------------------------------------------------------ escrita
@@ -304,7 +373,12 @@ def _indexar_arquivo(conn: sqlite3.Connection, arquivo: Path, raiz: Path, agora:
     except OSError:
         return "igual"
     tipo = _tipo_do_rel(rel)
-    chunks = _chunks_do_arquivo(arquivo, rel, tipo) if arquivo.suffix == ".py" else []
+    if arquivo.suffix == ".md":
+        chunks = _chunks_de_doc(arquivo, rel)
+    elif arquivo.suffix == ".py":
+        chunks = _chunks_do_arquivo(arquivo, rel, tipo)
+    else:
+        chunks = []
     with conn:
         _remover_rel(conn, rel)
         for chunk in chunks:
@@ -389,20 +463,42 @@ def _tier(tipo: str, classe: str, simbolo: str, titulo: str, texto: str,
     """Onde o termo casou define o tier; o bm25 so' ordena dentro dele.
 
     O bm25 premia chunk curto, o que faria um teste de 5 linhas vencer o codigo
-    que ele testa. Tier explicito e' deterministico:
-    0 = nome de simbolo, 2 = titulo, 4 = corpo; teste soma 1 depois de codigo.
+    que ele testa. A prioridade e' **onde casou** -- nome/titulo antes do corpo
+    --, e so' depois o tipo (codigo > doc > teste). Cobertura conta: um titulo
+    que casa metade da consulta vence o corpo que casa uma palavra solta.
     """
     alvo = f"{simbolo} {titulo}".casefold()
-    if any(token.casefold() in alvo for token in tokens):
-        base = 0
-    elif any(token.casefold() in (texto or "").casefold() for token in tokens):
-        base = 4
-    elif classe == "modulo":
-        base = 4
+    corpo = (texto or "").casefold()
+    no_titulo = sum(1 for token in tokens if token.casefold() in alvo)
+    no_corpo = sum(1 for token in tokens if token.casefold() in corpo)
+    # Metade para cima: 3 tokens exigem 2 no titulo, nao 1 (uma palavra solta
+    # no nome nao e' o assunto da pergunta).
+    corte = max(1, (len(tokens) + 1) // 2)
+    if no_titulo >= corte:
+        local = 0
+    elif no_corpo >= corte:
+        local = 3
+    elif no_titulo or no_corpo:
+        # Casou metade ou menos: entra, mas depois de quem cobre a consulta.
+        local = 5
     else:
         # Casou so' pelas tags (caminho/modulo): importa, mas depois do corpo.
-        base = 6
-    return base + (1 if tipo == "teste" else 0)
+        local = 7
+    return local * 10 + {"codigo": 0, "doc": 1, "teste": 2}.get(tipo, 3)
+
+
+def _consultar(conn: sqlite3.Connection, match: str, filtro: str,
+               parametros: list[object], limite: int) -> list[dict]:
+    sql = f"""
+        SELECT c.tipo, c.classe, c.rel, c.titulo, c.linha, c.texto, c.simbolo, c.resumo,
+               bm25(chunks_fts, {_COLUNAS_FTS}) AS bruto
+        FROM chunks_fts
+        JOIN chunks c ON c.id = chunks_fts.id
+        WHERE chunks_fts MATCH ?{filtro}
+        ORDER BY bruto ASC
+        LIMIT ?
+    """
+    return [dict(row) for row in conn.execute(sql, [match, *parametros, limite]).fetchall()]
 
 
 def buscar(
@@ -417,29 +513,37 @@ def buscar(
     tokens = _tokens(consulta)
     if not tokens:
         return []
-    match = " OR ".join(f'"{token}"' for token in tokens)
-    parametros: list[object] = [match]
+    # AND primeiro: quem casa todos os termos e' o resultado que a pessoa
+    # procura. So' se faltar (ou faltar doc) cai para OR -- uma consulta em
+    # linguagem natural ("onde fica a doutrina") nao pode sumir por ter uma
+    # palavra que nao existe no codigo.
+    termos = sorted(set(tokens), key=lambda token: token.casefold())
+    and_match = " AND ".join(f'"{token}"' for token in termos)
+    or_match = " OR ".join(f'"{token}"' for token in termos)
     filtro = ""
-    if tipo in {"codigo", "teste"}:
+    parametros: list[object] = []
+    if tipo in _RECURSOS:
         filtro = " AND c.tipo = ?"
         parametros.append(tipo)
-    sql = f"""
-        SELECT c.tipo, c.classe, c.rel, c.titulo, c.linha, c.texto, c.simbolo, c.resumo,
-               bm25(chunks_fts, {_COLUNAS_FTS}) AS bruto
-        FROM chunks_fts
-        JOIN chunks c ON c.id = chunks_fts.id
-        WHERE chunks_fts MATCH ?{filtro}
-        ORDER BY bruto ASC
-        LIMIT 200
-    """
-    hits = [dict(row) for row in conn.execute(sql, parametros).fetchall()]
-    # Assinatura e o que o agent le: dentro do mesmo simbolo ela vem antes do
-    # corpo (mesma linha, mesmo tier, bruto menor).
+    hits = _consultar(conn, and_match, filtro, parametros, 200)
+    if len(hits) < limite:
+        vistos = {(hit["rel"], hit["linha"]) for hit in hits}
+        for hit in _consultar(conn, or_match, filtro, parametros, 200):
+            if (hit["rel"], hit["linha"]) not in vistos:
+                hits.append(hit)
     for hit in hits:
         hit["_tier"] = _tier(hit["tipo"], hit["classe"], hit["simbolo"],
                              hit["titulo"], hit["texto"], tokens)
     hits.sort(key=lambda hit: (hit["_tier"], hit["bruto"]))
     return _deduplicar(hits, limite, preferir_corpo)
+
+
+def _ordenar(hits: list[dict], tokens: list[str], limite: int) -> list[dict]:
+    for hit in hits:
+        hit["_tier"] = _tier(hit["tipo"], hit["classe"], hit["simbolo"],
+                             hit["titulo"], hit["texto"], tokens)
+    hits.sort(key=lambda hit: (hit["_tier"], hit["bruto"]))
+    return hits[:limite]
 
 
 def _deduplicar(hits: list[dict], limite: int, preferir_corpo: bool) -> list[dict]:
@@ -494,44 +598,28 @@ def arquivo(rel: str, conn: sqlite3.Connection | None = None) -> dict:
 def mapa(conn: sqlite3.Connection | None = None) -> str:
     conn = conn or _conectar()
     linhas = conn.execute(
-        "SELECT a.rel, a.tipo, a.linhas, COUNT(c.id) AS assinaturas FROM arquivos a "
-        "LEFT JOIN chunks c ON c.rel = a.rel AND c.classe = 'assinatura' "
+        "SELECT a.rel, a.tipo, a.linhas, COUNT(c.id) AS itens FROM arquivos a "
+        "LEFT JOIN chunks c ON c.rel = a.rel AND c.classe IN ('assinatura', 'secao') "
         "GROUP BY a.rel ORDER BY a.tipo ASC, a.linhas DESC"
     ).fetchall()
     partes: list[str] = []
-    for tipo, titulo in (("codigo", "CODIGO"), ("teste", "TESTES")):
+    for tipo, titulo, unidade in (
+        ("codigo", "CODIGO", "simbolos"),
+        ("teste", "TESTES", "testes"),
+        ("doc", "DOCS", "secoes"),
+    ):
         grupo = [row for row in linhas if row["tipo"] == tipo]
+        if not grupo:
+            continue
         partes.append(f"## {titulo} ({len(grupo)} arquivos)")
         partes.extend(
-            f"- `{row['rel']}` ({row['linhas']} linhas, {row['assinaturas']} simbolos)"
+            f"- `{row['rel']}` ({row['linhas']} linhas, {row['itens']} {unidade})"
             for row in grupo
-        )
-        partes.append("")
-    docs = _arquivos_de_doc()
-    if docs:
-        partes.append(f"## DOCS ({len(docs)} arquivos, busque com grep/rg)")
-        partes.extend(
-            f"- `{doc.relative_to(RAIZ).as_posix()}` ({_linhas(doc)} linhas)" for doc in docs
         )
         partes.append("")
     if not linhas:
         partes.insert(0, "(indice vazio: rode `python scripts/rag.py indexar`)\n")
     return "\n".join(partes)
-
-
-def _arquivos_de_doc() -> list[Path]:
-    docs = [RAIZ / nome for nome in DOCS[:2]]
-    pasta = RAIZ / "docs"
-    if pasta.is_dir():
-        docs.extend(sorted(pasta.rglob("*.md")))
-    return [doc for doc in docs if doc.is_file()]
-
-
-def _linhas(caminho: Path) -> int:
-    try:
-        return len(caminho.read_text(encoding="utf-8", errors="replace").splitlines())
-    except OSError:
-        return 0
 
 
 # ----------------------------------------------------------------- formato
@@ -568,12 +656,16 @@ def construir_parser() -> argparse.ArgumentParser:
 
     indexar_p = sub.add_parser("indexar", help="atualiza o indice (so o que mudou)")
     indexar_p.add_argument("--total", action="store_true", help="reconstroi do zero")
+    indexar_p.add_argument(
+        "--quiet", "-q", action="store_true",
+        help="sem saida quando nada mudou (para hook de sessao)",
+    )
 
     buscar_p = sub.add_parser("buscar", help="busca simbolos, assinaturas e corpos")
     buscar_p.add_argument("consulta", nargs="+", help="termos (OR entre eles)")
     buscar_p.add_argument("-n", "--limite", type=int, default=8)
-    buscar_p.add_argument("--tipo", choices=("codigo", "teste"), default="",
-                          help="so codigo ou so testes")
+    buscar_p.add_argument("--tipo", choices=("codigo", "teste", "doc"), default="",
+                          help="so codigo, so testes ou so docs")
     buscar_p.add_argument("--full", action="store_true", help="inclui o trecho do corpo")
     buscar_p.add_argument("--json", action="store_true", help="saida estruturada")
 
@@ -612,11 +704,15 @@ def main(argv: list[str] | None = None) -> int:
     args = construir_parser().parse_args(argv)
     if args.comando == "indexar":
         resultado = indexar(total=args.total)
-        print(
-            f"indexado: {resultado['chunks']} chunks de {resultado['arquivos']} arquivos "
-            f"(novos={resultado['novos']} atualizados={resultado['atualizados']} "
-            f"iguais={resultado['iguais']} removidos={resultado['removidos']})"
+        mudou = any(
+            resultado[chave] for chave in ("novos", "atualizados", "removidos")
         )
+        if not args.quiet or mudou:
+            print(
+                f"indexado: {resultado['chunks']} chunks de {resultado['arquivos']} arquivos "
+                f"(novos={resultado['novos']} atualizados={resultado['atualizados']} "
+                f"iguais={resultado['iguais']} removidos={resultado['removidos']})"
+            )
         return 0
     if args.comando == "buscar":
         hits = buscar(" ".join(args.consulta), limite=args.limite, tipo=args.tipo,
