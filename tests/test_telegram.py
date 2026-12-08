@@ -74,8 +74,10 @@ class _FakeOrchestrator:
         self.ligados: list[str] = []
         self._resposta = resposta
 
-    def start_briefing(self) -> None:
-        self.ligados.append("briefing")
+    def start_automations(self) -> None:
+        # Nao ha mais worker de briefing no nucleo: o boot liga o agendador
+        # unico, e o corpo do briefing e' a spec declarada pelo perfil.
+        self.ligados.append("automations")
 
     def start_career(self) -> None:
         self.ligados.append("career")

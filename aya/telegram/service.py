@@ -172,6 +172,22 @@ class TelegramService:
 
         return commands_menu(capabilities.commands())
 
+    def _ligar_workers_headless(self) -> None:
+        """Sobe os workers que rodam sem mensagem recebida, no servico do bot.
+
+        * agendador unico: briefing, carteira e vagas obedecem a tabela
+          ``automations``; o corpo do briefing e' a spec declarada pelo perfil
+          (nao ha mais worker de briefing no nucleo);
+        * laco proativo: sem ele o servico responde mas nunca dispara lembrete;
+        * memoria: consolidacao das 23:00 e sonho das 02:00.
+        """
+        self.orchestrator.start_automations()
+        self.orchestrator.start_career()
+        self.orchestrator.start_proactive()
+        self.orchestrator.start_memory()
+        # Este servico e o dono do poller: proatividade vai para o chat.
+        self.orchestrator.owns_telegram = True
+
     async def run(self) -> None:
         self._loop = asyncio.get_running_loop()
         username = "?"
@@ -191,19 +207,7 @@ class TelegramService:
             self.logger.warning("setMyCommands falhou: %s", exc)
         self.ui.info(f"Telegram conectado: @{username}")
         self.ui.hint("enviando mensagens; Ctrl+C encerra")
-        # Briefings diarios rodam mesmo sem mensagem recebida.
-        self.orchestrator.start_briefing()
-        # A rotina semanal de vagas tambem: sem isso ela so acordaria depois
-        # da primeira mensagem, e a segunda-feira passaria em branco.
-        self.orchestrator.start_career()
-        # Sem isso o servico responde mas nunca dispara lembrete nem aviso de
-        # agenda: o laco proativo so existia no caminho da TUI.
-        self.orchestrator.start_proactive()
-        # Consolidacao das 23:00 e sonho das 02:00 tambem precisam subir sem
-        # mensagem: headless, ninguem fala com ela de madrugada.
-        self.orchestrator.start_memory()
-        # Este servico e o dono do poller: proatividade vai para o chat.
-        self.orchestrator.owns_telegram = True
+        self._ligar_workers_headless()
         if self.cfg.audiobook.enabled and self.cfg.audiobook.watch_minutes > 0:
             watcher = asyncio.create_task(self._audiobook_watcher())
             self._background.add(watcher)

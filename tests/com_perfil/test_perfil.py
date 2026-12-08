@@ -193,3 +193,64 @@ def test_mixin_do_perfil_entra_no_motor(com_perfil_instalado):
     assert not hasattr(Orchestrator, "teste_do_perfil")
     # Sem `__init__`: o mixin so declara o metodo (o estado vem do motor).
     assert composto.teste_do_perfil(type("X", (), {})) == "mixin do perfil no motor"
+
+
+async def test_briefing_declarado_roda_ponta_a_ponta(com_perfil_instalado, tmp_path):
+    """O perfil declara a spec; o motor compoe, entrega e registra o run."""
+    import logging
+    from datetime import datetime
+
+    from aya.config import Config
+    from aya.control import automations as automations_mod
+    from aya.controller.scheduler import SchedulerMixin
+    from aya.memory.store import MemoryStore
+
+    class Telegram:
+        enabled = True
+
+        def __init__(self):
+            self.mensagens: list[str] = []
+
+        async def send_message(self, texto: str) -> None:
+            self.mensagens.append(texto)
+
+    class Motor:
+        _briefing_spec = SchedulerMixin._briefing_spec
+        _intervalo_da_spec = SchedulerMixin._intervalo_da_spec
+        _handler_de_spec = SchedulerMixin._handler_de_spec
+        _automation_handler = SchedulerMixin._automation_handler
+        _reset_attempt_clock = SchedulerMixin._reset_attempt_clock
+        _automation_result = SchedulerMixin._automation_result
+
+        def __init__(self, cfg, store):
+            self.cfg = cfg
+            self.store = store
+            self.telegram = Telegram()
+            self.logger = logging.getLogger("teste.perfil")
+            self._retry_plan = {}
+
+        def _user_name(self):
+            return "pessoa"
+
+        async def _notify_automation_failure(self, *a, **k):
+            pass
+
+    cfg = Config()
+    cfg.extras = {"teste": {"enabled": True}}
+    store = MemoryStore(tmp_path / "com_perfil.db")
+    try:
+        motor = Motor(cfg, store)
+        item = next(
+            a for a in automations_mod.describe(cfg) if a.id == "teste:diaria"
+        )
+        now = datetime(2026, 12, 7, 9, 30).astimezone()
+        ok = await SchedulerMixin._run_automation(
+            motor, item, now, trigger="schedule", attempt=1
+        )
+        assert ok is True
+        assert motor.telegram.mensagens
+        texto = motor.telegram.mensagens[0]
+        assert "item do perfil de teste" in texto
+        assert store.last_run("teste", "teste:diaria")["status"] == "completed"
+    finally:
+        store.close()

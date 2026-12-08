@@ -139,6 +139,27 @@ def _rotas():
     )
 
 
+def _briefing(cfg: Any):
+    """Spec declarativa: o CONTEXTO do briefing; o motor executa o resto.
+
+    Nao ha mixin nem metodo de automacao: o perfil so' declara o que entra na
+    mensagem. O mecanismo (reserva, janela, entrega, run) e' do motor
+    (``aya/control/briefing.py``), e e' isso que o teste de integracao prova.
+    """
+
+    from aya.control.briefing import BriefingSpec
+
+    async def secao(motor: Any):
+        return "Tarefas do dia", ["☐ item do perfil de teste"]
+
+    return BriefingSpec(
+        abertura=lambda nome, _dia: f"Bom dia, {nome or 'pessoa'}!",
+        secoes=(secao,),
+        enabled=lambda _cfg: True,
+        relogio="_briefing_last_attempt",
+    )
+
+
 def _modelo():
     from pydantic import BaseModel
 
@@ -163,6 +184,7 @@ def register() -> None:
             skills=(_skill(),),
             routines=(_rotina(),),
             automations=_automacoes,
+            briefing_specs={"teste:diaria": _briefing},
             mixins=(_mixin(),),
             commands=(_comando(),),
             routes=_rotas(),

@@ -108,10 +108,12 @@ class OrchestratorContract(ABC):
     _partial_last: str
 
     # --- iniciativa/agenda ---
+    # Briefing nao e' estado do nucleo: o relogio e' atributo declarado pelo
+    # perfil em `BriefingSpec.relogio` e mora no motor (criado pelo servico
+    # `aya/control/briefing.py` no primeiro uso). `_briefing_task` e
+    # `_briefing_last_attempt` sairam do contrato junto com o mixin.
     _proactive_task: asyncio.Task[None] | None
     _memory_task: asyncio.Task[None] | None
-    _briefing_task: asyncio.Task[None] | None
-    _briefing_last_attempt: float
     _market_last_attempt: float
     _dream_report_last_attempt: float
     _career_task: asyncio.Task[None] | None

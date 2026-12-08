@@ -31,6 +31,7 @@ from datetime import datetime
 from typing import Any
 
 from aya.control import automations as automations_mod
+from aya.control import briefing as briefing_mod
 from aya.control.runs import record_run
 from aya.controller.contract import OrchestratorContract
 
@@ -173,8 +174,17 @@ class SchedulerMixin(OrchestratorContract):
 
     # ------------------------------------------------------------- execucao
     def _automation_handler(self, item: automations_mod.Automation):
-        # `user:*` e despachado pela SKILL (a mesma automacao pode ser criada
-        # varias vezes com horarios diferentes); o resto vem do registry.
+        # 1) Spec declarativa: o perfil publica o CONTEUDO do briefing e o
+        #    motor executa (reserva, composicao, entrega e run). Este caminho
+        #    vem antes do registry de metodos porque um perfil pode declarar
+        #    briefing sem mixin nenhum.
+        if not item.id.startswith(USER_AUTOMATION_PREFIX):
+            spec = self._briefing_spec(item.id)
+            if spec is not None:
+                return self._handler_de_spec(item, spec)
+        # 2) `user:*` e despachado pela SKILL (a mesma automacao pode ser
+        #    criada varias vezes com horarios diferentes); o resto vem do
+        #    registry de metodos.
         if item.id.startswith(USER_AUTOMATION_PREFIX):
             nome = user_skill_method(item.skill)
             if nome is None:
@@ -185,6 +195,49 @@ class SchedulerMixin(OrchestratorContract):
             return None
         return getattr(self, nome, None)
 
+    def _briefing_spec(self, automation_id: str) -> briefing_mod.BriefingSpec | None:
+        """Spec declarada pelo perfil para esta automacao (``None`` = nao ha)."""
+        return briefing_mod.spec_do_perfil(self.cfg, automation_id)
+
+    def _intervalo_da_spec(self, automation_id: str) -> float:
+        """Intervalo entre tentativas declarado pelo perfil (padrao 10 min)."""
+        funcao = _EXTRA_INTERVALS.get(automation_id)
+        if funcao is None:
+            return 10.0
+        try:
+            return float(funcao(self.cfg) or 10.0)
+        except Exception:  # config quebrada nao vira crash no agendador
+            return 10.0
+
+    def _handler_de_spec(
+        self, item: automations_mod.Automation, spec: briefing_mod.BriefingSpec
+    ):
+        """Coroutine que delega a spec ao executor do motor.
+
+        O scheduler nao muda: ele continua chamando ``handler(item, now,
+        trigger=..., attempt=...)`` e esperando ``bool``. O run e' gravado
+        dentro de ``executar``; aqui so' traduzimos o resultado.
+        """
+
+        async def handler(
+            item_atual: automations_mod.Automation,
+            now: datetime,
+            *,
+            trigger: str = "schedule",
+            attempt: int = 1,
+        ) -> bool:
+            resultado = await briefing_mod.executar(
+                spec,
+                self,
+                item_atual,
+                now,
+                trigger=trigger,
+                interval_minutes=self._intervalo_da_spec(item_atual.id),
+            )
+            return bool(resultado.enviado)
+
+        return handler
+
     async def _run_automation(
         self,
         item: automations_mod.Automation,
@@ -194,18 +247,18 @@ class SchedulerMixin(OrchestratorContract):
         attempt: int = 1,
     ) -> bool:
         """Executa um handler e decide retry/notificacao pelo resultado real."""
-        handler = self._automation_handler(item)
+        spec = self._briefing_spec(item.id)
+        handler = (
+            self._handler_de_spec(item, spec)
+            if spec is not None
+            else self._automation_handler(item)
+        )
         if handler is None:
             self.logger.warning("agendador: sem handler para %s", item.id)
             automations_mod.release(item, self.store, now)
             return False
         if trigger == "manual":
-            # Pedido explicito: vale mais que o intervalo entre tentativas e
-            # que a reserva do dia (a conclusao real continua protegida).
-            self._reset_attempt_clock(item)
-            chave = item.claim_key(now)
-            if chave:
-                self.store.delete_meta(chave)
+            self._preparar_disparo_manual(item, spec, now)
         # O resultado tem de ser o run DESTA execucao: ``last_run`` sozinho
         # confunde uma falha de hoje com o sucesso de ontem (e vice-versa).
         anterior = self._automation_result(item).get("id")
@@ -287,6 +340,25 @@ class SchedulerMixin(OrchestratorContract):
             await self._say_proactive(f"Lembrete: {texto}", count=False)
             run.detail = f"lembrete entregue ({item.delivery})"
         return True
+
+    def _preparar_disparo_manual(
+        self,
+        item: automations_mod.Automation,
+        spec: briefing_mod.BriefingSpec | None,
+        now: datetime,
+    ) -> None:
+        """Zera o que impedia a rotina de rodar: pedido explicito vence.
+
+        Vale mais que o intervalo entre tentativas e que a reserva do dia (a
+        conclusao real continua protegida). O relogio da spec (declarado pelo
+        perfil) tambem e' zerado aqui.
+        """
+        self._reset_attempt_clock(item)
+        if spec is not None and spec.relogio:
+            setattr(self, spec.relogio, 0.0)
+        chave = item.claim_key(now)
+        if chave:
+            self.store.delete_meta(chave)
 
     def _reset_attempt_clock(self, item: automations_mod.Automation) -> None:
         """Zera o intervalo entre tentativas da rotina (so no disparo manual)."""

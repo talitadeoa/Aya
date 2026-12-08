@@ -82,6 +82,11 @@ class Capability:
     routine_clocks: dict[str, tuple[str, ...]] = field(default_factory=dict)
     # Agenda declarada (``control.automations.Automation``): recebe o ``Config``.
     automations: Callable[[Any], Sequence[Any]] | None = None
+    # Corpos declarativos das automacoes do perfil: id -> fábrica
+    # ``(cfg) -> BriefingSpec``. O motor executa (reserva, janela, enviar e
+    # registrar o run); o perfil só declara o que entra na mensagem. Sem isso,
+    # cada perfil reimplementa mixin de briefing — o mecanismo é do motor.
+    briefing_specs: dict[str, Callable[[Any], Any]] = field(default_factory=dict)
     # Mixins extras do ``Orchestrator`` (compostos por ``build_orchestrator``).
     mixins: tuple[type, ...] = ()
     # Comandos de barra do perfil (``controller.command_catalog.Command`` com
@@ -448,6 +453,15 @@ async def dashboard_payload(ctx: Any) -> dict[str, Any] | None:
             continue
         if isinstance(dados, dict) and dados:
             return dados
+    return None
+
+
+def briefing_spec(cfg: Any, spec_id: str) -> Callable[[Any], Any] | None:
+    """Fabrica do ``BriefingSpec`` do perfil para ``spec_id`` (``None`` = sem)."""
+    for cap in _CAPABILITIES.values():
+        fabrica = cap.briefing_specs.get(spec_id)
+        if fabrica is not None:
+            return fabrica
     return None
 
 

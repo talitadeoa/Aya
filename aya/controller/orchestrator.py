@@ -125,8 +125,6 @@ class Orchestrator(
         self._partial_last = ""
         self._proactive_task: asyncio.Task | None = None
         self._memory_task: asyncio.Task[None] | None = None
-        self._briefing_task: asyncio.Task[None] | None = None
-        self._briefing_last_attempt = 0.0
         self._market_last_attempt = 0.0
         self._dream_report_last_attempt = 0.0
         self._career_task: asyncio.Task[None] | None = None
@@ -272,12 +270,6 @@ class Orchestrator(
     async def _stop_profile_workers(self) -> None:
         """Gancho de parada dos workers do perfil (vazio no nucleo)."""
 
-    def start_briefing(self) -> None:
-        """Liga o briefing sem depender do bootstrap do agente."""
-        iniciar = getattr(self, "_start_briefing_worker", None)
-        if iniciar is not None:
-            iniciar()
-
     def start_memory(self) -> None:
         """Liga consolidacao e sonho sem depender de uma mensagem recebida.
 
@@ -349,11 +341,6 @@ class Orchestrator(
                     with contextlib.suppress(asyncio.CancelledError, Exception):
                         await self._memory_task
             self._memory_task = None
-        if self._briefing_task is not None:
-            self._briefing_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._briefing_task
-            self._briefing_task = None
         await self._stop_profile_workers()
         if self._scheduler_task is not None:
             self._scheduler_task.cancel()
