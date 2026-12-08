@@ -14,6 +14,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from aya.control.automations import Automation
 
 
@@ -83,6 +85,40 @@ def agenda_do_perfil(cfg) -> list[Automation]:
 
 
 # ------------------------------------------------------ secoes de config ---
+# Schema das secoes de dominio, o que o perfil publica em
+# `Capability.config_models`. O painel (`aya/control/settings.py`) so mostra
+# uma secao quando o perfil declara o modelo dela; aqui e o schema de mentira
+# que os testes do painel usam (tipos e faixas bastam, sem importar perfil).
+class BriefingConfig(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    enabled: bool = True
+    morning_at: str = "08:00"
+
+
+class CareerConfig(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    enabled: bool = True
+    days: list[int] = Field(default_factory=lambda: [0])
+    at: str = "09:00"
+
+
+class EstudosConfig(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    enabled: bool = True
+    remind_at: str = "20:00"
+
+
+# Secao -> modelo do painel (o mesmo mapa que o perfil entrega).
+MODELOS: dict[str, type[BaseModel]] = {
+    "briefing": BriefingConfig,
+    "career": CareerConfig,
+    "estudos": EstudosConfig,
+}
+
+
 # O que `[agenda]`/`[briefing]`/... valem por padrao. O nucleo nao carrega
 # isso: quem publica em `Config.extras` e o perfil (aqui, a fixture).
 DEFAULTS: dict[str, Any] = {

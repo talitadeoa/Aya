@@ -25,7 +25,11 @@ divergir do codigo, o codigo vence** — corrige a doc na mesma mudanca.
 |---|---|
 | [`plans/2026-12-06-arquitetura-v2.md`](plans/2026-12-06-arquitetura-v2.md) | **plano vivo.** Contrato de perfil (`Perfil`/`api`/`PROTOCOL=2`), fim do espelho, E0-E9 |
 | [`plans/2026-12-07-refatoracao-organizacao.md`](plans/2026-12-07-refatoracao-organizacao.md) | **plano vivo** — doutrina motor=mecanismo/perfil=dado; M1+M2 entregues 2026-12-07 |
-| [`plans/2026-12-07-prompt-proxima-sessao.md`](plans/2026-12-07-prompt-proxima-sessao.md) | **handoff** — prompt auto-suficiente: estado, bugs verificados do perfil, M3–M6 e ordem |
+| [`plans/2026-12-07-prompt-proxima-sessao.md`](plans/2026-12-07-prompt-proxima-sessao.md) | **handoff anterior** — estado até 2026-12-07; SÓ a doutrina e as regras da casa valem |
+| [`plans/2026-12-08-prompt-proxima-sessao.md`](plans/2026-12-08-prompt-proxima-sessao.md) | **handoff anterior** (2026-12-08, RAG) — SÓ o estado do RAG e a doutrina valem |
+| [`plans/2026-12-08-handoff-t2.md`](plans/2026-12-08-handoff-t2.md) | **handoff anterior** — T2 commitado nos dois repos; SÓ o bloco do M5 e a doutrina valem |
+| [`plans/2026-12-08-handoff-m5.md`](plans/2026-12-08-handoff-m5.md) | **handoff anterior** — SÓ a doutrina e as regras da casa valem; T2/M5 já entregues |
+| [`plans/2026-12-08-handoff-m6-m4.md`](plans/2026-12-08-handoff-m6-m4.md) | **handoff atual.** M6 e M4 entregues (motor 826, perfil 247); próximo é F3/F4/F5 ou o backlog de segurança |
 | [`plans/2026-12-07-pendencias-tela-no-nucleo.md`](plans/2026-12-07-pendencias-tela-no-nucleo.md) | **executado.** A tela de Pendencias passou do perfil para o nucleo (`serve/static/pendencias.js`, view `#pendencias`) |
 | [`refatoracao.md`](refatoracao.md) | fases tecnicas F0-F7 do motor. Referencia, nao cronograma — leia o cabecalho de status primeiro |
 | [`plans/2026-12-05-recriar-do-zero.md`](plans/2026-12-05-recriar-do-zero.md) | spec de reconstrucao. **Nao seguir como instrucao**: a decisao foi evoluir, nao reescrever (ver §2 da v2) |

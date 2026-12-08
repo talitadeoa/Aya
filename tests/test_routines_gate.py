@@ -208,21 +208,27 @@ def test_registry_e_handlers_nao_divergem(rotinas_de_perfil):
     provamos o contrato com as de referencia de ``tests/rotinas_de_teste.py``.
     """
     from aya.control.routines import all_routines
-    from aya.controller.routines import handler_name
+    from aya.controller.routines import handler_callable, handler_name
+
+    def tem_handler(routine_id: str) -> bool:
+        return (
+            handler_name(routine_id) is not None
+            or handler_callable(routine_id) is not None
+        )
 
     # `runnable` sem `initiative:idle` (ela roda, mas nao tem disparo a mao).
     runnable = {item.id for item in all_routines() if item.runnable}
-    assert runnable == {
-        item.id for item in all_routines() if handler_name(item.id) is not None
-    }
+    assert runnable == {item.id for item in all_routines() if tem_handler(item.id)}
 
-    # E todo handler aponta para um metodo que existe de verdade no motor —
-    # inclusive os do perfil, que so existem nos mixins que ele registra.
+    # E todo handler aponta para um metodo que existe de verdade no motor ou
+    # para uma funcao de modulo declarada pelo perfil (sem mixin).
     from aya.capabilities import orchestrator_base
     from aya.controller.orchestrator import Orchestrator
 
     composto = orchestrator_base(Orchestrator)
     for item in all_routines():
+        if handler_callable(item.id) is not None:
+            continue
         metodo = handler_name(item.id)
         if metodo is None:
             continue

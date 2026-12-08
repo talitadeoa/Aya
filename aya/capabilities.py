@@ -87,6 +87,11 @@ class Capability:
     # registrar o run); o perfil só declara o que entra na mensagem. Sem isso,
     # cada perfil reimplementa mixin de briefing — o mecanismo é do motor.
     briefing_specs: dict[str, Callable[[Any], Any]] = field(default_factory=dict)
+    # Corpos declarativos de rotinas de triagem de vagas: id -> fabrica
+    # ``(cfg) -> ScoringSpec``. O motor executa (busca, filtra, pontua, guarda
+    # o estado e entrega); o perfil so' declara o criterio (cargos, vocabulario,
+    # filtros e pesos). Mesmo molde do briefing, sem mixin.
+    scoring_specs: dict[str, Callable[[Any], Any]] = field(default_factory=dict)
     # Mixins extras do ``Orchestrator`` (compostos por ``build_orchestrator``).
     mixins: tuple[type, ...] = ()
     # Comandos de barra do perfil (``controller.command_catalog.Command`` com
@@ -465,6 +470,15 @@ def briefing_spec(cfg: Any, spec_id: str) -> Callable[[Any], Any] | None:
     return None
 
 
+def scoring_spec(cfg: Any, spec_id: str) -> Callable[[Any], Any] | None:
+    """Fabrica da ``ScoringSpec`` do perfil para ``spec_id`` (``None`` = sem)."""
+    for cap in _CAPABILITIES.values():
+        fabrica = cap.scoring_specs.get(spec_id)
+        if fabrica is not None:
+            return fabrica
+    return None
+
+
 def config_models() -> dict[str, Any]:
     """Schema das secoes de config declaradas pelo perfil (vazio sem perfil)."""
     modelos: dict[str, Any] = {}
@@ -517,6 +531,7 @@ __all__ = [
     "roles",
     "routes",
     "routines",
+    "scoring_spec",
     "skills",
     "tools_for",
     "unregister",

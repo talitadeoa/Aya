@@ -76,6 +76,32 @@ uv pip install --python .venv/bin/python -e ".[dev]"
 O CI (`.github/workflows/ci.yml`) instala as deps e roda `pytest`, `ruff check
 aya tests` e `mypy` em Python 3.12. Não faça commit com qualquer um vermelho.
 
+**Encontrar coisa no repo: `scripts/rag.py`.** Antes de varrer arquivos por
+assunto, consulte o índice — ele ranqueia por símbolo e por seção de doc, não
+por `grep`:
+
+```bash
+.venv/bin/python scripts/rag.py indexar            # incrementa (hash por arquivo)
+.venv/bin/python scripts/rag.py buscar "claim_meta"   # nome, assinatura e corpo
+.venv/bin/python scripts/rag.py buscar "permissao telegram" -n 3 --tipo teste
+.venv/bin/python scripts/rag.py buscar "doutrina" --tipo doc
+.venv/bin/python scripts/rag.py arquivo aya/control/briefing.py
+.venv/bin/python scripts/rag.py mapa               # módulos, tamanhos, símbolos
+```
+
+Corpus: `aya/`, `scripts/`, `tests/` (símbolos) e `AGENTS.md`/`README.md`/
+`docs/` (uma entrada por seção). O banco fica em `.aya/rag.db` (ignorado pelo
+git) e é derivado: apagar e rodar `indexar --total` devolve o mesmo.
+`tests/test_rag.py` cobre colheita, incremento, corte de seção e a ordenação.
+Rode `indexar` de novo depois de mexer em código; o índice velho não esconde
+nada, só devolve linha errada.
+
+**Outro repo:** `--raiz ~/GitHub/aya-perfil` aponta o corpus e o banco para
+lá (o banco é `<raiz>/.aya/rag.db`, nunca compartilhado). Sem `aya/`, o pacote
+é descoberto pela pasta de nível superior que tem `*.py` — `aya_personal/`
+entra como código, `tests/` como teste, `docs/` como doc. Vale para o repo do
+perfil, que usa o mesmo script sem cópia.
+
 **Verificação é no fim, uma vez.** Enquanto você edita, não rode a suíte (nem o
 `ruff`/`mypy` inteiros): isso é a parte lenta e não acha nada que a rodada final
 não ache. Termine a mudança, rode os três **uma vez** e commite. Rodada extra se
@@ -88,8 +114,9 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 |---|---|
 | `aya/cli.py`, `cli_parser.py`, `cli_commands.py`, `cli_integrations.py`, `cli_runtime.py`, `cli_serve.py` | entrada, subcomandos, bootstrap |
 | `aya/config/` | modelo de config (pydantic), env `AYA_*`, migração legada, template TOML, `Config.extras` |
-| `aya/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, `briefing_specs`, telas, rotas, mixins, roles, `config_models` |
+| `aya/capabilities.py` | registro das capacidades opcionais: personas, ferramentas, comandos, skills, rotinas, automações, `briefing_specs`, `scoring_specs`, telas, rotas, mixins, roles, `config_models` |
 | `aya/control/briefing.py` | briefing declarado: `BriefingSpec`/`BriefingResultado`, `compor()`, `executar()` (reserva, janela, entrega e `record_run`) e `spec_do_perfil()` |
+| `aya/control/scoring.py` | triagem de vagas declarada: `ScoringSpec`/`SearchResult`, `collect()`, `executar()` (gate, reserva, estado em JSON, entrega e `record_run`), `state_path`/`load_state` e `spec_do_perfil()` |
 | `aya/profile.py` | `profile.toml` (pasta do perfil) e `aya profile show/dir/export/import` |
 | `aya/identity.py` | `AGENT_NAME` ("Aya") e `interface.user_name` — o repo não sabe o nome de ninguém |
 | `aya/roles.py` | bloco adaptativo do prompt ("o que está instalado") |
@@ -110,6 +137,8 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 | `aya/controller/scheduler.py` | agendador único: resolve a `BriefingSpec` do perfil antes do registry, lê `automations`, chama o handler (`_AUTOMATION_METHODS`), faz retry e notifica falha; as `user:*` vão pela coluna `skill` via `user_skill_method` |
 | `aya/controller/pendencias.py` | serviço das pendências (`Orchestrator.pending_create`/`pending_edit`) e o ciclo de vida do executor |
 | `aya/pendencias/executor.py` | executor plugável do despacho (`Executor`, `PiExecutor`): sem ele a coleção lista e edita, só o despacho falha |
+| `aya/focus.py` | foco do ciclo: `Focus`/`FocusStore` (JSON), `period_label`, `focus_path(cfg)`. **Só estado** — a astronomia (fases, rituais, signos) é do perfil |
+| `aya/net.py` | HTTP/JSON e credenciais genéricos (`EnvSource`, `HttpJsonError`, `JsonClient`): o mecanismo que os clients de domínio repetiam |
 | `aya/memory/store.py` | SQLite (`aya.db`, schema **v14**). Tabelas: `conversations`, `turns`, `records`, `meta`, `reminders`, `runs`, `automations`, `pending_items`, `routines` |
 | `aya/memory/consolidation.py`, `dream.py` | memória do dia e sonho |
 | `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
@@ -261,6 +290,17 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   spec **antes** do registry de métodos. **Não se cria mixin** — mixin é
   mecanismo no perfil, e vai contra a doutrina. O `BriefingSpec` é dado puro:
   não pode importar o pacote do perfil (as seções recebem o motor).
+- **Nova triagem de vagas do perfil:** o perfil publica
+  `Capability.scoring_specs[id] = fabrica(cfg) -> ScoringSpec` (gate, pasta do
+  estado, `fetch`, `reject`, `score`, `key`, `norm`, `compose`, `limite`,
+  `canal`, `relogio`, `deve_enviar`). O motor executa tudo: `claim_meta` do dia,
+  relógio entre tentativas, filtro/dedupe/pontuação, estado em
+  `<data_dir>/<pasta>/state.json` (grava **antes** de enviar), entrega e
+  `record_run` (`aya/control/scoring.py`). O `scheduler` resolve a spec
+  **antes** do registry de métodos, pelo mesmo caminho do briefing
+  (`_spec_declarada`). O `ScoringSpec` é dado puro: `fetch` recebe o motor,
+  não importa o perfil; as vagas cruas são dicionários (`title`, `company`,
+  `url`, `source`...), não objetos do domínio.
 - **Novo comando de barra (do núcleo):** adicione o `elif` em
   `controller/commands.py::_handle_command` **e** o `Command(...)` em
   `controller/command_catalog.py` (de lá saem a ajuda, `GET /commands` e a
@@ -417,6 +457,19 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   núcleo genérico. Onde o teste precisa de domínio, ele instala uma capacidade de
   teste (`tests/agenda_de_teste.py`, `tests/rotinas_de_teste.py`,
   `tests/perfil_de_teste.py`).
+- **Teste que prova módulo do motor mora aqui**, não no repo do perfil (T2,
+  2026-12-08): `tests/test_config.py`, `test_serve_web.py`,
+  `test_control_automations.py`, `test_automation_builder.py` e a fatia genérica
+  de `test_orchestrator.py` vieram de lá. O perfil ficou só com o que exige
+  `aya_personal` instalado. O critério é mecânico: no perfil,
+  `grep -L aya_personal tests/test_*.py` só devolve exceção com motivo escrito.
+- `tests/agenda_de_teste.py` é a fixture de domínio compartilhada: `ajustar(cfg,
+  "career", at="09:00")` escreve a seção em `Config.extras` (o núcleo não tem
+  schema), `config_extras` publica os defaults e `MODELOS` são os schemas que o
+  perfil declara em `Capability.config_models`. O fixture `config_models_de_perfil`
+  registra os modelos de teste para os casos do painel.
+- `isolated_env` também isola `AYA_PROFILE_DIR`: sem isso o `profile.toml` real
+  da máquina vaza para `Config.extras` e a suíte mede o ambiente de quem roda.
 - Para bug, escreva o teste que reproduz antes de corrigir; para permissão,
   teste os dois lados (auto_approve e shell_access).
 
@@ -438,3 +491,11 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 - Pendências no motor (v14): `aya/pendencias/` + serviço + `/pendencias/*`.
   Agenda, estudos, carteira, vagas e **vocabulário pessoal** continuam só no
   perfil. O invariante verificado pela suíte é a seta única.
+- **Foco (M6) e HTTP (M4) no motor.** `self.focus` nasce no
+  `Orchestrator.__init__` (`aya/focus.py`, sempre existe — o perfil lê
+  `motor.focus`); a astronomia fica no perfil, que reexporta o estado. O caminho
+  do JSON vem de `focus_path(cfg)`: atributo `cfg.focus.path` →
+  `extras["focus"]["path"]` → default `~/.config/aya/focus.json` (a mesma ordem
+  do `secao()` do perfil; ler só `extras` apontaria para o arquivo errado). Os
+  clients do perfil (Agenda, estudos, X) usam `aya.net`; `finance/quotes.py` não
+  usa porque o ganho não pagava o risco de mudar a assinatura.

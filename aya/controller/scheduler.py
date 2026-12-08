@@ -32,6 +32,7 @@ from typing import Any
 
 from aya.control import automations as automations_mod
 from aya.control import briefing as briefing_mod
+from aya.control import scoring as scoring_mod
 from aya.control.runs import record_run
 from aya.controller.contract import OrchestratorContract
 
@@ -43,8 +44,9 @@ _AUTOMATION_METHODS: dict[str, str] = {
     "memory:dream": "_automation_dream",
 }
 
-# Metodo que executa a automacao e os relogios que o "rodar agora" zera.
-_EXTRA_AUTOMATION_METHODS: dict[str, str] = {}
+# Metodo (str) ou funcao de modulo ``(motor, item, now, ...)`` que executa a
+# automacao, e os relogios que o "rodar agora" zera.
+_EXTRA_AUTOMATION_METHODS: dict[str, Any] = {}
 _EXTRA_ATTEMPT_CLOCKS: dict[str, tuple[str, ...]] = {}
 
 # Relogio de intervalo entre tentativas por automacao do nucleo (vazio hoje).
@@ -57,12 +59,16 @@ _EXTRA_INTERVALS: dict[str, Callable[[Any], float]] = {}
 
 
 def register_automation_methods(
-    methods: dict[str, str],
+    methods: dict[str, Any],
     clocks: dict[str, tuple[str, ...]] | None = None,
     *,
     intervals: dict[str, Callable[[Any], float]] | None = None,
 ) -> None:
     """Instala as automacoes do perfil (substitui pelo id).
+
+    Cada valor e' o nome de um metodo do orquestrador (forma antiga) ou uma
+    funcao ``async def (motor, item, now, *, trigger, attempt) -> bool``
+    (forma declarativa, sem mixin).
 
     ``intervals`` e o ritmo de cada rotina do perfil (id -> funcao do config):
     o agendador usa o menor para nao chegar atrasado a nenhuma janela.
@@ -81,8 +87,8 @@ def clear_extra() -> None:
     _EXTRA_INTERVALS.clear()
 
 
-def automation_method(automation_id: str) -> str | None:
-    """Metodo que executa a automacao (nucleo primeiro, depois o perfil)."""
+def automation_method(automation_id: str) -> str | Any | None:
+    """Metodo ou funcao que executa a automacao (nucleo primeiro, depois o perfil)."""
     return _AUTOMATION_METHODS.get(automation_id) or _EXTRA_AUTOMATION_METHODS.get(
         automation_id
     )
@@ -102,10 +108,10 @@ USER_SKILL_METHODS: dict[str, str] = {
     "reminder": "_user_automation_reminder",
 }
 
-_EXTRA_USER_SKILLS: dict[str, str] = {}
+_EXTRA_USER_SKILLS: dict[str, Any] = {}
 
 
-def register_user_skill_methods(methods: dict[str, str]) -> None:
+def register_user_skill_methods(methods: dict[str, Any]) -> None:
     _EXTRA_USER_SKILLS.update(methods)
 
 
@@ -113,7 +119,7 @@ def clear_extra_user_skills() -> None:
     _EXTRA_USER_SKILLS.clear()
 
 
-def user_skill_method(skill: str) -> str | None:
+def user_skill_method(skill: str) -> str | Any | None:
     return USER_SKILL_METHODS.get(skill) or _EXTRA_USER_SKILLS.get(skill)
 
 USER_AUTOMATION_PREFIX = "user:"
@@ -174,30 +180,67 @@ class SchedulerMixin(OrchestratorContract):
 
     # ------------------------------------------------------------- execucao
     def _automation_handler(self, item: automations_mod.Automation):
-        # 1) Spec declarativa: o perfil publica o CONTEUDO do briefing e o
-        #    motor executa (reserva, composicao, entrega e run). Este caminho
-        #    vem antes do registry de metodos porque um perfil pode declarar
-        #    briefing sem mixin nenhum.
+        # 1) Spec declarativa: o perfil publica o CONTEUDO (briefing ou
+        #    triagem de vagas) e o motor executa (reserva, composicao, entrega
+        #    e run). Este caminho vem antes do registry de metodos porque um
+        #    perfil pode declarar o corpo sem mixin nenhum.
         if not item.id.startswith(USER_AUTOMATION_PREFIX):
-            spec = self._briefing_spec(item.id)
+            spec = self._spec_declarada(item.id)
             if spec is not None:
                 return self._handler_de_spec(item, spec)
         # 2) `user:*` e despachado pela SKILL (a mesma automacao pode ser
         #    criada varias vezes com horarios diferentes); o resto vem do
         #    registry de metodos.
         if item.id.startswith(USER_AUTOMATION_PREFIX):
-            nome = user_skill_method(item.skill)
-            if nome is None:
-                return None
-            return getattr(self, nome, None)
-        nome = automation_method(item.id)
-        if nome is None:
+            alvo = user_skill_method(item.skill)
+        else:
+            alvo = automation_method(item.id)
+        if alvo is None:
             return None
-        return getattr(self, nome, None)
+        if not isinstance(alvo, str):
+            # Funcao de modulo declarada pelo perfil: recebe o motor como
+            # primeiro argumento, sem precisar de mixin na classe.
+            return self._handler_de_funcao(alvo)
+        return getattr(self, alvo, None)
+
+    def _handler_de_funcao(self, funcao: Any):
+        """Liga uma funcao ``(motor, item, now, ...)`` a este orquestrador.
+
+        O scheduler continua chamando ``handler(item, now, trigger=...,
+        attempt=...)``; a funcao declarada so' ganha o motor na frente.
+        """
+
+        async def handler(
+            item_atual: automations_mod.Automation,
+            now: datetime,
+            *,
+            trigger: str = "schedule",
+            attempt: int = 1,
+        ) -> bool:
+            return bool(
+                await funcao(self, item_atual, now, trigger=trigger, attempt=attempt)
+            )
+
+        return handler
 
     def _briefing_spec(self, automation_id: str) -> briefing_mod.BriefingSpec | None:
-        """Spec declarada pelo perfil para esta automacao (``None`` = nao ha)."""
+        """Spec de briefing declarada pelo perfil (``None`` = nao ha)."""
         return briefing_mod.spec_do_perfil(self.cfg, automation_id)
+
+    def _scoring_spec(self, automation_id: str) -> scoring_mod.ScoringSpec | None:
+        """Spec de triagem de vagas declarada pelo perfil (``None`` = nao ha)."""
+        return scoring_mod.spec_do_perfil(self.cfg, automation_id)
+
+    def _spec_declarada(
+        self, automation_id: str
+    ) -> briefing_mod.BriefingSpec | scoring_mod.ScoringSpec | None:
+        """Qualquer spec declarada para a automacao: briefing ou triagem."""
+        if automation_id.startswith(USER_AUTOMATION_PREFIX):
+            return None
+        spec = self._briefing_spec(automation_id)
+        if spec is not None:
+            return spec
+        return self._scoring_spec(automation_id)
 
     def _intervalo_da_spec(self, automation_id: str) -> float:
         """Intervalo entre tentativas declarado pelo perfil (padrao 10 min)."""
@@ -210,14 +253,21 @@ class SchedulerMixin(OrchestratorContract):
             return 10.0
 
     def _handler_de_spec(
-        self, item: automations_mod.Automation, spec: briefing_mod.BriefingSpec
+        self,
+        item: automations_mod.Automation,
+        spec: briefing_mod.BriefingSpec | scoring_mod.ScoringSpec,
     ):
         """Coroutine que delega a spec ao executor do motor.
 
         O scheduler nao muda: ele continua chamando ``handler(item, now,
         trigger=..., attempt=...)`` e esperando ``bool``. O run e' gravado
-        dentro de ``executar``; aqui so' traduzimos o resultado.
+        dentro de ``executar`` da spec; aqui so' traduzimos o resultado.
         """
+        executar = (
+            scoring_mod.executar
+            if isinstance(spec, scoring_mod.ScoringSpec)
+            else briefing_mod.executar
+        )
 
         async def handler(
             item_atual: automations_mod.Automation,
@@ -226,8 +276,8 @@ class SchedulerMixin(OrchestratorContract):
             trigger: str = "schedule",
             attempt: int = 1,
         ) -> bool:
-            resultado = await briefing_mod.executar(
-                spec,
+            resultado = await executar(
+                spec,  # type: ignore[arg-type]
                 self,
                 item_atual,
                 now,
@@ -247,7 +297,7 @@ class SchedulerMixin(OrchestratorContract):
         attempt: int = 1,
     ) -> bool:
         """Executa um handler e decide retry/notificacao pelo resultado real."""
-        spec = self._briefing_spec(item.id)
+        spec = self._spec_declarada(item.id)
         handler = (
             self._handler_de_spec(item, spec)
             if spec is not None
@@ -344,7 +394,7 @@ class SchedulerMixin(OrchestratorContract):
     def _preparar_disparo_manual(
         self,
         item: automations_mod.Automation,
-        spec: briefing_mod.BriefingSpec | None,
+        spec: briefing_mod.BriefingSpec | scoring_mod.ScoringSpec | None,
         now: datetime,
     ) -> None:
         """Zera o que impedia a rotina de rodar: pedido explicito vence.

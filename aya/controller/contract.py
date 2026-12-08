@@ -15,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Protocol
@@ -73,10 +73,13 @@ class OrchestratorContract(ABC):
     owns_telegram: bool
 
     goals: GoalTracker
-    # Servicos de dominio (Agenda, estudos, foco, tarefas, carteira): o perfil
+    # Servicos de dominio (Agenda, estudos, tarefas, carteira): o perfil
     # instala os mixins dele, que declaram os tipos. Aqui ficam `Any` para o
     # nucleo nao conhecer os clientes.
     watchlist: Any
+    # Foco e' do motor (`aya.focus.FocusStore`, criado no `__init__`): a
+    # astronomia e' que mora no perfil. `Any` porque quem le pode ser mixin
+    # de dominio.
     focus: Any
     tasks: Any
     agenda: Any
@@ -137,7 +140,7 @@ class OrchestratorContract(ABC):
     _echo_cache: dict[str, dict[str, str]]
     _tasks_next_check: float
     _task_page_updated_at: str | None
-    _agenda_pending_names: list[str]
+    _agenda_pending_names: Sequence[str]
     _agenda_next_check: float
     _agenda_seen: set[str]
     _agenda_day: date | None

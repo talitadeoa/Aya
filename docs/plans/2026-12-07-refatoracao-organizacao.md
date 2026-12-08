@@ -210,6 +210,140 @@ callable — `mixin_initiative.py` (200) + `mixin_automations.py` (94) saem.
 **M5:** scorer de vagas genérico (`career/score.py` 617 + `service.py` 351).
 **M6:** foco genérico (`focus.py` 247).
 
+---
+
+## 3.0-bis — Revisão da ordem do M3–M6 (medida em 2026-12-08)
+
+O M1–M3 entregaram o que a doutrina pede (briefing, comandos e os 3 mixins de
+corpo saíram; `Capability.mixins` caiu de 7 para **1**). Antes de seguir para
+M4, a medição mudou duas conclusões:
+
+**1. M4 encolheu.** O plano diz "~1.100 linhas"; o medido é **727**:
+`agenda/client.py` 279, `estudos/client.py` 123, `x/client.py` 137,
+`finance/` 188. E os quatro repetem o mesmo plumbing (`_get` de arquivo de
+segredo, `_headers`, `_query` com `httpx`, wrapper de erro) — o provider
+genérico extrai **~150 linhas de duplicação**, não uma camada nova. A doutrina
+("HTTP é mecanismo") está certa, mas o retorno caiu: os clients já estão
+finos e dirigidos por config. **M4 deixa de ser a próxima fatia.**
+
+**2. O maior acoplamento do perfil não é código de domínio: é teste de motor.**
+Dos 27 arquivos de teste, 17 importam o motor e somam **7.979 linhas**; destes,
+**~4.000 são testes do próprio motor** que ficaram neste repo:
+
+| arquivo | linhas | o que prova |
+|---|---|---|
+| `test_orchestrator.py` | 1.980 | composição e turno do `Orchestrator` |
+| `test_serve_web.py` | 1.348 | rotas e assets do `serve/web` |
+| `test_config.py` | 699 | `Config`, `SaveAgentModel` |
+| `test_control_automations.py` | 448 | agenda declarada (`control/automations`) |
+| `test_automation_builder.py` | 469 | construtor de automação |
+| `test_control_settings/health/routines/center` | ~540 | Control Center |
+
+Nenhum desses módulos tem teste próprio no motor (`aya/config.py`,
+`aya/control/automations.py`, `aya/serve/web.py`, `aya/controller/orchestrator.py`,
+`aya/controller/scheduler.py`, `aya/controller/automation_builder.py` → **0**
+arquivos de teste no motor). O motor foi podado (`0767732 test: poda a suite`),
+mas o `test` dele **não importa `aya_personal`** — ele está verde porque nunca
+exercita o caso "perfil instalado", que é onde o perfil diverge.
+
+O sintoma já apareceu: `test_automation_builder.py` **só existe no perfil**;
+em 2026-12-07 o `test` do motor ficou verde enquanto o `lint` do perfil estava
+vermelho. É a mesma classe de drift da 2.7 original, do outro lado.
+
+**Conclusão da ordem:** *teste que prova módulo do motor sai do perfil e vai
+para o motor*, com a fixture de perfil como caso separado. Isso é barato,
+mecânico, e é o que o plano já pede em **T2** — só que a medição mostra que T2
+vale mais que M4 para a fronteira. A ordem revisada:
+
+```
+M3 (entregue) -> T2 (entregue 2026-12-08) -> M5 (entregue 2026-12-08)
+  -> M6 (entregue 2026-12-08, so' o estado) -> M4 (entregue 2026-12-08)
+```
+
+**T2 entregue e commitado em 2026-12-08** (`8617866` no motor, `b871d19` no
+perfil — ver `2026-12-08-handoff-t2.md`). Resultado medido: motor de ~500 para
+**784 testes**;
+perfil de 540 para **247**; os 9 arquivos que provavam `aya.*` saíram do perfil
+(2 deles sobrevivem como `test_config_perfil.py` + os 14 testes de perfil que
+ficam em `test_orchestrator.py`). O `isolated_env` do motor passou a isolar
+`AYA_PROFILE_DIR` (antes o `profile.toml` real da máquina vazava para `extras`),
+e o motor ganhou `config_models_de_perfil` + modelos de teste para o painel. A
+fatia do `test_orchestrator` achou um bug latente do núcleo: `_local_greeting`
+lia `_agenda_pending_names`, que só o mixin do perfil criava — corrigido com
+default na `InitiativeMixin` (sem crescer o `__init__`).
+
+**M5 entregue em 2026-12-08.** O scorer deixou de ser serviço do perfil: o motor
+ganhou `aya/control/scoring.py` (o mesmo molde declarativo do
+`aya/control/briefing.py`) e o perfil publica `Capability.scoring_specs`.
+Medido: `career/service.py` (351) **saiu** do perfil; `career/score.py` ficou
+como **vocabulário** (cargos, requisitos, filtros, pesos e a mensagem) mais os
+adaptadores da spec; `career_handler.py` (141 → 55) é só a ponte. O motor ganhou
+`tests/test_scoring_contrato.py` (8 testes do mecanismo: gate, reserva, estado,
+dedupe, falha do canal e `deve_enviar`) e a suíte do motor foi a **792 testes**;
+perfil segue em 247 (os testes de career foram adaptados ao serviço do motor).
+O `scheduler` passou a resolver qualquer spec declarada (`_spec_declarada`: o
+briefing ou a triagem) antes do registry de métodos.
+
+**M6 entregue em 2026-12-08, com desenho reduzido por decisão do usuário.** O
+plano previa levar foco **e** astronomia ao motor, com o perfil só publicando
+vocabulário. A decisão foi manter a astronomia no perfil (é dado/opinião dele) e
+levar **só o estado**: `aya/focus.py` tem `Focus`, `FocusStore`, `period_label` e
+`focus_path(cfg)`; `aya_personal/focus.py` mantém `PHASES`/`RITUALS`/signos/
+`moon_details`/`principal_phase_today` e **reexporta** o estado do motor.
+`self.focus` deixou de nascer no `PersonalServicesMixin` e nasce no
+`Orchestrator.__init__` — o atributo existe sem perfil, como o perfil espera.
+O `focus_path` segue a ordem do `secao()` do perfil (atributo → `extras` →
+default); ler só `extras` teria trocado o arquivo de quem declara `path` no
+`profile.toml`. Motor: 14 testes novos em `tests/test_focus.py`; perfil perdeu
+as cópias (sem teste novo — os existentes cobrem o reexport).
+
+**M4 entregue em 2026-12-08.** O HTTP/JSON e a resolução de credenciais
+repetidos pelos clients saíram para `aya/net.py` (`load_env_file`,
+`EnvSource`, `HttpJsonError`, `JsonClient`). Agenda (279 → 251), estudos
+(123 → 99) e X (137 → 143, com o adaptador de mensagem) passaram a usá-lo; o
+que ficou é vocabulário (tabelas, colunas, URLs, mensagens de domínio).
+`finance/quotes.py` **não** foi convertido: o ganho não pagava o risco de mudar
+uma assinatura pública que já recebe `http` injetável. 20 testes do mecanismo
+em `tests/test_net.py`. Medido: motor **826 testes**, perfil **247**; os três
+comandos e os dois guardas verdes nos dois repos.
+
+T2 não muda comportamento: muda onde o teste mora. Cada arquivo vai com a
+fixture de perfil que ele já usa (`tests/agenda_de_teste.py`,
+`tests/rotinas_de_teste.py`, `tests/perfil_de_teste.py` já existem no motor).
+Critério de aceite: `grep -L aya_personal tests/test_*.py` no perfil vazio ou
+com motivo; `test` do motor rodando os arquivos devolvidos com `aya_personal`
+instalado e sem ele.
+
+**Correção de 2026-12-08 (depois de medir o primeiro arquivo).** "Mover o
+arquivo inteiro" não é a receita para os grandes: `test_orchestrator.py` (1.980)
+e `test_serve_web.py` (1.348) usam o perfil de **produção** como fixture
+(`career_handler`, `Watchlist`, `TaskStore`, `ajustar`, os testes de vagas em
+`test_orchestrator`). Movê-los inteiros criaria no motor uma dependência de
+`aya_personal` que ele não tem hoje. O que se move, por arquivo:
+
+| arquivo | ação | motivo |
+|---|---|---|
+| `test_config.py` (699) | **move inteiro** | 2 testes (linhas 446-530) importam `aya_personal.config`; viram um bloco pequeno que fica no perfil (`test_config_perfil.py`) |
+| `test_serve_web.py` (1.348) | **move inteiro** | só cita `aya_personal` num comentário; zero import |
+| `test_control_settings/health/routines/center` (~540) | **move inteiro** | só `ajustar` (3 linhas de helpers no conftest; ver abaixo) |
+| `test_control_automations.py` (448) | **move**, com adaptação | `ajustar`/`briefing_config` → literais no TOML do teste (o motor já tem `tests/agenda_de_teste.py`) |
+| `test_automation_builder.py` (469) | **move**, com adaptação | idem; os `automation_targets` viram fixture do motor |
+| `test_orchestrator.py` (1.980) | **parte**: o que prova o `Orchestrator` genérico sai; career/briefing/Watchlist/TaskStore ficam | 45 referências ao perfil de produção |
+| `test_scheduler.py` (552) | **fica** | importa `handlers` e `ajustar` do perfil; já é teste do caminho "perfil instalado" |
+
+O que o motor precisa ganhar para receber os movidos: uma fixture `ajustar`
+(vale 15 linhas: `MODELOS[nome]` não existe no motor — trocar por
+`cfg.extras[nome] = {**atual, **campos}` validado pelo modelo da seção), e a
+variável `AYA_PROFILE` apontando para `tests.perfil_de_teste` nos arquivos que
+exercitam o caminho com perfil (o job `com_perfil` já faz isso).
+
+O motivo de valer a pena mesmo assim: hoje **um teste que prova o motor só
+roda no repo do perfil**. Se o CI do perfil estiver vermelho por outro motivo,
+a regressão do motor passa; e o motor pode mudar `serve/web`, `config` ou
+`control/automations` sem nenhum teste seu falhar.
+
+
+
 ### Camada 1 — Nomes e fronteiras (primeiro porque destrava todo o resto)
 
 Nomes ruins custam tempo todo dia; fronteira furada custa retrabalho a cada

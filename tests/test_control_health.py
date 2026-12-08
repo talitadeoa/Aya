@@ -5,13 +5,17 @@ from __future__ import annotations
 import pytest
 
 from aya.control.health import (
+    config_health,
     database_health,
     engine_health,
     overall_status,
     providers_health,
+    scheduler_health,
+    second_brain_health,
     system_health,
     telegram_health,
 )
+from tests.agenda_de_teste import ajustar
 
 
 @pytest.fixture
@@ -43,6 +47,12 @@ def test_system_health_tem_os_componentes(cfg, store):
         assert item["checked_at"]
 
 
+def test_engine_sem_motor(cfg):
+    item = engine_health(None)
+    assert item["status"] == "warn"
+    assert "nao ligado" in item["detail"]
+
+
 def test_engine_com_motor(cfg):
     class FakeOrch:
         _busy = False
@@ -64,11 +74,66 @@ def test_database_ok(cfg, store):
     assert "WAL" in item["detail"] or "wal" in item["detail"].lower()
 
 
+def test_database_sem_store(cfg):
+    item = database_health(cfg, None)
+    assert item["status"] == "off"
+
+
+def test_second_brain_sem_raiz(cfg):
+    cfg.secondbrain.path = "/caminho/que/nao/existe"
+    item = second_brain_health(cfg, None)
+    assert item["status"] == "error"
+    assert "nao encontrada" in item["detail"]
+
+
+def test_second_brain_sem_notas(cfg):
+    item = second_brain_health(cfg, None)
+    assert item["status"] == "warn"
+    assert "sem notas" in item["detail"]
+
+
 def test_providers_com_chave(monkeypatch, cfg):
     monkeypatch.setenv("OPENAI_API_KEY", "sk-teste-1234")
     item = providers_health(cfg, [{"name": "openai", "has_key": True}])
     assert item["status"] in {"ok", "error"}
     assert "sk-teste" not in item["detail"]
+
+
+def test_providers_sem_chave_e_erro(cfg, monkeypatch):
+    monkeypatch.delenv("AYA_AGENT_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    cfg.agent.provider = "openai"
+    cfg.agent.api_key = ""
+    item = providers_health(cfg, [])
+    assert item["status"] == "error"
+    assert "sem credencial" in item["detail"]
+
+
+def test_providers_locais_sem_chave_sao_ok(cfg):
+    cfg.agent.provider = "ollama"
+    cfg.agent.api_key = ""
+    item = providers_health(cfg, [])
+    assert item["status"] == "ok"
+
+
+def test_telegram_desligado(cfg):
+    cfg.telegram.enabled = False
+    assert telegram_health(cfg)["status"] == "off"
+
+
+def test_telegram_sem_token(cfg):
+    cfg.telegram.enabled = True
+    cfg.telegram.bot_token = ""
+    item = telegram_health(cfg)
+    assert item["status"] == "error"
+    assert "bot_token" in item["detail"]
+
+
+def test_telegram_sem_chat_id(cfg):
+    cfg.telegram.enabled = True
+    cfg.telegram.bot_token = "1:abc"
+    cfg.telegram.allowed_chat_id = ""
+    assert telegram_health(cfg)["status"] == "warn"
 
 
 def test_telegram_ok_com_ultimo_erro(cfg):
@@ -79,10 +144,47 @@ def test_telegram_ok_com_ultimo_erro(cfg):
     assert telegram_health(cfg, "409 conflict")["status"] == "warn"
 
 
+def test_scheduler_worker_parado(cfg, store, agenda_de_perfil):
+    item = scheduler_health(cfg, store, {"career": False, "briefing": True})
+    assert item["status"] == "error"
+    assert "career" in item["detail"]
+
+
 def _segunda(hora=12, minuto=0):
     from datetime import datetime
 
     return datetime(2026, 11, 23, hora, minuto).astimezone()
+
+
+def test_scheduler_aponta_automacao_perdida(cfg, store, agenda_de_perfil):
+    ajustar(cfg, "career", days=[0])
+    ajustar(cfg, "career", at="08:00")
+    ajustar(cfg, "career", until="09:00")
+    item = scheduler_health(cfg, store, {}, now=_segunda(12))
+    assert item["status"] == "warn"
+    assert "career:weekly" in item["detail"]
+
+
+def test_scheduler_ok_com_workers_vivos(cfg, store, agenda_de_perfil):
+    # Segunda 08:30: tudo dentro da janela ou ainda por vir.
+    item = scheduler_health(
+        cfg, store, {"career": True, "briefing": True}, now=_segunda(8, 30)
+    )
+    assert item["status"] == "ok"
+    assert "automacao" in item["detail"]
+
+
+def test_config_aponta_override_do_env(monkeypatch, cfg):
+    monkeypatch.setenv("AYA_PROACTIVE_IDLE_CHECKIN", "false")
+    cfg.proactive.idle_checkin = True
+    item = config_health(cfg)
+    assert item["status"] == "warn"
+    assert "AYA_PROACTIVE_IDLE_CHECKIN" in item["detail"]
+
+
+def test_config_sem_override(cfg):
+    item = config_health(cfg, env={})
+    assert item["status"] == "ok"
 
 
 def test_overall_status_pega_o_pior():

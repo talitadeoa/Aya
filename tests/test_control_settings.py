@@ -1,4 +1,13 @@
-"""Testes da configuracao efetiva com origem e da edicao do TOML."""
+"""Testes da configuracao efetiva com origem e da edicao do TOML.
+
+Duas camadas de teste, de proposito:
+
+* sem perfil, o painel mostra so as secoes do nucleo — prova de que a
+  genericidade nao depende de dominio (os testes "so nucleo");
+* com o fixture ``config_models_de_perfil``, o painel passa a mostrar as
+  secoes que o perfil declara em ``Capability.config_models`` e a editar o
+  TOML delas — o mesmo mecanismo que o perfil real exercita.
+"""
 
 from __future__ import annotations
 
@@ -24,6 +33,12 @@ def test_effective_traz_as_secoes(cfg):
     # agenda, ...) chegam do perfil por `Capability.config_models`.
     assert {"agent", "proactive", "memory", "telegram"} <= secoes
     assert "career" not in secoes and "briefing" not in secoes
+
+
+def test_effective_traz_as_secoes_do_perfil(config_models_de_perfil, cfg):
+    """Com o perfil declarando os modelos, as secoes de dominio aparecem."""
+    secoes = {secao["section"] for secao in effective(cfg, {})}
+    assert {"agent", "proactive", "briefing", "career", "memory", "telegram"} <= secoes
 
 
 def test_effective_marca_origem_default(cfg):
@@ -63,6 +78,13 @@ def test_effective_marca_tipos(cfg):
     assert campos[("proactive", "idle_minutes")]["type"] == "float"
     assert campos[("proactive", "daily_max")]["type"] == "int"
     assert campos[("serve", "voice_source")]["type"] == "str"
+
+
+def test_effective_marca_tipos_do_perfil(config_models_de_perfil, cfg):
+    """O painel desenha `<input type=time>`/lista certo com o schema do perfil."""
+    campos = _campos(cfg, {})
+    assert campos[("briefing", "morning_at")]["type"] == "time"
+    assert campos[("career", "days")]["type"] == "list"
 
 
 def test_fonte_do_audio_vira_select_no_painel(cfg):
@@ -105,6 +127,27 @@ def test_update_float_inteiro_vira_ponto_zero(tmp_path):
     assert "idle_minutes = 30.0" in toml.read_text()
 
 
+def test_update_bool_minusculo(tmp_path):
+    toml = tmp_path / "config.toml"
+    toml.write_text("[proactive]\nenabled = true\n")
+    update(toml, "proactive", "enabled", False)
+    assert "enabled = false" in toml.read_text()
+
+
+def test_update_lista_em_uma_linha(config_models_de_perfil, tmp_path):
+    toml = tmp_path / "config.toml"
+    toml.write_text("[career]\ndays = [0]\n")
+    update(toml, "career", "days", [0, 2])
+    assert "days = [0, 2]" in toml.read_text()
+
+
+def test_update_str_com_aspas(config_models_de_perfil, tmp_path):
+    toml = tmp_path / "config.toml"
+    toml.write_text('[career]\nat = "09:00"\n')
+    update(toml, "career", "at", "07:30")
+    assert 'at = "07:30"' in toml.read_text()
+
+
 def test_update_invalido_restaura_backup(tmp_path):
     toml = tmp_path / "config.toml"
     original = '[agent]\nprovider = "openai"\n'
@@ -129,6 +172,13 @@ def test_update_secao_inexistente_falha(tmp_path):
         update(toml, "secao_que_nao_existe", "x", 1)
 
 
+def test_update_cria_secao_ausente(config_models_de_perfil, tmp_path):
+    toml = tmp_path / "config.toml"
+    toml.write_text('[agent]\nprovider = "openai"\n')
+    update(toml, "estudos", "remind_at", "21:00")
+    texto = toml.read_text()
+    assert "[estudos]" in texto
+    assert 'remind_at = "21:00"' in texto
 
 
 def test_update_cria_chave_em_secao_existente(tmp_path):
@@ -167,6 +217,21 @@ def test_update_devolve_backup(tmp_path):
     assert resultado["source"] == "toml"
 
 
+def test_update_recusa_valor_fora_da_faixa(tmp_path):
+    toml = tmp_path / "config.toml"
+    toml.write_text("[proactive]\ndaily_max = 4\n")
+    with pytest.raises(ValueError):
+        update(toml, "proactive", "daily_max", -5)
+    assert "daily_max = 4" in toml.read_text()
+
+
+def test_update_recusa_horario_invalido(config_models_de_perfil, tmp_path):
+    toml = tmp_path / "config.toml"
+    toml.write_text('[career]\nat = "09:00"\n')
+    with pytest.raises(ValueError):
+        update(toml, "career", "at", "25:99")
+
+
 def test_update_arquivo_novo(tmp_path):
     toml = tmp_path / "config.toml"
     resultado = update(toml, "proactive", "enabled", False)
@@ -174,6 +239,11 @@ def test_update_arquivo_novo(tmp_path):
     assert toml.read_text().strip() == "[proactive]\nenabled = false"
 
 
+def test_update_aceita_string_de_lista(config_models_de_perfil, tmp_path):
+    toml = tmp_path / "config.toml"
+    toml.write_text("[career]\n")
+    update(toml, "career", "days", "[1, 3]")
+    assert "days = [1, 3]" in toml.read_text()
 
 
 def test_remove_env_override_comenta_variavel(tmp_path):

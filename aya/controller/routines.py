@@ -17,7 +17,7 @@ que muda aqui e que a chamada passa por ``_run_routine``.
 from __future__ import annotations
 
 import inspect
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
 from typing import Any
 
@@ -41,16 +41,27 @@ _ROUTINE_CLOCKS: dict[str, tuple[str, ...]] = {
     "memory:dream_report": ("_dream_report_last_attempt",),
 }
 
-# Rotinas do perfil: id -> metodo, e os relogios que o "rodar agora" zera.
-# O perfil instala os seus em `register_handlers` (via ``Capability``).
-_EXTRA_HANDLERS: dict[str, str] = {}
+# Corpo de uma rotina declarada pelo perfil: ``async def (motor, now)``. A
+# funcao de modulo existe para o perfil nao precisar injetar um mixin na classe
+# do ``Orchestrator`` so para dar corpo a uma rotina.
+RoutineHandler = Callable[[Any, datetime], Awaitable[Any]]
+
+# Rotinas do perfil: id -> metodo (str) ou funcao de modulo, e os relogios que
+# o "rodar agora" zera. O perfil instala os seus em `register_handlers`.
+_EXTRA_HANDLERS: dict[str, str | RoutineHandler] = {}
 _EXTRA_CLOCKS: dict[str, tuple[str, ...]] = {}
 
 
 def register_handlers(
-    handlers: dict[str, str], clocks: dict[str, tuple[str, ...]] | None = None
+    handlers: Mapping[str, str | RoutineHandler],
+    clocks: dict[str, tuple[str, ...]] | None = None,
 ) -> None:
-    """Instala os handlers das rotinas do perfil (substitui pelo id)."""
+    """Instala os handlers das rotinas do perfil (substitui pelo id).
+
+    Cada valor e' o nome de um metodo do orquestrador (forma antiga) ou uma
+    funcao ``async def (motor, now)`` (forma declarativa, sem mixin). O motor
+    resolve as duas do mesmo jeito.
+    """
     _EXTRA_HANDLERS.update(handlers)
     if clocks:
         _EXTRA_CLOCKS.update(clocks)
@@ -63,8 +74,21 @@ def clear_extra() -> None:
 
 
 def handler_name(routine_id: str) -> str | None:
-    """Metodo que executa a rotina (nucleo primeiro, depois o perfil)."""
-    return _ROUTINE_HANDLERS.get(routine_id) or _EXTRA_HANDLERS.get(routine_id)
+    """Metodo que executa a rotina (nucleo primeiro, depois o perfil).
+
+    ``None`` tambem quando o perfil declarou uma funcao de modulo: ela nao
+    mora no orquestrador e e' resolvida por :func:`handler_callable`.
+    """
+    handler = _EXTRA_HANDLERS.get(routine_id)
+    if handler is not None and not isinstance(handler, str):
+        return None
+    return _ROUTINE_HANDLERS.get(routine_id) or handler
+
+
+def handler_callable(routine_id: str) -> RoutineHandler | None:
+    """Funcao de modulo declarada pelo perfil para esta rotina (ou ``None``)."""
+    handler = _EXTRA_HANDLERS.get(routine_id)
+    return handler if handler is not None and not isinstance(handler, str) else None
 
 
 def clocks_for(routine_id: str) -> tuple[str, ...]:
@@ -107,6 +131,14 @@ class RoutineMixin(OrchestratorContract):
 
     # --------------------------------------------------------- disparo manual
     def _routine_handler(self, routine_id: str) -> Any:
+        funcao = handler_callable(routine_id)
+        if funcao is not None:
+            # Funcao de modulo recebe o motor; aqui ela vira um handler ligado
+            # a este orquestrador, com a mesma assinatura do metodo.
+            async def declarado(now: datetime) -> Any:
+                return await funcao(self, now)
+
+            return declarado
         nome = handler_name(routine_id)
         if nome is None:
             return None

@@ -12,6 +12,7 @@ import contextlib
 import random
 import re
 import time
+from collections.abc import Sequence
 from datetime import datetime
 
 from aya.control import routines as routines_mod
@@ -21,6 +22,12 @@ from aya.controller.prompt import humor_directive
 
 
 class InitiativeMixin(OrchestratorContract):
+    # Nomes de tarefa da Agenda no cumprimento/check-in. So' o perfil os
+    # enche (`handlers`/mixin), mas o leitor e' do motor: sem o default aqui
+    # uma instancia so' do nucleo levanta `AttributeError` na saudacao.
+    # Tupla (imutavel) como default: o leitor so' fatia/junta, e o perfil
+    # substitui pelo atributo de instancia ao ler as tarefas.
+    _agenda_pending_names: Sequence[str] = ()
 
     def _mark_activity(self) -> None:
         self._last_activity = time.monotonic()
