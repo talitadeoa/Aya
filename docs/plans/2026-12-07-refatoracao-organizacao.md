@@ -8,6 +8,17 @@
 >
 > Regra deste arquivo: numero escrito a mao envelhece. Quando a decisao for
 > tomada, os itens viram parte do plano vivo e este vira ponteiro.
+>
+> **Status em 2026-12-09 (executado):** H1 `LICENSE` e H2 `CHANGELOG.md` nos
+> dois repos; H3 tag `v0.1.0`; H4 lockfile so' no motor (o perfil nao tem
+> `uv.lock` e instala por `-e`); H5 launcher do motor checa o venv; H6
+> `.github/PULL_REQUEST_TEMPLATE.md`; H7 o `aya doctor` imprime o modo de
+> dados; T3 a contagem do pytest vai para o `$GITHUB_STEP_SUMMARY`; W2
+> `node --check` no job `lint`; G1–G3 ja' estavam no ar (`tests/test_docs.py`,
+> `docs/README.md` nos dois repos); G4 `CONTRIBUTING.md`. **Aberto:** T1/T2
+> (CI proprio do perfil e separacao dos testes dele), W1/W3 (teto do
+> `index.html` e mapa do front), S1 (`~/pendencias/aya.md`) e R1–R3. Itens de
+> forma restantes vivem no [`../refatoracao.md`](../refatoracao.md).
 
 ---
 

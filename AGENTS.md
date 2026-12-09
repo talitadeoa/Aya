@@ -146,7 +146,7 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 | `aya/serve/server.py`, `app.py`, `target.py` | transporte HTTP/SSE, ponte `OrchestratorTarget`, modo voz. `target.py` tem `CAPACIDADES` (repasses declarados; `app.py` delega por `__getattr__`) |
 | `aya/serve/rotas/` | tabela de rotas do núcleo (`nucleo`, `agente`, `automacoes`, `pendencias`, `voz`) |
 | `aya/serve/control_api.py`, `aya/control/` | Control Center: `runs`, `skills`, `automations`, `routines`, `health`, `secrets`, `settings`, `providers`, `center` |
-| `aya/serve/web.py`, `serve/static/` | chat web (`index.html`), assets estáticos (`pendencias.js` = tela de pendências), e os do perfil |
+| `aya/serve/web.py`, `serve/static/` | chat web (`index.html`), assets estáticos. **Mapa do front:** `shared.js` = comum às telas; `<tela>.js` = uma tela (ES module: `estilo`, `montar`, `render`, `card`, `evento` — o contrato está no topo de `pendencias.js`); `index.html` = casca, importa e delega. Tela nova: um `.js` na allowlist (`STATIC_ASSETS` em `web.py`) + `node --check` no CI. `tests/harness_pendencias.mjs` é o harness de DOM falso (o teste só o roda se `node` existir) |
 | `aya/serve/instances.py`, `session.py` | `instances.json` (600) e nonces de cookie |
 | `aya/mcp/` + `aya/cli_mcp.py` | cliente MCP stdio (`config`, `client`, `session`, `tools`) e `aya mcp list/call` |
 | `aya/client/remote_client.py` | cliente `aya --remote` |

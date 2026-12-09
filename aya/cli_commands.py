@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 from pathlib import Path
@@ -108,6 +109,22 @@ def _note_command(cfg: Config, ui: TerminalUI, name: str) -> None:
         index.close()
 
 
+def _doctor_dados(cfg: Config, ui: TerminalUI) -> None:
+    """Onde os dados moram agora, e em qual dos dois modos (H7).
+
+    O launcher usa `./data` no repo (`AYA_DATA_DIR`); a instalacao normal usa
+    `~/.local/share/aya`. Mostrar qual esta valendo evita olhar os dados do
+    modo errado e concluir que "sumiram".
+    """
+    ui.check(cfg.resolved_data_dir().is_dir(), "diretório de dados", str(cfg.resolved_data_dir()))
+    origem = (
+        "launcher (AYA_DATA_DIR)"
+        if os.environ.get("AYA_DATA_DIR")
+        else "padrao (~/.local/share/aya)"
+    )
+    ui.check(True, "modo de dados", origem)
+
+
 async def _doctor(cfg: Config, ui: TerminalUI, verbose: bool) -> None:
     console = ui.console
     console.print(f"[bold magenta]AYA doctor[/] · dados em {cfg.resolved_data_dir()}")
@@ -125,7 +142,7 @@ async def _doctor(cfg: Config, ui: TerminalUI, verbose: bool) -> None:
         "arquivo de config",
         str(cfg_path or "usando defaults"),
     )
-    ui.check(cfg.resolved_data_dir().is_dir(), "diretório de dados", str(cfg.resolved_data_dir()))
+    _doctor_dados(cfg, ui)
 
     ui.check(
         bool(cfg.agent.provider and cfg.agent.model),

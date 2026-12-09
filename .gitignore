@@ -61,8 +61,10 @@ agentes-chat-export.json
 !README.md
 !CHANGELOG.md
 !AGENTS.md
+!CONTRIBUTING.md
 !docs/
 !docs/**
+!.github/PULL_REQUEST_TEMPLATE.md
 
 # macOS
 .DS_Store

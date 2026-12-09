@@ -24,6 +24,10 @@ jobs:
       # roda e' uma opiniao.
       - name: Tamanho
         run: python scripts/checar_tamanho.py
+      # W2: o JS do servidor e' ES module; `node --check` pega erro de sintaxe
+      # que nenhum teste Python veria.
+      - name: Sintaxe do JS
+        run: for f in aya/serve/static/*.js; do node --check "$f"; done
 
   test:
     # Audio (sounddevice/PortAudio) e STT sao importados de forma tardia;
@@ -37,4 +41,15 @@ jobs:
           uv venv --python 3.12
           uv pip install --python .venv/bin/python -e ".[dev]"
       - name: Testes
-        run: .venv/bin/python -m pytest -q
+        # T3: a contagem e' o resumo do proprio pytest neste job (nunca
+        # escrita na prosa nem na doc). `tee` guarda a saida para o passo
+        # seguinte publicar o numero no resumo do workflow.
+        run: |
+          set -o pipefail
+          .venv/bin/python -m pytest -q 2>&1 | tee pytest.log
+
+      - name: Contagem no resumo
+        if: always()
+        run: |
+          linha=$(grep -E "[0-9]+ (passed|failed)" pytest.log | tail -1)
+          echo "### pytest: ${linha:-sem resumo}" >> "$GITHUB_STEP_SUMMARY"

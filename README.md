@@ -15,8 +15,9 @@ pessoa entram por um *perfil* (`profile.toml` + pacote `Capability`), fora deste
 repositório. Sem perfil, o app roda inteiro e sem vocabulário de ninguém — ver
 [`docs/perfil.md`](docs/perfil.md).
 
-Para trabalhar no código, veja [`AGENTS.md`](AGENTS.md): comandos, mapa dos
-módulos, invariantes e armadilhas. O índice da documentação está em
+Para trabalhar no código, comece por [`CONTRIBUTING.md`](CONTRIBUTING.md)
+(onboarding em 10 minutos) e depois [`AGENTS.md`](AGENTS.md): comandos, mapa
+dos módulos, invariantes e armadilhas. O índice da documentação está em
 [`docs/README.md`](docs/README.md).
 
 ---
