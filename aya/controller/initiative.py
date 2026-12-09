@@ -13,7 +13,8 @@ import random
 import re
 import time
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Any
 
 from aya.control import routines as routines_mod
 from aya.controller.contract import OrchestratorContract
@@ -139,9 +140,35 @@ class InitiativeMixin(OrchestratorContract):
         now = datetime.now().astimezone()
         if in_quiet_hours(now, self.cfg.proactive.quiet_hours):
             return
-        for row in self.store.due_reminders(now.isoformat()):
+        grace = self.cfg.proactive.reminder_grace_hours
+        cutoff = (now - timedelta(hours=grace)).isoformat(timespec="seconds")
+        recentes, perdidos = self.store.due_reminders_split(
+            now.isoformat(timespec="seconds"), cutoff
+        )
+        # O que venceu agora toca primeiro; o que ficou perdido sai depois,
+        # num resumo so', para nao falar cinco vezes seguidas.
+        for row in recentes:
             await self._say_proactive(f"Lembrete: {row['text']}", count=False)
             self.store.mark_reminder_spoken(int(row["id"]))
+        if perdidos:
+            await self._say_proactive(self._resumo_perdidos(perdidos), count=False)
+            for row in perdidos:
+                self.store.mark_reminder_spoken(int(row["id"]))
+
+    @staticmethod
+    def _resumo_perdidos(perdidos: Sequence[Any]) -> str:
+        """Uma frase para os lembretes que venceram enquanto a Aya estava fora."""
+        itens = [
+            f"{row['text']} ({datetime.fromisoformat(str(row['due_at'])).strftime('%d/%m às %H:%M')})"
+            for row in perdidos[:5]
+        ]
+        if len(perdidos) == 1:
+            return f"Enquanto eu estava fora, venceu este lembrete: {itens[0]}."
+        texto = f"Enquanto eu estava fora, venceram {len(perdidos)} lembretes: "
+        texto += ", ".join(itens)
+        if len(perdidos) > 5:
+            texto += f" e mais {len(perdidos) - 5}"
+        return texto + "."
 
     def _can_idle_checkin(self, now: datetime) -> bool:
         cfg = self.cfg.proactive

@@ -17,7 +17,7 @@ divergir do codigo, o codigo vence** — corrige a doc na mesma mudanca.
 | [`perfil.md`](perfil.md) | perfil: `profile.toml`, pacote `Capability`, secoes de config do dominio |
 | [`automacoes-e-rotinas.md`](automacoes-e-rotinas.md) | automacoes com horario, rotinas continuas e proatividade |
 | [`mcp.md`](mcp.md) | servidores MCP: config, ferramentas, diagnostico |
-| [`prompt-correcoes.md`](prompt-correcoes.md) | backlog tecnico ativo: lembretes perdidos, `always` por sessao, truncamento do `bash` |
+| [`prompt-correcoes.md`](prompt-correcoes.md) | **executado em 2026-12-09** — registro das três correções (lembretes perdidos, `always` por sessão, truncamento do `bash`); não é backlog ativo |
 
 ## Planos
 

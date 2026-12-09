@@ -41,7 +41,7 @@
 "aya/controller/initiative.py::InitiativeMixin._generate_initiative_message" = 62
 "aya/controller/proactive.py::_absolute" = 62
 "aya/memory/store.py::MemoryStore.upsert_automation" = 61
-"aya/memory/store.py::MemoryStore::metodos" = 58
+"aya/memory/store.py::MemoryStore::metodos" = 59
 "aya/serve/app.py::OrchestratorTarget::metodos" = 54
 "aya/controller/contract.py::OrchestratorContract::metodos" = 53
 "aya/serve/server.py::_Handler::metodos" = 51
