@@ -83,16 +83,8 @@ class MemoriaDeps(Protocol):
 
     async def _maybe_dream_report(self, now: datetime) -> None: ...
 
-    def _routine_on(self, routine_id: str, overrides: dict[str, bool] | None = None) -> bool: ...
-
-    async def _run_routine(
-        self,
-        routine_id: str,
-        handler: Any,
-        now: datetime,
-        *,
-        overrides: dict[str, bool] | None = None,
-    ) -> None: ...
+    #: Colaborador do gate das rotinas (F4.9).
+    _routines: Any
 
 
 class MemoryService:
@@ -376,12 +368,12 @@ class MemoryService:
     async def _memory_loop(self) -> None:
         deps = self.deps
         try:
-            if deps._routine_on("memory:previous_day"):
+            if deps._routines._routine_on("memory:previous_day"):
                 await self.deps._consolidate_previous_day()
         except Exception as exc:  # pragma: no cover - depende do provedor
             deps.logger.warning("consolidação do dia anterior falhou: %s", exc)
         try:
-            if deps._routine_on("memory:dream_catch_up"):
+            if deps._routines._routine_on("memory:dream_catch_up"):
                 await self.deps._dream_catch_up()
         except Exception as exc:  # pragma: no cover - depende do provedor
             deps.logger.warning("sonho atrasado falhou: %s", exc)
@@ -395,7 +387,7 @@ class MemoryService:
                 now = datetime.now().astimezone()
                 # Consolidacao, sonho e briefings saem pelo agendador unico;
                 # aqui so o aviso do sonho (sem horario declarado na tabela).
-                await deps._run_routine(
+                await deps._routines._run_routine(
                     "memory:dream_report", self.deps._maybe_dream_report, now
                 )
             except asyncio.CancelledError:

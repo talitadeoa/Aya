@@ -113,10 +113,12 @@ def _comando():
 
 
 def _mixin():
-    from aya.controller.contract import OrchestratorContract
+    class TesteMixin:
+        """Mixin do perfil: precisa aparecer no motor composto pelo boot.
 
-    class TesteMixin(OrchestratorContract):
-        """Mixin do perfil: precisa aparecer no motor composto pelo boot."""
+        Sem herdar contrato: o motor nao tem mais `OrchestratorContract` (F4.9);
+        o mixin do perfil e' uma classe comum composta por `orchestrator_base`.
+        """
 
         def teste_do_perfil(self) -> str:
             return "mixin do perfil no motor"

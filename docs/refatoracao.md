@@ -26,7 +26,7 @@
 | **F1.3** | `aya/serve/target.py` | `Target`, `_opcional`, `_aguardar` fora do `server.py` |
 | **F2.1** | `Capability.routes` + `rotas.registrar/limpar` | entregue: o campo existe em `Capability` e o router tem `registrar`/`limpar` |
 | **F6.3** | `COMMANDOS` (canonico -> metodo) + `_command_*` | `_handle_command` de 124 -> 30 linhas; `test_command_catalog.py` deixou de farejar AST |
-| **F4** | 8 mixins -> colaboradores; `_SERVICOS` no `Orchestrator` | F4.1/F4.2/F4.3/F4.4/F4.5/F4.6/F4.7/F4.8 entregues (2026-12-09). `contract.py` 409 -> ~180 linhas (`RoutineMixin` e atributos compartilhados), `orchestrator.py` com tabela de delegacao em vez de ~50 repasses. Suite 842 |
+| **F4** | 9 mixins -> colaboradores; `_SERVICOS` no `Orchestrator`; `contract.py` deletado | F4.1-F4.9 entregues (2026-12-09). O `RoutineMixin` virou `RoutineService`; `contract.py` sumiu (cada servico declara o proprio `Protocol`, `StreamSink` foi para `orchestrator.py`). `orchestrator.py` com tabela de delegacao em vez de ~50 repasses. Suite 842 |
 
 `server.py` continua grande (~1.850 linhas) mesmo com o router ligado: a
 maioria das rotas ja esta nas tabelas de `rotas/`, mas o despacho de `/backlog*`
@@ -348,19 +348,18 @@ nenhum `@abstractmethod` de metodo cruzado; `mypy` verde sem `Any` novo;
 `build_orchestrator` (mixins de perfil) continua funcionando — provado pelo
 perfil de teste de F0.3.
 
-> **F4 entregue em 2026-12-09 (stretch 4.1–4.8).** Os oito mixins viraram
+> **F4 entregue em 2026-12-09 (F4.1–F4.9).** Os nove mixins viraram
 > colaboradores (`*Service`/`Scheduler`) com `Protocol` de dependencias no
-> proprio modulo. O `Orchestrator` cria os oito no `__init__` e mantem os
+> proprio modulo. O `Orchestrator` cria os nove no `__init__` e mantem os
 > nomes antigos por uma tabela `_SERVICOS` + `__getattr__` + metaclasse (para
 > `hasattr(Orchestrator, nome)`, que o registry de rotinas usa). Medido:
-> `mypy` 164 arquivos limpo; suite 842 passed; `checar_tamanho` ok.
-> **Dois itens do aceite ficam abertos de proposito:** (a) `contract.py` nao
-> foi deletado — sobrou com os atributos compartilhados e o que o
-> `RoutineMixin` chama, porque o `RoutineMixin` e' o unico mixin restante
-> (fecha-lo junto e' um PR proprio); (b) `orchestrator.py` ficou com ~950
-> linhas (bootstrap/sessao/loop), nao < 300 — o que sobra e' ciclo de vida,
-> nao repasses. `_SERVICOS` reduziu as fachadas de ~50 metodos para uma
-> tabela.
+> `mypy` 163 arquivos limpo; suite 842 passed; `checar_tamanho` ok.
+> **O aceite do `contract.py = 0` foi cumprido**: o `RoutineMixin` virou
+> `RoutineService` (F4.9) e o arquivo foi deletado; o `StreamSink` foi para
+> `orchestrator.py` e o perfil (`PersonalContract`) virou `ABC` proprio.
+> **`orchestrator.py` ficou com ~970 linhas**, nao < 300: o que sobra e' ciclo
+> de vida (bootstrap, sessao, `_loop`, workers), nao repasse — encolher isso
+> e' trabalho de outro PR, nao do aceite de mixin.
 
 ---
 

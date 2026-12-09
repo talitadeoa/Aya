@@ -18,7 +18,7 @@ import logging
 import random
 import re
 import time
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
@@ -65,18 +65,8 @@ class IniciativaDeps(Protocol):
 
     async def _speak(self, text: str) -> None: ...
 
-    def _routine_overrides(self) -> dict[str, bool]: ...
-
-    def _routine_handler(self, routine_id: str) -> Any: ...
-
-    async def _run_routine(
-        self,
-        routine_id: str,
-        handler: Callable[..., Awaitable[Any]],
-        now: datetime,
-        *,
-        overrides: dict[str, bool] | None = None,
-    ) -> None: ...
+    #: Colaborador do gate das rotinas (F4.9).
+    _routines: Any
 
 
 class InitiativeService:
@@ -189,12 +179,14 @@ class InitiativeService:
         ``Routine`` e o handler — nao existe ``if`` aqui.
         """
         deps = self.deps
-        overrides = deps._routine_overrides()
+        # O gate das rotinas e' o `RoutineService` (F4.9), no motor.
+        rotinas = deps._routines
+        overrides = rotinas._routine_overrides()
         for item in routines_mod.loop_routines():
-            handler = deps._routine_handler(item.id)
+            handler = rotinas._routine_handler(item.id)
             if handler is None:
                 continue
-            await deps._run_routine(item.id, handler, now, overrides=overrides)
+            await rotinas._run_routine(item.id, handler, now, overrides=overrides)
 
     async def idle_checkin(self, now: datetime) -> None:
         """Check-in de ociosidade (o corpo que vivia inline no laco)."""

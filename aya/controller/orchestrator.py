@@ -14,21 +14,20 @@ import time
 from abc import ABCMeta
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from aya.agent import AgentClient, AgentError
 from aya.agent.types import SessionInfo
 from aya.audio.recorder import ContinuousListener, Recorder
 from aya.config import Config
 from aya.controller.commands import CommandService
-from aya.controller.contract import StreamSink
 from aya.controller.goals import GoalTracker
 from aya.controller.initiative import InitiativeService
 from aya.controller.memory import MemoryService
 from aya.controller.modes import Persona, all_personas, get_persona, resolve_mode
 from aya.controller.pendencias import PendenciasService
 from aya.controller.registration import RegistrationService
-from aya.controller.routines import RoutineMixin
+from aya.controller.routines import RoutineService
 from aya.controller.scheduler import Scheduler
 from aya.controller.speech import SpeechService
 from aya.controller.turns import TurnService
@@ -42,6 +41,18 @@ from aya.secondbrain.notes import SecondBrain
 from aya.stt.faster_whisper import WhisperTranscriber
 from aya.telegram.client import TelegramClient
 from aya.tts.manager import TTSManager
+
+
+class StreamSink(Protocol):
+    """Destino de streaming consumido durante um turno."""
+
+    def token(self, text: str) -> None: ...
+
+    def reasoning(self, text: str) -> None: ...
+
+    def tool(self, name: str, detail: str = "") -> None: ...
+
+    def diff(self, filename: str, patch: str) -> None: ...
 
 # Nome antigo -> (servico no motor, metodo no servico). A tabela e' a unica
 # fonte da fachada: tirar um mixin deixa de exigir apagar metodos da classe.
@@ -117,6 +128,13 @@ _SERVICOS: dict[str, tuple[str, str]] = {
     "_automation_dream": ("_memory", "_automation_dream"),
     "_handle_consolidate": ("_memory", "_handle_consolidate"),
     "_handle_dream": ("_memory", "_handle_dream"),
+    # F4.9 rotinas (gate + disparo manual)
+    "_routine_on": ("_routines", "_routine_on"),
+    "_routine_overrides": ("_routines", "_routine_overrides"),
+    "_run_routine": ("_routines", "_run_routine"),
+    "_routine_handler": ("_routines", "_routine_handler"),
+    "_call_routine_handler": ("_routines", "_call_routine_handler"),
+    "run_routine_now": ("_routines", "run_routine_now"),
 }
 
 
@@ -141,13 +159,16 @@ class _MetaColaboradores(ABCMeta):
         return delegado
 
 
-class Orchestrator(RoutineMixin, metaclass=_MetaColaboradores):
+class Orchestrator(metaclass=_MetaColaboradores):
     """Motor do nucleo: nada de Agenda, estudos, foco ou carteira.
 
     Tudo isso vem do perfil, que compoe esta classe por
     ``capabilities.orchestrator_base(Orchestrator)``. Sem perfil, o motor sobe
     generico — e o e o mesmo caminho que o repo publico usa.
     """
+
+    # Sink de streaming do turno (declarado para o mypy; instanciado abaixo).
+    _stream_sink: StreamSink | None
 
     def __init__(
         self,
@@ -235,8 +256,8 @@ class Orchestrator(RoutineMixin, metaclass=_MetaColaboradores):
         self._commands = CommandService(self)
         self._turns = TurnService(self)
         self._voice = VoiceService(self)
-        # Foco do ciclo: estado do motor; lua/rituais sao do perfil.
-        self.focus = FocusStore(focus_path(cfg))
+        self._routines = RoutineService(self)
+        self.focus = FocusStore(focus_path(cfg))  # estado do motor; lua e' do perfil
         self._task_session_id: str | None = None
         self._echo_sessions: dict[str, str] = {}
         self._echo_cache: dict[str, dict[str, str]] = {}

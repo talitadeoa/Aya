@@ -18,10 +18,9 @@ import pytest
 
 from aya import capabilities
 from aya.capabilities import Capability
-from aya.controller.contract import OrchestratorContract
 from aya.controller.modes import Persona
 from aya.controller.orchestrator import Orchestrator
-from aya.controller.routines import RoutineMixin
+from aya.controller.routines import RoutineService
 from aya.memory.store import MemoryStore
 
 
@@ -199,15 +198,14 @@ def orch(tmp_path, cfg, monkeypatch):
     store.close()
 
 
-def test_so_rotinas_continuam_mixin_e_motor_cumpre_o_contrato():
-    """F4: os oito mixins viraram colaboradores; so' o gate de rotinas ficou."""
-    assert issubclass(RoutineMixin, OrchestratorContract)
-    assert issubclass(Orchestrator, OrchestratorContract)
+def test_nenhum_mixin_sobrou():
+    """F4: os nove mixins viraram colaboradores e o `contract.py` sumiu."""
     from aya.controller import (
         commands,
         initiative,
         memory,
         registration,
+        routines,
         scheduler,
         speech,
         turns,
@@ -219,12 +217,15 @@ def test_so_rotinas_continuam_mixin_e_motor_cumpre_o_contrato():
         (initiative, "InitiativeMixin"),
         (memory, "MemoryMixin"),
         (registration, "RegistrationMixin"),
+        (routines, "RoutineMixin"),
         (scheduler, "SchedulerMixin"),
         (speech, "SpeechMixin"),
         (turns, "TurnMixin"),
         (voice, "VoiceMixin"),
     ]:
         assert not hasattr(modulo, antigo), f"{antigo} ainda existe"
+    with pytest.raises(ImportError):
+        import aya.controller.contract  # noqa: F401
 
 
 def test_os_colaboradores_delegam_pelo_motor(orch):
@@ -247,6 +248,7 @@ def test_os_colaboradores_delegam_pelo_motor(orch):
         ("_commands", CommandService),
         ("_turns", TurnService),
         ("_voice", VoiceService),
+        ("_routines", RoutineService),
     ]:
         assert isinstance(getattr(orch, servico), tipo), servico
     orch.brain.preferences_path.write_text("Prefere manhãs.", encoding="utf-8")
@@ -254,9 +256,7 @@ def test_os_colaboradores_delegam_pelo_motor(orch):
     assert orch._user_name() == ""
 
 
-def test_contract_is_abstract_and_orchestrator_concrete():
-    with pytest.raises(TypeError):
-        OrchestratorContract()
+def test_orchestrator_is_concrete():
     assert not Orchestrator.__abstractmethods__
 
 
