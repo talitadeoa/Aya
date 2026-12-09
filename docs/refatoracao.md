@@ -26,6 +26,7 @@
 | **F1.3** | `aya/serve/target.py` | `Target`, `_opcional`, `_aguardar` fora do `server.py` |
 | **F2.1** | `Capability.routes` + `rotas.registrar/limpar` | entregue: o campo existe em `Capability` e o router tem `registrar`/`limpar` |
 | **F6.3** | `COMMANDOS` (canonico -> metodo) + `_command_*` | `_handle_command` de 124 -> 30 linhas; `test_command_catalog.py` deixou de farejar AST |
+| **F4** | 9 mixins -> colaboradores; `_SERVICOS` no `Orchestrator`; `contract.py` deletado | F4.1-F4.9 entregues (2026-12-09). O `RoutineMixin` virou `RoutineService`; `contract.py` sumiu (cada servico declara o proprio `Protocol`, `StreamSink` foi para `orchestrator.py`). `orchestrator.py` com tabela de delegacao em vez de ~50 repasses. Suite 842 |
 
 `server.py` continua grande (~1.850 linhas) mesmo com o router ligado: a
 maioria das rotas ja esta nas tabelas de `rotas/`, mas o despacho de `/backlog*`
@@ -347,6 +348,19 @@ nenhum `@abstractmethod` de metodo cruzado; `mypy` verde sem `Any` novo;
 `build_orchestrator` (mixins de perfil) continua funcionando — provado pelo
 perfil de teste de F0.3.
 
+> **F4 entregue em 2026-12-09 (F4.1–F4.9).** Os nove mixins viraram
+> colaboradores (`*Service`/`Scheduler`) com `Protocol` de dependencias no
+> proprio modulo. O `Orchestrator` cria os nove no `__init__` e mantem os
+> nomes antigos por uma tabela `_SERVICOS` + `__getattr__` + metaclasse (para
+> `hasattr(Orchestrator, nome)`, que o registry de rotinas usa). Medido:
+> `mypy` 163 arquivos limpo; suite 842 passed; `checar_tamanho` ok.
+> **O aceite do `contract.py = 0` foi cumprido**: o `RoutineMixin` virou
+> `RoutineService` (F4.9) e o arquivo foi deletado; o `StreamSink` foi para
+> `orchestrator.py` e o perfil (`PersonalContract`) virou `ABC` proprio.
+> **`orchestrator.py` ficou com ~970 linhas**, nao < 300: o que sobra e' ciclo
+> de vida (bootstrap, sessao, `_loop`, workers), nao repasse — encolher isso
+> e' trabalho de outro PR, nao do aceite de mixin.
+
 ---
 
 ## F5 — MemoryStore por agregado
@@ -506,8 +520,11 @@ Medidas no inicio e no fim, com o mesmo script (`scripts/checar_tamanho.py`):
 
 ## Como comecar
 
-F0 + F1 + F2.1 ja estao no repo (ver "Feito"). O proximo item e **F2.2**, e
-ele exige o repo do perfil aberto junto — e o unico que quebra em dois se feito
-pela metade. **F3** ja foi entregue (ver o bloco no aceite), então o proximo
-de maior retorno sozinho e' **F4.1** (`RegistrationMixin`: o menor e sem
-dependencia).
+F0 + F1 + F2.1 + F3 ja estao no repo, e **F4 (4.1–4.8) foi entregue em
+2026-12-09** (ver o bloco no aceite). O proximo item e **F2.2** (mover
+`/backlog/*` para o perfil), que exige o repo do perfil aberto junto. Do
+lado do Orchestrator, o que sobra e' **fechar o `RoutineMixin`** (o unico
+mixin restante) para apagar o `contract.py` de vez — PR proprio, porque mexe
+no gate que todas as rotinas usam. Depois: **F5** (`MemoryStore` por
+agregado) e **F6** (as catedrais: `_run_turn`, `_consume_events`,
+`textual_app`).

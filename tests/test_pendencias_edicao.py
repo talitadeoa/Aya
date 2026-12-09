@@ -352,10 +352,11 @@ def test_rota_project_remove_desconhecido_e_404(tmp_path):
 
 def test_o_turno_responde_sem_chamar_o_modelo(motor):
     """O atalho roda no mixin, sem modelo e sem tela intermediaria."""
-    from aya.controller.registration import RegistrationMixin
+    from aya.controller.registration import RegistrationService
 
     class Turno:
         pendencias = motor
+        conversation_id = 1
 
         def __init__(self) -> None:
             self.falado: list[str] = []
@@ -368,18 +369,18 @@ def test_o_turno_responde_sem_chamar_o_modelo(motor):
             self.falado.append(texto)
 
     turno = Turno()
-    turno._pending_kwargs = lambda pedido: RegistrationMixin._pending_kwargs(pedido)  # type: ignore[attr-defined]
-    # `_handle_pending` so' usa `self.pendencias`, `self.ui` e `self._speak`:
-    # chamar o corpo do mixin num objeto minimo prova o caminho sem montar o
-    # motor inteiro (`_dispatch` escolhe este metodo antes de `_handle_task`).
+    # `handle_pending` so' usa `pendencias`, `ui` e `_speak`: um objeto minimo
+    # prova o caminho sem montar o motor inteiro (`_dispatch` escolhe este
+    # metodo antes de `_handle_task`).
     class UI:
         success = lambda _self, texto: turno.ui_aviso("success", texto)  # noqa: E731
         warning = lambda _self, texto: turno.ui_aviso("warning", texto)  # noqa: E731
 
-    turno.ui = UI()
+    turno.ui = UI()  # type: ignore[attr-defined]
     pedido = parse_pending_intent("cria a pendencia de comprar cafe")
     assert pedido is not None
-    mensagem = asyncio.run(RegistrationMixin._handle_pending(turno, pedido))  # type: ignore[arg-type]
+    servico = RegistrationService(turno)  # type: ignore[arg-type]
+    mensagem = asyncio.run(servico.handle_pending(pedido))
     assert "anotada" in mensagem
     assert "#1" in mensagem
     assert turno.avisos == [("success", mensagem)]
@@ -593,10 +594,11 @@ def test_id_zero_nao_e_id_de_item(motor):
 
 def test_o_caminho_do_chat_avisa_a_tela_e_responde(motor):
     """Fim a fim: a frase, o servico e o evento `backlog` (o card redesenha)."""
-    from aya.controller.registration import RegistrationMixin
+    from aya.controller.registration import RegistrationService
 
     class Turno:
         pendencias = motor
+        conversation_id = 1
 
         def __init__(self) -> None:
             self.falado: list[str] = []
@@ -610,7 +612,7 @@ def test_o_caminho_do_chat_avisa_a_tela_e_responde(motor):
 
     turno = Turno()
     turno.ui = UI()  # type: ignore[attr-defined]
-    turno._pending_kwargs = lambda pedido: RegistrationMixin._pending_kwargs(pedido)  # type: ignore[attr-defined]
+    servico = RegistrationService(turno)  # type: ignore[arg-type]
     for frase in [
         "cria o projeto doutorado e coloca a tarefa enviar prova",
         "adiciona comprar cafe no projeto doutorado",
@@ -618,7 +620,7 @@ def test_o_caminho_do_chat_avisa_a_tela_e_responde(motor):
     ]:
         pedido = parse_pending_intent(frase)
         assert pedido is not None, frase
-        mensagem = asyncio.run(RegistrationMixin._handle_pending(turno, pedido))  # type: ignore[arg-type]
+        mensagem = asyncio.run(servico.handle_pending(pedido))
         assert mensagem
     eventos = [dados.get("event") for _, dados in motor.eventos]  # type: ignore[attr-defined]
     assert eventos == ["project", "added", "added", "removed"]

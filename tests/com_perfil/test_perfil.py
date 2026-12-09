@@ -202,7 +202,7 @@ async def test_briefing_declarado_roda_ponta_a_ponta(com_perfil_instalado, tmp_p
 
     from aya.config import Config
     from aya.control import automations as automations_mod
-    from aya.controller.scheduler import SchedulerMixin
+    from aya.controller.scheduler import Scheduler
     from aya.memory.store import MemoryStore
 
     class Telegram:
@@ -215,21 +215,15 @@ async def test_briefing_declarado_roda_ponta_a_ponta(com_perfil_instalado, tmp_p
             self.mensagens.append(texto)
 
     class Motor:
-        _briefing_spec = SchedulerMixin._briefing_spec
-        _scoring_spec = SchedulerMixin._scoring_spec
-        _spec_declarada = SchedulerMixin._spec_declarada
-        _intervalo_da_spec = SchedulerMixin._intervalo_da_spec
-        _handler_de_spec = SchedulerMixin._handler_de_spec
-        _automation_handler = SchedulerMixin._automation_handler
-        _reset_attempt_clock = SchedulerMixin._reset_attempt_clock
-        _automation_result = SchedulerMixin._automation_result
-
         def __init__(self, cfg, store):
             self.cfg = cfg
             self.store = store
             self.telegram = Telegram()
             self.logger = logging.getLogger("teste.perfil")
-            self._retry_plan = {}
+            self._busy = False
+            self._recording = False
+            self._listening = False
+            self.scheduler = Scheduler(self)
 
         def _user_name(self):
             return "pessoa"
@@ -246,8 +240,8 @@ async def test_briefing_declarado_roda_ponta_a_ponta(com_perfil_instalado, tmp_p
             a for a in automations_mod.describe(cfg) if a.id == "teste:diaria"
         )
         now = datetime(2026, 12, 7, 9, 30).astimezone()
-        ok = await SchedulerMixin._run_automation(
-            motor, item, now, trigger="schedule", attempt=1
+        ok = await motor.scheduler._run_automation(
+            item, now, trigger="schedule", attempt=1
         )
         assert ok is True
         assert motor.telegram.mensagens

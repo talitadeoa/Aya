@@ -22,7 +22,7 @@ from aya.capabilities import Capability
 from aya.config import Config
 from aya.control.automations import Automation
 from aya.control.scoring import ScoringSpec, executar, load_state
-from aya.controller.scheduler import SchedulerMixin
+from aya.controller.scheduler import Scheduler
 from aya.memory.store import MemoryStore
 
 NOW = datetime(2026, 12, 7, 9, 30).astimezone()
@@ -39,16 +39,12 @@ class _TelegramFake:
 
 
 class _MotorStub:
-    """So o que o servico de triagem toca (mesmo padrao do briefing)."""
+    """So o que o servico de triagem (agendador) toca no motor.
 
-    _briefing_spec = SchedulerMixin._briefing_spec
-    _scoring_spec = SchedulerMixin._scoring_spec
-    _spec_declarada = SchedulerMixin._spec_declarada
-    _intervalo_da_spec = SchedulerMixin._intervalo_da_spec
-    _handler_de_spec = SchedulerMixin._handler_de_spec
-    _automation_handler = SchedulerMixin._automation_handler
-    _reset_attempt_clock = SchedulerMixin._reset_attempt_clock
-    _automation_result = SchedulerMixin._automation_result
+    O agendador e' colaborador (F4.4): recebe o motor no ``__init__``. O
+    stub e' o motor; ``motor.scheduler._run_automation`` e' o mesmo caminho
+    que o ``Orchestrator`` usa.
+    """
 
     def __init__(self, cfg: Config, store: MemoryStore) -> None:
         self.cfg = cfg
@@ -58,7 +54,7 @@ class _MotorStub:
         self._busy = False
         self._recording = False
         self._listening = False
-        self._retry_plan: dict[str, tuple[float, int]] = {}
+        self.scheduler = Scheduler(self)
 
     def _user_name(self) -> str:
         return "Ana"
@@ -170,8 +166,8 @@ async def test_scheduler_executa_spec_e_entrega(motor, com_spec):
     )
     item = _item()
 
-    ok = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, item, NOW, trigger="schedule", attempt=1
+    ok = await motor.scheduler._run_automation(
+        item, NOW, trigger="schedule", attempt=1
     )
 
     assert ok is True
@@ -190,8 +186,8 @@ async def test_scheduler_executa_spec_e_entrega(motor, com_spec):
 async def test_gate_desligado_nao_entrega_nem_grava_run(motor, com_spec):
     com_spec(lambda _cfg: _spec(enabled=False, jobs=[_job("Analista", "Acme")]))
 
-    ok = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, _item(), NOW, trigger="schedule", attempt=1
+    ok = await motor.scheduler._run_automation(
+        _item(), NOW, trigger="schedule", attempt=1
     )
 
     assert ok is False
@@ -203,11 +199,11 @@ async def test_claim_impede_entrega_dupla_no_mesmo_dia(motor, com_spec):
     com_spec(lambda _cfg: _spec(jobs=[_job("Analista", "Acme")]))
     item = _item()
 
-    primeira = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, item, NOW, trigger="schedule", attempt=1
+    primeira = await motor.scheduler._run_automation(
+        item, NOW, trigger="schedule", attempt=1
     )
-    segunda = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, item, NOW, trigger="schedule", attempt=1
+    segunda = await motor.scheduler._run_automation(
+        item, NOW, trigger="schedule", attempt=1
     )
 
     assert primeira is True
@@ -219,8 +215,8 @@ async def test_deve_enviar_falso_sem_pendencia_nao_entrega(motor, com_spec):
     """Fontes mudas e nada pendente: a spec segura a rodada para o retry."""
     com_spec(lambda _cfg: _spec(jobs=[], deve_enviar=lambda _r: False))
 
-    ok = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, _item(), NOW, trigger="schedule", attempt=1
+    ok = await motor.scheduler._run_automation(
+        _item(), NOW, trigger="schedule", attempt=1
     )
 
     assert ok is False
@@ -237,8 +233,8 @@ async def test_pendencia_entra_na_rodada_seguinte_quando_o_canal_falha(motor, co
             raise RuntimeError("502")
 
     motor.telegram = _Falha()
-    ok = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, _item(), NOW, trigger="schedule", attempt=1
+    ok = await motor.scheduler._run_automation(
+        _item(), NOW, trigger="schedule", attempt=1
     )
 
     assert ok is False
@@ -258,8 +254,8 @@ async def test_sem_spec_cai_no_registry_e_loga_sem_handler(motor, com_spec, capl
     item.id = "triagem:inexistente"
 
     with caplog.at_level(logging.WARNING, logger="test.scoring"):
-        ok = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-            motor, item, NOW, trigger="schedule", attempt=1
+        ok = await motor.scheduler._run_automation(
+            item, NOW, trigger="schedule", attempt=1
         )
 
     assert ok is False

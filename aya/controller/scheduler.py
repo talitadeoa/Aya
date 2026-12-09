@@ -6,8 +6,8 @@ painel — duas fontes de verdade que divergiam em silencio. Aqui existe **um**
 laco: a cada N segundos le as automacoes da tabela, calcula ``due()`` e chama o
 handler da skill.
 
-Nada de APScheduler, cron do sistema ou segundo banco: continua sendo o
-``Orchestrator``, o dono unico do ``aya.db`` e dos workers.
+Nada de APScheduler, cron do sistema ou segundo banco: o laco continua sendo do
+motor, dono unico do ``aya.db`` e dos workers.
 
 Duas barreiras contra entrega dupla, de proposito:
 
@@ -20,21 +20,32 @@ Duas barreiras contra entrega dupla, de proposito:
 Retry (C.5): so ``network`` e ``unknown``, com backoff e teto ``retry_max``.
 ``auth`` e ``config`` nao repetem — insistir so esconde o erro de quem precisa
 agir. Falha final com ``delivery="telegram"`` avisa uma vez no chat (D8).
+
+Era o ``SchedulerMixin``. Virou colaborador (F4.4): a classe ``Scheduler``
+recebe no ``__init__`` o motor (``self.deps``) e toca nele so' o declarado em
+``SchedulerDeps``. O ``Orchestrator`` cria o servico e delega os metodos com o
+nome antigo (``start_scheduler``, ``run_automation_now``), para o perfil e as
+rotas nao precisarem mudar. ``_scheduler_task`` e ``_retry_plan`` moraram no
+motor e agora moram aqui (``task``/``stop``), como no ``MemoryService``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import logging
 import time
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol
 
+from aya.config import Config
 from aya.control import automations as automations_mod
 from aya.control import briefing as briefing_mod
 from aya.control import scoring as scoring_mod
 from aya.control.runs import record_run
-from aya.controller.contract import OrchestratorContract
+from aya.memory.store import MemoryStore
+from aya.telegram.client import TelegramClient
 
 # id da automacao -> metodo que executa o corpo da rotina.
 # Nucleo: so a memoria. As automacoes de dominio (briefing, carteira, vagas)
@@ -125,16 +136,63 @@ def user_skill_method(skill: str) -> str | Any | None:
 USER_AUTOMATION_PREFIX = "user:"
 
 
-class SchedulerMixin(OrchestratorContract):
-    # --------------------------------------------------------------- ciclo
-    def start_scheduler(self) -> None:
-        """Liga o agendador unico (idempotente)."""
-        if self._scheduler_task is not None and not self._scheduler_task.done():
+class SchedulerDeps(Protocol):
+    """O que o agendador le do motor (nada alem disso).
+
+    O relogio de cada spec (``BriefingSpec.relogio``) e os relogios de
+    tentativa das automacoes do perfil sao **atributos do motor**, por isso o
+    "rodar agora" faz ``setattr(self.deps, ...)``. Os handlers do nucleo
+    (``_automation_memory``/``_automation_dream``) e os do perfil chegam por
+    ``getattr`` pelo nome, que e' como o registry os endereca.
+    """
+
+    cfg: Config
+    store: MemoryStore
+    logger: logging.Logger
+    telegram: TelegramClient
+    #: Estado de execucao do motor: roTIna nao compete com o turno da pessoa.
+    _busy: bool
+    _recording: bool
+    _listening: bool
+
+    async def _say_proactive(self, text: str, count: bool = True) -> None: ...
+
+
+class Scheduler:
+    """Laco unico das automacoes: le a tabela, dispara e decide retry."""
+
+    def __init__(self, deps: SchedulerDeps) -> None:
+        self.deps = deps
+        # Estado que era do motor e veio junto (F4.4): a tarefa do laco e o
+        # plano de retry (id -> (prazo monotonic, proxima tentativa)).
+        self._task: asyncio.Task[None] | None = None
+        self._retry_plan: dict[str, tuple[float, int]] = {}
+
+    @property
+    def task(self) -> asyncio.Task[None] | None:
+        """A tarefa do laco (atalho para o painel/health observar)."""
+        return self._task
+
+    async def stop(self) -> None:
+        """Cancela o laco como o ``_shutdown`` do motor fazia."""
+        tarefa = self._task
+        self._task = None
+        if tarefa is None:
             return
-        automations_mod.seed(self.cfg, self.store)
-        self._scheduler_task = asyncio.create_task(self._scheduler_loop())
-        self.logger.info("agendador iniciado (%d automacao(oes))", len(
-            automations_mod.load(self.cfg, self.store)
+        tarefa.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await tarefa
+
+    # --------------------------------------------------------------- ciclo
+    def start(self) -> None:
+        """Liga o agendador unico (idempotente)."""
+        if self._task is not None and not self._task.done():
+            return
+        deps = self.deps
+        automations_mod.seed(deps.cfg, deps.store)
+        self._task = asyncio.create_task(self._scheduler_loop())
+        deps.logger.info("agendador iniciado (%d automacao(oes))", len(
+            automations_mod.load(deps.cfg, deps.store)
         ))
 
     def _scheduler_interval(self) -> float:
@@ -146,7 +204,7 @@ class SchedulerMixin(OrchestratorContract):
         workers antigos usavam.
         """
         valores = [
-            float(funcao(self.cfg) or 30.0) for funcao in _EXTRA_INTERVALS.values()
+            float(funcao(self.deps.cfg) or 30.0) for funcao in _EXTRA_INTERVALS.values()
         ]
         if not valores:
             return 30.0
@@ -161,20 +219,21 @@ class SchedulerMixin(OrchestratorContract):
             except asyncio.CancelledError:
                 raise
             except Exception as exc:  # pragma: no cover - defensivo
-                self.logger.warning(
+                self.deps.logger.warning(
                     "agendador: falha no tick: %s", exc, exc_info=True
                 )
 
     async def _scheduler_tick(self, now: datetime) -> None:
         """Um ciclo: retries vencidos, depois automacoes devidas."""
         await self._run_due_retries(now)
+        deps = self.deps
         # Motor ocupado: nada de rotina competindo com o turno da pessoa.
-        if self._busy or self._recording or self._listening:
+        if deps._busy or deps._recording or deps._listening:
             return
-        for item in automations_mod.load(self.cfg, self.store):
-            if not automations_mod.due(item, self.cfg, now, self.store):
+        for item in automations_mod.load(deps.cfg, deps.store):
+            if not automations_mod.due(item, deps.cfg, now, deps.store):
                 continue
-            if not automations_mod.claim(item, self.store, now):
+            if not automations_mod.claim(item, deps.store, now):
                 continue
             await self._run_automation(item, now, trigger="schedule", attempt=1)
 
@@ -201,10 +260,23 @@ class SchedulerMixin(OrchestratorContract):
             # Funcao de modulo declarada pelo perfil: recebe o motor como
             # primeiro argumento, sem precisar de mixin na classe.
             return self._handler_de_funcao(alvo)
-        return getattr(self, alvo, None)
+        return self._resolver_handler(alvo)
+
+    def _resolver_handler(self, nome: str):
+        """Acha o handler pelo nome: motor primeiro, servico depois.
+
+        Os handlers do nucleo (`_automation_memory`/`_automation_dream`) e os
+        do perfil continuam no motor (ou em funcoes de modulo) -- e' la' que o
+        perfil os instala. O unico que nasceu com o servico e' o lembrete do
+        chat (`_user_automation_reminder`), por isso o fallback para ``self``.
+        """
+        metodo = getattr(self.deps, nome, None)
+        if metodo is not None:
+            return metodo
+        return getattr(self, nome, None)
 
     def _handler_de_funcao(self, funcao: Any):
-        """Liga uma funcao ``(motor, item, now, ...)`` a este orquestrador.
+        """Liga uma funcao ``(motor, item, now, ...)`` a este agendador.
 
         O scheduler continua chamando ``handler(item, now, trigger=...,
         attempt=...)``; a funcao declarada so' ganha o motor na frente.
@@ -218,18 +290,20 @@ class SchedulerMixin(OrchestratorContract):
             attempt: int = 1,
         ) -> bool:
             return bool(
-                await funcao(self, item_atual, now, trigger=trigger, attempt=attempt)
+                await funcao(
+                    self.deps, item_atual, now, trigger=trigger, attempt=attempt
+                )
             )
 
         return handler
 
     def _briefing_spec(self, automation_id: str) -> briefing_mod.BriefingSpec | None:
         """Spec de briefing declarada pelo perfil (``None`` = nao ha)."""
-        return briefing_mod.spec_do_perfil(self.cfg, automation_id)
+        return briefing_mod.spec_do_perfil(self.deps.cfg, automation_id)
 
     def _scoring_spec(self, automation_id: str) -> scoring_mod.ScoringSpec | None:
         """Spec de triagem de vagas declarada pelo perfil (``None`` = nao ha)."""
-        return scoring_mod.spec_do_perfil(self.cfg, automation_id)
+        return scoring_mod.spec_do_perfil(self.deps.cfg, automation_id)
 
     def _spec_declarada(
         self, automation_id: str
@@ -248,7 +322,7 @@ class SchedulerMixin(OrchestratorContract):
         if funcao is None:
             return 10.0
         try:
-            return float(funcao(self.cfg) or 10.0)
+            return float(funcao(self.deps.cfg) or 10.0)
         except Exception:  # config quebrada nao vira crash no agendador
             return 10.0
 
@@ -261,7 +335,9 @@ class SchedulerMixin(OrchestratorContract):
 
         O scheduler nao muda: ele continua chamando ``handler(item, now,
         trigger=..., attempt=...)`` e esperando ``bool``. O run e' gravado
-        dentro de ``executar`` da spec; aqui so' traduzimos o resultado.
+        dentro de ``executar`` da spec; aqui so' traduzimos o resultado. O
+        executor recebe o **motor** (``self.deps``), nao o servico: e' ele que
+        carrega os servicos que a spec usa.
         """
         executar = (
             scoring_mod.executar
@@ -278,7 +354,7 @@ class SchedulerMixin(OrchestratorContract):
         ) -> bool:
             resultado = await executar(
                 spec,  # type: ignore[arg-type]
-                self,
+                self.deps,
                 item_atual,
                 now,
                 trigger=trigger,
@@ -297,6 +373,7 @@ class SchedulerMixin(OrchestratorContract):
         attempt: int = 1,
     ) -> bool:
         """Executa um handler e decide retry/notificacao pelo resultado real."""
+        deps = self.deps
         spec = self._spec_declarada(item.id)
         handler = (
             self._handler_de_spec(item, spec)
@@ -304,8 +381,8 @@ class SchedulerMixin(OrchestratorContract):
             else self._automation_handler(item)
         )
         if handler is None:
-            self.logger.warning("agendador: sem handler para %s", item.id)
-            automations_mod.release(item, self.store, now)
+            deps.logger.warning("agendador: sem handler para %s", item.id)
+            automations_mod.release(item, deps.store, now)
             return False
         if trigger == "manual":
             self._preparar_disparo_manual(item, spec, now)
@@ -317,10 +394,10 @@ class SchedulerMixin(OrchestratorContract):
                 await handler(item, now, trigger=trigger, attempt=attempt)
             )
         except asyncio.CancelledError:
-            automations_mod.release(item, self.store, now)
+            automations_mod.release(item, deps.store, now)
             raise
         except Exception as exc:  # a rotina ja registra o run; so loga aqui
-            self.logger.warning(
+            deps.logger.warning(
                 "agendador: %s falhou: %s", item.id, exc, exc_info=True
             )
             ok = False
@@ -333,7 +410,7 @@ class SchedulerMixin(OrchestratorContract):
             self._retry_plan.pop(item.id, None)
             # Devolve a janela: se a config for ligada durante o dia (ex.:
             # Telegram subiu depois do horario), o proximo tick ainda tenta.
-            automations_mod.release(item, self.store, now)
+            automations_mod.release(item, deps.store, now)
             return ok
         if ok or str(resultado.get("status")) == "completed":
             self._retry_plan.pop(item.id, None)
@@ -343,7 +420,7 @@ class SchedulerMixin(OrchestratorContract):
         if automations_mod.retry_allowed(error_kind, attempt, item):
             espera = automations_mod.backoff_seconds(item, attempt)
             self._retry_plan[item.id] = (time.monotonic() + espera, attempt + 1)
-            self.logger.warning(
+            deps.logger.warning(
                 "agendador: %s sera tentada de novo em %.0fs (tentativa %d, %s)",
                 item.id,
                 espera,
@@ -358,7 +435,7 @@ class SchedulerMixin(OrchestratorContract):
         return False
 
     def _automation_result(self, item: automations_mod.Automation) -> dict[str, Any]:
-        linha = self.store.last_run(item.skill, item.id)
+        linha = self.deps.store.last_run(item.skill, item.id)
         return dict(linha or {})
 
     # ---------------------------------------------- automacoes do chat (v1)
@@ -376,18 +453,19 @@ class SchedulerMixin(OrchestratorContract):
         ``reminders`` (prazo unico) e aqui a recorrencia e da automacao. O run
         registra a execucao real; a reserva da janela e do agendador.
         """
-        if not self.cfg.proactive.reminders:
+        deps = self.deps
+        if not deps.cfg.proactive.reminders:
             return False
         texto = str(item.params.get("text") or "").strip() or item.name
         async with record_run(
-            self.store,
+            deps.store,
             kind="reminder",
             automation=item.id,
             trigger=trigger,
             delivery=item.delivery,
             attempt=attempt,
         ) as run:
-            await self._say_proactive(f"Lembrete: {texto}", count=False)
+            await deps._say_proactive(f"Lembrete: {texto}", count=False)
             run.detail = f"lembrete entregue ({item.delivery})"
         return True
 
@@ -401,29 +479,31 @@ class SchedulerMixin(OrchestratorContract):
 
         Vale mais que o intervalo entre tentativas e que a reserva do dia (a
         conclusao real continua protegida). O relogio da spec (declarado pelo
-        perfil) tambem e' zerado aqui.
+        perfil) tambem e' zerado aqui -- e ele **mora no motor**, nao no
+        servico, por isso o ``setattr`` vai em ``self.deps``.
         """
         self._reset_attempt_clock(item)
         if spec is not None and spec.relogio:
-            setattr(self, spec.relogio, 0.0)
+            setattr(self.deps, spec.relogio, 0.0)
         chave = item.claim_key(now)
         if chave:
-            self.store.delete_meta(chave)
+            self.deps.store.delete_meta(chave)
 
     def _reset_attempt_clock(self, item: automations_mod.Automation) -> None:
         """Zera o intervalo entre tentativas da rotina (so no disparo manual)."""
         for atributo in attempt_clocks(item.id):
-            setattr(self, atributo, 0.0)
+            setattr(self.deps, atributo, 0.0)
 
     async def _run_due_retries(self, now: datetime) -> None:
+        deps = self.deps
         for automation_id, (prazo, tentativa) in list(self._retry_plan.items()):
             if time.monotonic() < prazo:
                 continue
-            item = automations_mod.find_loaded(self.cfg, self.store, automation_id)
+            item = automations_mod.find_loaded(deps.cfg, deps.store, automation_id)
             self._retry_plan.pop(automation_id, None)
             if item is None:
                 continue
-            if self._busy or self._recording or self._listening:
+            if deps._busy or deps._recording or deps._listening:
                 # Motor ocupado: devolve a tentativa para o proximo tick.
                 self._retry_plan[automation_id] = (time.monotonic(), tentativa)
                 continue
@@ -442,35 +522,37 @@ class SchedulerMixin(OrchestratorContract):
         ``claim_meta`` garante que um restart nao repita o aviso; falha local
         (memoria/sonho) fica so no Error Center.
         """
+        deps = self.deps
         if item.delivery != "telegram":
             return
-        if not getattr(self.telegram, "enabled", False):
+        if not getattr(deps.telegram, "enabled", False):
             return
         chave = f"automation_failed:{item.id}:{now.date().isoformat()}"
-        if not self.store.claim_meta(chave, now.isoformat(timespec="seconds")):
+        if not deps.store.claim_meta(chave, now.isoformat(timespec="seconds")):
             return
         motivo = str(resultado.get("error") or "erro sem detalhe").strip()
         tipo = str(resultado.get("error_kind") or "unknown")
         sufixo = "" if final else " Vou tentar de novo."
         texto = f"{item.name} falhou ({tipo}): {motivo[:200]}.{sufixo}"
         try:
-            await self.telegram.send_message(texto)
+            await deps.telegram.send_message(texto)
         except Exception as exc:  # aviso nao pode derrubar o agendador
-            self.logger.warning(
+            deps.logger.warning(
                 "agendador: falha ao avisar sobre %s: %s", item.id, exc
             )
 
     # ------------------------------------------------------- disparo manual
-    async def run_automation_now(self, automation_id: str) -> dict[str, Any]:
+    async def run_now(self, automation_id: str) -> dict[str, Any]:
         """Executa agora (trigger=manual) e devolve o run registrado.
 
         Levanta ``KeyError`` para id desconhecido e ``RuntimeError`` quando o
         motor esta ocupado (o transporte traduz em 409).
         """
-        item = automations_mod.find_loaded(self.cfg, self.store, automation_id)
+        deps = self.deps
+        item = automations_mod.find_loaded(deps.cfg, deps.store, automation_id)
         if item is None:
             raise KeyError(automation_id)
-        if self._busy or self._recording or self._listening:
+        if deps._busy or deps._recording or deps._listening:
             raise RuntimeError("motor ocupado; tente quando o turno terminar")
         now = datetime.now().astimezone()
         await self._run_automation(item, now, trigger="manual")
@@ -486,4 +568,4 @@ class SchedulerMixin(OrchestratorContract):
         }
 
 
-__all__ = ["SchedulerMixin"]
+__all__ = ["Scheduler", "SchedulerDeps"]

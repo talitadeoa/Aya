@@ -124,8 +124,7 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 | `aya/agent/session.py` | `AgentSession` e `SessionStore` (JSON em `sessions/`) |
 | `aya/agent/providers/` | `factory.py` (`PRESETS`, `PUBLIC_PROVIDERS`, `preset_api_key`), `openai_compat.py`, `anthropic.py` |
 | `aya/agent/tools/` | `build_tools()` registra `read/list/glob/grep/write/edit/bash`, e sob condição: planilha (com SecondBrain), audiobook (`[audiobook]`), `pi` (`[pi]`), `criar_automacao` (cfg+store), `anotar_pendencia` (`Capability.pending_label`), reações (canal que reage), skills aprendidas e MCP; agrega `Capability.tools` |
-| `aya/controller/orchestrator.py` | cola entre UI e agente; compõe 9 mixins: `Speech`, `Turn`, `Voice`, `Commands`, `Memory`, `Registration`, `Routine`, `Initiative`, `Scheduler` |
-| `aya/controller/contract.py` | contrato explícito entre os mixins do `Orchestrator` (só declarações, para o mypy) |
+| `aya/controller/orchestrator.py` | cola entre UI e agente. Os nove colaboradores (F4) — `registration`, `speech`, `memory`, `initiative`, `scheduler`, `commands`, `turns`, `voice`, `routines` — são criados no `__init__`; os nomes antigos (`_speak`, `_dispatch`, `_say_proactive`…) continuam no motor e delegam pela tabela `_SERVICOS` (`__getattr__`/metaclasse). Não há mais mixin nem `contract.py` |
 | `aya/controller/turns.py` | execução de um turno, eventos, permissão |
 | `aya/controller/prompt.py` | prompt em camadas (`SystemPrompt.static` + `dynamic`) |
 | `aya/controller/modes.py` | personas/modos (`PERSONAS`: só `assistente` no núcleo) |
@@ -493,6 +492,17 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 - Pendências no motor (v14): `aya/pendencias/` + serviço + `/pendencias/*`.
   Agenda, estudos, carteira, vagas e **vocabulário pessoal** continuam só no
   perfil. O invariante verificado pela suíte é a seta única.
+- **F4 (Orchestrator) entregue em 2026-12-09.** Os nove mixins viraram
+  colaboradores com dependências explícitas (`Protocol` no próprio módulo):
+  `RegistrationService`, `SpeechService`, `MemoryService`, `InitiativeService`,
+  `Scheduler`, `CommandService`, `TurnService`, `VoiceService` e
+  `RoutineService` (o gate das rotinas). O `Orchestrator` mantém a fachada por
+  nome: a tabela `_SERVICOS` (`nome -> (serviço, método)`) + `__getattr__` e
+  uma metaclasse (para `hasattr(Orchestrator, nome)`), então o perfil e as UIs
+  continuam chamando `motor._say_proactive`, `_dispatch` etc. **`contract.py`
+  foi deletado**: cada serviço declara o próprio `Protocol`, e o
+  `StreamSink` mora em `orchestrator.py`. Método novo de serviço: uma linha em
+  `_SERVICOS`, nunca outro mixin.
 - **Foco (M6) e HTTP (M4) no motor.** `self.focus` nasce no
   `Orchestrator.__init__` (`aya/focus.py`, sempre existe — o perfil lê
   `motor.focus`); a astronomia fica no perfil, que reexporta o estado. O caminho

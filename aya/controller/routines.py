@@ -10,8 +10,8 @@ Duas responsabilidades so:
   registrado (o disparo automatico **nao** grava run: o laco roda a cada 30 s e
   inundaria a tabela).
 
-Os lacos continuam nos mixins donos (``InitiativeMixin``, ``MemoryMixin``): o
-que muda aqui e que a chamada passa por ``_run_routine``.
+Os lacos continuam nos servicos donos (``InitiativeService``, ``MemoryService``):
+o que muda aqui e que a chamada passa por ``_run_routine``.
 """
 
 from __future__ import annotations
@@ -19,11 +19,10 @@ from __future__ import annotations
 import inspect
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import datetime
-from typing import Any
+from typing import Any, Protocol
 
 from aya.control import routines as routines_mod
 from aya.control import runs as runs_mod
-from aya.controller.contract import OrchestratorContract
 
 # id da rotina -> metodo que executa o corpo (so os `runnable` do registry).
 _ROUTINE_HANDLERS: dict[str, str] = {
@@ -95,7 +94,28 @@ def clocks_for(routine_id: str) -> tuple[str, ...]:
     return _ROUTINE_CLOCKS.get(routine_id) or _EXTRA_CLOCKS.get(routine_id, ())
 
 
-class RoutineMixin(OrchestratorContract):
+class RotinaDeps(Protocol):
+    """O que o gate/disparo das rotinas le do motor (nada alem disso)."""
+
+    cfg: Any
+    store: Any
+    logger: Any
+    #: Estado de execucao: rotina nao compete com o turno da pessoa.
+    _busy: bool
+    _recording: bool
+    _listening: bool
+
+    # Os handlers das rotinas do nucleo sao atributos do motor (tabela
+    # `_SERVICOS`); os do perfil chegam por nome ou funcao de modulo.
+    def _routine_handler(self, routine_id: str) -> Any: ...
+
+
+class RoutineService:
+    """Gate e disparo das rotinas continuas (o que roda sem horario)."""
+
+    def __init__(self, deps: RotinaDeps) -> None:
+        self.deps = deps
+
     # ------------------------------------------------------------------ gate
     def _routine_on(
         self, routine_id: str, overrides: dict[str, bool] | None = None
@@ -108,13 +128,13 @@ class RoutineMixin(OrchestratorContract):
         item = routines_mod.find(routine_id)
         if item is None:
             return True
-        if not routines_mod.config_enabled(self.cfg, item):
+        if not routines_mod.config_enabled(self.deps.cfg, item):
             return False
-        return routines_mod.is_enabled(self.store, routine_id, overrides)
+        return routines_mod.is_enabled(self.deps.store, routine_id, overrides)
 
     def _routine_overrides(self) -> dict[str, bool]:
         """Leitura unica por ciclo do laco (nao uma query por rotina)."""
-        return routines_mod.enabled_map(self.store)
+        return routines_mod.enabled_map(self.deps.store)
 
     async def _run_routine(
         self,
@@ -136,13 +156,15 @@ class RoutineMixin(OrchestratorContract):
             # Funcao de modulo recebe o motor; aqui ela vira um handler ligado
             # a este orquestrador, com a mesma assinatura do metodo.
             async def declarado(now: datetime) -> Any:
-                return await funcao(self, now)
+                # O motor, nao o servico: a funcao de modulo do perfil espera
+                # o objeto que o boot compoe.
+                return await funcao(self.deps, now)
 
             return declarado
         nome = handler_name(routine_id)
         if nome is None:
             return None
-        return getattr(self, nome, None)
+        return getattr(self.deps, nome, None)
 
     async def _call_routine_handler(self, handler: Any, now: datetime) -> None:
         """Chama o handler com ``now`` so quando ele aceita.
@@ -160,7 +182,7 @@ class RoutineMixin(OrchestratorContract):
 
     def _reset_routine_clock(self, routine_id: str) -> None:
         for atributo in clocks_for(routine_id):
-            setattr(self, atributo, 0.0)
+            setattr(self.deps, atributo, 0.0)
 
     async def run_routine_now(self, routine_id: str) -> dict[str, Any]:
         """Roda a rotina agora (``trigger=manual``) e devolve o run registrado.
@@ -175,12 +197,12 @@ class RoutineMixin(OrchestratorContract):
         handler = self._routine_handler(routine_id)
         if item is None or handler is None:
             raise KeyError(routine_id)
-        if self._busy or self._recording or self._listening:
+        if self.deps._busy or self.deps._recording or self.deps._listening:
             raise RuntimeError("motor ocupado; tente quando o turno terminar")
         self._reset_routine_clock(routine_id)
         now = datetime.now().astimezone()
         async with runs_mod.record_run(
-            self.store,
+            self.deps.store,
             kind=item.skill,
             automation=item.id,
             trigger="manual",
@@ -199,4 +221,4 @@ class RoutineMixin(OrchestratorContract):
         }
 
 
-__all__ = ["RoutineMixin"]
+__all__ = ["RotinaDeps", "RoutineService"]

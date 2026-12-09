@@ -30,7 +30,8 @@ divergir do codigo, o codigo vence** — corrige a doc na mesma mudanca.
 | [`plans/2026-12-08-handoff-t2.md`](plans/2026-12-08-handoff-t2.md) | **handoff anterior** — T2 commitado nos dois repos; SÓ o bloco do M5 e a doutrina valem |
 | [`plans/2026-12-08-handoff-m5.md`](plans/2026-12-08-handoff-m5.md) | **handoff anterior** — SÓ a doutrina e as regras da casa valem; T2/M5 já entregues |
 | [`plans/2026-12-08-handoff-m6-m4.md`](plans/2026-12-08-handoff-m6-m4.md) | **handoff anterior** — M6/M4 entregues; SÓ a doutrina e as regras da casa valem |
-| [`plans/2026-12-09-handoff-f3.md`](plans/2026-12-09-handoff-f3.md) | **handoff atual.** Segurança + F3 mergeados (motor 841); próximo é F4.1 (`RegistrationMixin`) |
+| [`plans/2026-12-09-handoff-f3.md`](plans/2026-12-09-handoff-f3.md) | **handoff anterior** — Segurança + F3; F4.1 era o próximo |
+| [`plans/2026-12-09-handoff-f4.md`](plans/2026-12-09-handoff-f4.md) | **handoff atual.** F4 fechada (9 mixins → colaboradores, `contract.py` deletado); próximo é F2.2 (`/backlog` no perfil) ou F5 |
 | [`plans/2026-12-07-pendencias-tela-no-nucleo.md`](plans/2026-12-07-pendencias-tela-no-nucleo.md) | **executado.** A tela de Pendencias passou do perfil para o nucleo (`serve/static/pendencias.js`, view `#pendencias`) |
 | [`refatoracao.md`](refatoracao.md) | fases tecnicas F0-F7 do motor. Referencia, nao cronograma — leia o cabecalho de status primeiro |
 | [`plans/2026-12-05-recriar-do-zero.md`](plans/2026-12-05-recriar-do-zero.md) | spec de reconstrucao. **Nao seguir como instrucao**: a decisao foi evoluir, nao reescrever (ver §2 da v2) |

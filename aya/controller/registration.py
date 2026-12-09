@@ -1,13 +1,36 @@
-"""Registro de notas e preferencias no Second Brain."""
+"""Registro de notas e preferencias no Second Brain.
+
+Era um mixin do ``Orchestrator``. Virou colaborador (F4.1): recebe no
+``__init__`` so' o que usa, declarado no ``Protocol`` abaixo. O
+``Orchestrator`` cria o servico e delega os metodos com o nome antigo, para
+os outros mixins e o perfil nao precisarem mudar.
+"""
 
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, Protocol
 
-from aya.controller.contract import OrchestratorContract
+from aya.config import Config
 from aya.controller.intents import PendingIntent, RegisterIntent
-from aya.secondbrain.notes import NoteConflict
+from aya.memory.store import MemoryStore
+from aya.secondbrain.notes import NoteConflict, SecondBrain
+
+
+class RegistroDeps(Protocol):
+    """O que o servico de registro le do motor (nada alem disso)."""
+
+    cfg: Config
+    store: MemoryStore
+    brain: SecondBrain
+    #: UI do canal. `Any` de proposito: importar `TerminalUI` aqui quebraria a
+    #: direcao das camadas (so' o CLI e o serve montam a interface).
+    ui: Any
+    #: Servico de pendencias; ``None`` so' num motor montado pela metade.
+    pendencias: Any
+    conversation_id: int | None
+
+    async def _speak(self, text: str) -> None: ...
 
 
 def _resumo_do_pedido(pedido: PendingIntent, resultado: object) -> str:
@@ -39,7 +62,7 @@ def _resumo_do_pedido(pedido: PendingIntent, resultado: object) -> str:
     if pedido.action in {"add", "done", "remove", "edit", "move"}:
         titulo = str((item or {}).get("title") or pedido.texto or "")
     if titulo:
-        partes.append(f"\u201c{titulo}\u201d")
+        partes.append(f"“{titulo}”")
     if pedido.action == "project_remove":
         resultado_do_apagar = dados.get("result") or {}
         removidos = resultado_do_apagar.get("items")
@@ -48,8 +71,18 @@ def _resumo_do_pedido(pedido: PendingIntent, resultado: object) -> str:
     return " ".join(parte for parte in partes if str(parte).strip())
 
 
-class RegistrationMixin(OrchestratorContract):
-    async def _handle_pending(self, pedido: PendingIntent) -> str:
+class RegistrationService:
+    """Notas, preferencias e o atalho das pendencias no turno."""
+
+    def __init__(self, deps: RegistroDeps) -> None:
+        self.deps = deps
+        # Cache do bloco de preferencias do prompt: mtime do arquivo e texto.
+        # Mora aqui porque so' este servico le.
+        self._prefs_cache = ""
+        self._prefs_mtime: float = -1.0
+
+    # ------------------------------------------------------------ pendencias
+    async def handle_pending(self, pedido: PendingIntent) -> str:
         """Aplica o pedido de pendencia no motor e responde em uma linha.
 
         Este e' o atalho que dispensa o provedor: o parser de
@@ -59,7 +92,8 @@ class RegistrationMixin(OrchestratorContract):
         turno, nao no fim. O texto volta para o canal (serve/Telegram) e some
         do chat quando e' vazio.
         """
-        servico = getattr(self, "pendencias", None)
+        deps = self.deps
+        servico = getattr(deps, "pendencias", None)
         if servico is None or not getattr(servico, "enabled", False):
             # Sem servico o pedido volta para o agente: la' o modelo tenta a
             # ferramenta (e falha com mensagem propria), em vez de ficarmos
@@ -69,21 +103,21 @@ class RegistrationMixin(OrchestratorContract):
             resultado = await asyncio.to_thread(
                 servico.pending_edit,
                 pedido.action,
-                **self._pending_kwargs(pedido),
+                **self.pending_kwargs(pedido),
             )
         except KeyError as exc:
-            self.ui.warning(f"não achei {exc.args[0] if exc.args else 'esse item'}.")
+            deps.ui.warning(f"não achei {exc.args[0] if exc.args else 'esse item'}.")
             return ""
         except (ValueError, RuntimeError) as exc:
-            self.ui.warning(str(exc))
+            deps.ui.warning(str(exc))
             return ""
         mensagem = _resumo_do_pedido(pedido, resultado)
-        self.ui.success(mensagem)
-        await self._speak(mensagem)
+        deps.ui.success(mensagem)
+        await deps._speak(mensagem)
         return mensagem
 
     @staticmethod
-    def _pending_kwargs(pedido: PendingIntent) -> dict[str, object]:
+    def pending_kwargs(pedido: PendingIntent) -> dict[str, object]:
         """Campos que a acao usa (os outros nem aparecem no UPDATE)."""
         if pedido.action in {"remove", "done", "edit"}:
             return {"id": pedido.id, "texto": pedido.texto, "projeto": pedido.escopo}
@@ -104,46 +138,53 @@ class RegistrationMixin(OrchestratorContract):
             "repo": pedido.repo,
             "novo": pedido.novo,
         }
-    def _preferences_block(self) -> str:
-        path = self.brain.preferences_path
+
+    # ------------------------------------------------------------ preferencias
+    def preferences_block(self) -> str:
+        """Bloco de preferencias do prompt, com cache por mtime."""
+        deps = self.deps
+        path = deps.brain.preferences_path
         try:
             mtime = path.stat().st_mtime if path.is_file() else -1.0
         except OSError:
             mtime = -1.0
         if mtime != self._prefs_mtime:
-            self._prefs_cache = self.brain.load_preferences()
+            self._prefs_cache = deps.brain.load_preferences()
             self._prefs_mtime = mtime
         return self._prefs_cache
 
-    async def _handle_preference(self, text: str) -> None:
-        added = await asyncio.to_thread(self.brain.append_preference, text, False)
+    async def handle_preference(self, text: str) -> None:
+        deps = self.deps
+        added = await asyncio.to_thread(deps.brain.append_preference, text, False)
         if added:
             self._prefs_mtime = -1.0
-            self.ui.success(f"preferência aprendida: {text}")
+            deps.ui.success(f"preferência aprendida: {text}")
         else:
-            self.ui.info("essa preferência já estava registrada.")
+            deps.ui.info("essa preferência já estava registrada.")
 
-    async def _handle_register(self, intent: RegisterIntent, original: str) -> None:
-        assert self.conversation_id is not None
+    # ------------------------------------------------------------ notas
+    async def handle_register(self, intent: RegisterIntent, original: str) -> None:
+        deps = self.deps
+        assert deps.conversation_id is not None
         content = intent.content.strip()
         if not content:
             content = await self._fallback_register_content()
             if not content:
-                self.ui.warning("não encontrei conteúdo para registrar.")
+                deps.ui.warning("não encontrei conteúdo para registrar.")
                 return
             intent.content = content
         title = intent.title or "Nota sem titulo"
-        links = await asyncio.to_thread(self.brain.suggest_links, title, content, 3)
-        folder = intent.folder or self.cfg.secondbrain.default_folder
-        self.ui.note_preview(title, intent.tags, links, content, folder)
-        if self.cfg.secondbrain.confirm_create:
-            ok = await asyncio.to_thread(self.ui.confirm, "Criar esta nota no Second Brain?", False)
+        links = await asyncio.to_thread(deps.brain.suggest_links, title, content, 3)
+        folder = intent.folder or deps.cfg.secondbrain.default_folder
+        deps.ui.note_preview(title, intent.tags, links, content, folder)
+        if deps.cfg.secondbrain.confirm_create:
+            ok = await asyncio.to_thread(deps.ui.confirm, "Criar esta nota no Second Brain?", False)
             if not ok:
-                self.ui.info("operação cancelada; nenhuma nota foi criada.")
+                deps.ui.info("operação cancelada; nenhuma nota foi criada.")
                 return
         try:
             note = await asyncio.to_thread(
-                self.brain.create_note,
+                deps.brain.create_note,
                 title,
                 content,
                 folder,
@@ -152,19 +193,25 @@ class RegistrationMixin(OrchestratorContract):
                 True,
             )
         except NoteConflict as exc:
-            self.ui.warning(str(exc))
+            deps.ui.warning(str(exc))
             return
         except Exception as exc:
-            self.ui.error(f"falha ao criar nota: {exc}")
+            deps.ui.error(f"falha ao criar nota: {exc}")
             return
 
-        self.store.record_note(self.conversation_id, intent.kind, str(note.path), note.title)
-        self.ui.success(f"nota criada: {note.rel_path}")
-        await self._speak(f"Nota criada: {note.title}")
+        deps.store.record_note(
+            deps.conversation_id, intent.kind, str(note.path), note.title
+        )
+        deps.ui.success(f"nota criada: {note.rel_path}")
+        await deps._speak(f"Nota criada: {note.title}")
 
     async def _fallback_register_content(self) -> str:
-        assert self.conversation_id is not None
-        for turn in reversed(self.store.turns(self.conversation_id, limit=6)):
+        deps = self.deps
+        assert deps.conversation_id is not None
+        for turn in reversed(deps.store.turns(deps.conversation_id, limit=6)):
             if turn["role"] == "assistant":
                 return str(turn["text"])
         return ""
+
+
+__all__ = ["RegistrationService", "RegistroDeps"]

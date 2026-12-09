@@ -9,7 +9,6 @@ suite do perfil; a seta e' unica e este arquivo nao importa ``aya_personal``.
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import types
 from datetime import datetime, timedelta
@@ -19,17 +18,9 @@ import pytest
 
 from aya import capabilities
 from aya.capabilities import Capability
-from aya.controller.commands import CommandsMixin
-from aya.controller.contract import OrchestratorContract
-from aya.controller.initiative import InitiativeMixin
-from aya.controller.memory import MemoryMixin
 from aya.controller.modes import Persona
 from aya.controller.orchestrator import Orchestrator
-from aya.controller.registration import RegistrationMixin
-from aya.controller.routines import RoutineMixin
-from aya.controller.speech import SpeechMixin
-from aya.controller.turns import TurnMixin
-from aya.controller.voice import VoiceMixin
+from aya.controller.routines import RoutineService
 from aya.memory.store import MemoryStore
 
 
@@ -207,25 +198,65 @@ def orch(tmp_path, cfg, monkeypatch):
     store.close()
 
 
-def test_mixins_share_the_explicit_contract():
-    mixins = (
-        SpeechMixin,
-        TurnMixin,
-        VoiceMixin,
-        CommandsMixin,
-        MemoryMixin,
-        RegistrationMixin,
-        RoutineMixin,
-        InitiativeMixin,
+def test_nenhum_mixin_sobrou():
+    """F4: os nove mixins viraram colaboradores e o `contract.py` sumiu."""
+    from aya.controller import (
+        commands,
+        initiative,
+        memory,
+        registration,
+        routines,
+        scheduler,
+        speech,
+        turns,
+        voice,
     )
-    for mixin in mixins:
-        assert issubclass(mixin, OrchestratorContract)
-    assert issubclass(Orchestrator, OrchestratorContract)
+
+    for modulo, antigo in [
+        (commands, "CommandsMixin"),
+        (initiative, "InitiativeMixin"),
+        (memory, "MemoryMixin"),
+        (registration, "RegistrationMixin"),
+        (routines, "RoutineMixin"),
+        (scheduler, "SchedulerMixin"),
+        (speech, "SpeechMixin"),
+        (turns, "TurnMixin"),
+        (voice, "VoiceMixin"),
+    ]:
+        assert not hasattr(modulo, antigo), f"{antigo} ainda existe"
+    with pytest.raises(ImportError):
+        import aya.controller.contract  # noqa: F401
 
 
-def test_contract_is_abstract_and_orchestrator_concrete():
-    with pytest.raises(TypeError):
-        OrchestratorContract()
+def test_os_colaboradores_delegam_pelo_motor(orch):
+    """Os nomes antigos continuam no motor; o `__getattr__` acha o servico."""
+    from aya.controller.commands import CommandService
+    from aya.controller.initiative import InitiativeService
+    from aya.controller.memory import MemoryService
+    from aya.controller.registration import RegistrationService
+    from aya.controller.scheduler import Scheduler
+    from aya.controller.speech import SpeechService
+    from aya.controller.turns import TurnService
+    from aya.controller.voice import VoiceService
+
+    for servico, tipo in [
+        ("_registration", RegistrationService),
+        ("_speech", SpeechService),
+        ("_memory", MemoryService),
+        ("_initiative", InitiativeService),
+        ("_scheduler", Scheduler),
+        ("_commands", CommandService),
+        ("_turns", TurnService),
+        ("_voice", VoiceService),
+        ("_routines", RoutineService),
+    ]:
+        assert isinstance(getattr(orch, servico), tipo), servico
+    orch.brain.preferences_path.write_text("Prefere manhãs.", encoding="utf-8")
+    assert "manhãs" in orch._preferences_block()
+    assert orch._user_name() == ""
+
+
+def test_orchestrator_is_concrete():
     assert not Orchestrator.__abstractmethods__
 
 
@@ -667,11 +698,11 @@ def test_nome_vem_da_config_e_preferences_e_so_fallback(orch):
     """O nome de quem usa mora no TOML; a nota do Second Brain e reserva."""
     assert orch._user_name() == ""
     orch.brain.preferences_path.write_text("Nome preferido: Ana.", encoding="utf-8")
-    orch._user_name_cache = None
+    orch._initiative._user_name_cache = None
     assert orch._user_name() == "Ana"
 
     orch.cfg.interface.user_name = "Ana"
-    orch._user_name_cache = None
+    orch._initiative._user_name_cache = None
     assert orch._user_name() == "Ana"
 
 
@@ -1483,10 +1514,9 @@ async def test_start_career_liga_o_agendador_sem_bootstrap(orch):
     task = orch._scheduler_task
     orch.start_career()
     assert orch._scheduler_task is task
-    orch._scheduler_task.cancel()
-    with contextlib.suppress(asyncio.CancelledError):
-        await orch._scheduler_task
-    orch._scheduler_task = None
+    # A tarefa mora no servico desde a F4.4; `stop` a encerra e zera.
+    await orch._scheduler.stop()
+    assert orch._scheduler_task is None
 
 
 # --------------------------------------------- provedor e raciocinio (web)
