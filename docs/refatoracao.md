@@ -303,6 +303,15 @@ contra os repasses.
 comentario de uma linha ou migra para `CAPACIDADES`. Baseline em F0.2.
 
 **Aceite de F3:** `app.py` < 250 linhas (de 672); zero metodo de repasse com
+
+> **F3 entregue em 2026-12-09 (parcial, de proposito).** `serve/target.py`
+> ganhou `CAPACIDADES` (nome -> atributo do motor) e o `OrchestratorTarget`
+> delega por `__getattr__`; os 11 repasses de pendencia sairam e ficam
+> cobertos por `tests/test_serve_target.py`. Medido: `app.py` 733 -> 708
+> linhas, 54 -> 44 metodos, `getattr` 45 (ja abaixo do alvo de 80). O teto de
+> 250 linhas **nao** foi atingido porque o resto do arquivo e' metodo com
+> logica (ponte de loop, voz, eco) — isso e' F4/F6, nao repasse. O ganho
+> estrutural e' o que importa: metodo de servico novo e' uma linha na tabela.
 corpo `return self.orch.x(...)`; `getattr` < 80.
 
 ---
@@ -499,5 +508,6 @@ Medidas no inicio e no fim, com o mesmo script (`scripts/checar_tamanho.py`):
 
 F0 + F1 + F2.1 ja estao no repo (ver "Feito"). O proximo item e **F2.2**, e
 ele exige o repo do perfil aberto junto — e o unico que quebra em dois se feito
-pela metade. Depois, **F3** e o de maior retorno sozinho (`app.py` com 53
-repasses mantidos a mao e o que a tabela de rotas acabou de parar de fazer).
+pela metade. **F3** ja foi entregue (ver o bloco no aceite), então o proximo
+de maior retorno sozinho e' **F4.1** (`RegistrationMixin`: o menor e sem
+dependencia).

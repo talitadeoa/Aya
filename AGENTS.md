@@ -144,7 +144,7 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
 | `aya/secondbrain/` | índice FTS5, frontmatter, notas, embeddings opcionais |
 | `aya/interface/terminal.py`, `textual_app.py` | UI Rich e TUI |
 | `aya/interface/remote.py` | `RemoteUI`: serializa eventos para o serve (fan-out + histórico) |
-| `aya/serve/server.py`, `app.py`, `target.py` | transporte HTTP/SSE, ponte `OrchestratorTarget`, modo voz |
+| `aya/serve/server.py`, `app.py`, `target.py` | transporte HTTP/SSE, ponte `OrchestratorTarget`, modo voz. `target.py` tem `CAPACIDADES` (repasses declarados; `app.py` delega por `__getattr__`) |
 | `aya/serve/rotas/` | tabela de rotas do núcleo (`nucleo`, `agente`, `automacoes`, `pendencias`, `voz`) |
 | `aya/serve/control_api.py`, `aya/control/` | Control Center: `runs`, `skills`, `automations`, `routines`, `health`, `secrets`, `settings`, `providers`, `center` |
 | `aya/serve/web.py`, `serve/static/` | chat web (`index.html`), assets estáticos (`pendencias.js` = tela de pendências), e os do perfil |
