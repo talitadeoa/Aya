@@ -11,6 +11,7 @@ import asyncio
 import contextlib
 import logging
 import time
+from abc import ABCMeta
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -19,19 +20,19 @@ from aya.agent import AgentClient, AgentError
 from aya.agent.types import SessionInfo
 from aya.audio.recorder import ContinuousListener, Recorder
 from aya.config import Config
-from aya.controller.commands import CommandsMixin
+from aya.controller.commands import CommandService
 from aya.controller.contract import StreamSink
 from aya.controller.goals import GoalTracker
-from aya.controller.initiative import InitiativeMixin
-from aya.controller.memory import MemoryMixin
+from aya.controller.initiative import InitiativeService
+from aya.controller.memory import MemoryService
 from aya.controller.modes import Persona, all_personas, get_persona, resolve_mode
 from aya.controller.pendencias import PendenciasService
-from aya.controller.registration import RegistrationMixin
+from aya.controller.registration import RegistrationService
 from aya.controller.routines import RoutineMixin
-from aya.controller.scheduler import SchedulerMixin
-from aya.controller.speech import SpeechMixin
-from aya.controller.turns import TurnMixin
-from aya.controller.voice import VoiceMixin
+from aya.controller.scheduler import Scheduler
+from aya.controller.speech import SpeechService
+from aya.controller.turns import TurnService
+from aya.controller.voice import VoiceService
 from aya.focus import FocusStore, focus_path
 from aya.identity import user_name
 from aya.interface.terminal import TerminalUI
@@ -42,18 +43,105 @@ from aya.stt.faster_whisper import WhisperTranscriber
 from aya.telegram.client import TelegramClient
 from aya.tts.manager import TTSManager
 
+# Nome antigo -> (servico no motor, metodo no servico). A tabela e' a unica
+# fonte da fachada: tirar um mixin deixa de exigir apagar metodos da classe.
+_SERVICOS: dict[str, tuple[str, str]] = {
+    # F4.1 registro
+    "_handle_pending": ("_registration", "handle_pending"),
+    "_handle_preference": ("_registration", "handle_preference"),
+    "_handle_register": ("_registration", "handle_register"),
+    "_preferences_block": ("_registration", "preferences_block"),
+    # F4.5 fala/streaming
+    "_start_speech_streaming": ("_speech", "start_speech_streaming"),
+    "_feed_speech": ("_speech", "feed_speech"),
+    "_feed_display": ("_speech", "feed_display"),
+    "_flush_display": ("_speech", "flush_display"),
+    "_finish_speech_streaming": ("_speech", "finish_speech_streaming"),
+    "_stop_speech_streaming": ("_speech", "stop_speech_streaming"),
+    "_speak": ("_speech", "speak"),
+    # F4.8 voz
+    "_voice_available": ("_voice", "voice_available"),
+    "_return_to_text": ("_voice", "return_to_text"),
+    "_continuous_loop": ("_voice", "continuous_loop"),
+    "_read_user_input": ("_voice", "read_user_input"),
+    # F4.4 agendador
+    "start_scheduler": ("_scheduler", "start"),
+    "run_automation_now": ("_scheduler", "run_now"),
+    # F4.6 comandos
+    "_handle_command": ("_commands", "_handle_command"),
+    "_switch_mode": ("_commands", "_switch_mode"),
+    "_show_dashboard": ("_commands", "_show_dashboard"),
+    "_new_session": ("_commands", "_new_session"),
+    "model_messages": ("_commands", "model_messages"),
+    "show_model_options": ("_commands", "show_model_options"),
+    "switch_provider": ("_commands", "switch_provider"),
+    "select_thinking": ("_commands", "select_thinking"),
+    "translate_echo": ("_commands", "translate_echo"),
+    "translate_zh": ("_commands", "translate_zh"),
+    "_switch_model": ("_commands", "_switch_model"),
+    # F4.7 turnos
+    "_dispatch": ("_turns", "_dispatch"),
+    "_dispatch_silent": ("_turns", "_dispatch_silent"),
+    "_handle_task_impl": ("_turns", "_handle_task_impl"),
+    "_run_turn": ("_turns", "_run_turn"),
+    "_turn_impl": ("_turns", "_turn_impl"),
+    "_quick_reply": ("_turns", "_quick_reply"),
+    "_is_short_prompt": ("_turns", "_is_short_prompt"),
+    "_project_context": ("_turns", "_project_context"),
+    # F4.2 iniciativa
+    "_user_name": ("_initiative", "user_name"),
+    "_mark_activity": ("_initiative", "mark_activity"),
+    "_idle_message": ("_initiative", "idle_message"),
+    "_say_proactive": ("_initiative", "say_proactive"),
+    "_handle_reminder": ("_initiative", "handle_reminder"),
+    "_toggle_continuous": ("_initiative", "toggle_continuous"),
+    "_toggle_proactive": ("_initiative", "toggle_proactive"),
+    "_proactive_loop": ("_initiative", "proactive_loop"),
+    "_proactive_tick": ("_initiative", "proactive_tick"),
+    "_idle_checkin": ("_initiative", "idle_checkin"),
+    "_fire_due_reminders": ("_initiative", "fire_due_reminders"),
+    "_generate_initiative_message": ("_initiative", "generate_initiative_message"),
+    "_startup_greeting": ("_initiative", "startup_greeting"),
+    "_local_greeting": ("_initiative", "local_greeting"),
+    # F4.3 memoria
+    "consolidate_day": ("_memory", "consolidate_day"),
+    "dream_day": ("_memory", "dream_day"),
+    "discard_dream": ("_memory", "discard_dream"),
+    "_maybe_consolidate": ("_memory", "_maybe_consolidate"),
+    "_maybe_dream": ("_memory", "_maybe_dream"),
+    "_maybe_dream_report": ("_memory", "_maybe_dream_report"),
+    "_dream_catch_up": ("_memory", "_dream_catch_up"),
+    "_consolidate_previous_day": ("_memory", "_consolidate_previous_day"),
+    "_start_memory_worker": ("_memory", "start"),
+    "_automation_memory": ("_memory", "_automation_memory"),
+    "_automation_dream": ("_memory", "_automation_dream"),
+    "_handle_consolidate": ("_memory", "_handle_consolidate"),
+    "_handle_dream": ("_memory", "_handle_dream"),
+}
 
-class Orchestrator(
-    SpeechMixin,
-    TurnMixin,
-    VoiceMixin,
-    CommandsMixin,
-    MemoryMixin,
-    RegistrationMixin,
-    RoutineMixin,
-    InitiativeMixin,
-    SchedulerMixin,
-):
+
+class _MetaColaboradores(ABCMeta):
+    """Faz `hasattr(Orchestrator, "_startup_greeting")` responder True.
+
+    O registry de rotinas confere o handler na **classe**; o metodo real mora
+    no servico. Devolve um repasse de classe que funciona tambem ligado.
+    """
+
+    def __getattr__(cls, nome: str) -> Any:
+        alvo = _SERVICOS.get(nome)
+        if alvo is None:
+            raise AttributeError(f"{cls.__name__!r} object has no attribute {nome!r}")
+        servico, metodo = alvo
+
+        def delegado(self: Any, *args: Any, **kwargs: Any) -> Any:
+            return getattr(getattr(self, servico), metodo)(*args, **kwargs)
+
+        delegado.__name__ = nome
+        delegado.__qualname__ = f"{cls.__name__}.{nome}"
+        return delegado
+
+
+class Orchestrator(RoutineMixin, metaclass=_MetaColaboradores):
     """Motor do nucleo: nada de Agenda, estudos, foco ou carteira.
 
     Tudo isso vem do perfil, que compoe esta classe por
@@ -102,10 +190,6 @@ class Orchestrator(
 
         self.conversation_id: int | None = None
         self.session_id: str = ""
-        self._voice_ok: bool | None = None
-        self._voice_msg = ""
-        self._prefs_cache = ""
-        self._prefs_mtime: float = -1.0
         self._last_activity = time.monotonic()
         self._busy = False
         self._restart_requested = False
@@ -116,21 +200,17 @@ class Orchestrator(
         self._pending_input = ""
         self._stream_sink = None
         self._mic_muted = False
-        self._continuous_hint_shown = False
         self._permission_active = False
         self._last_listen_at = time.monotonic()
         self._listener: ContinuousListener | None = None
         self._speaking_event = asyncio.Event()
         self._speaking_event.set()
-        self._stt_lock = asyncio.Lock()
-        self._partial_last = ""
         self._proactive_task: asyncio.Task | None = None
         self._memory_task: asyncio.Task[None] | None = None
         self._market_last_attempt = 0.0
         self._dream_report_last_attempt = 0.0
         self._career_task: asyncio.Task[None] | None = None
         self._career_last_attempt = 0.0
-        self._scheduler_task: asyncio.Task[None] | None = None
         # Pendencias (card do web): projetos/tarefas + fila de um item por
         # vez. Servico do motor desde a v14 — nao e' mais mixin de perfil.
         self.pendencias = PendenciasService(
@@ -140,29 +220,29 @@ class Orchestrator(
         # servico e' do boot e escuta a UI, o evento sai tanto do turno quanto
         # da rota HTTP: ferramenta e card gravam pelo mesmo servico.
         self._ligar_aviso_de_pendencias()
+        # Registro (notas, preferencias, atalho das pendencias): colaborador
+        # desde a F4.1. Os metodos publicos com o nome antigo ficam abaixo,
+        # delegando -- outros mixins e o perfil chamam por eles.
+        # --- colaboradores (F4) ---
+        # Cada mixin antigo virou um servico com dependencias explicitas; o
+        # motor mantem as fachadas abaixo com os nomes antigos. A declaracao
+        # dos tipos mora no `contract.py`, que encolheu junto com os mixins.
+        self._registration = RegistrationService(self)
+        self._speech = SpeechService(self)
+        self._memory = MemoryService(self)
+        self._initiative = InitiativeService(self)
+        self._scheduler = Scheduler(self)
+        self._commands = CommandService(self)
+        self._turns = TurnService(self)
+        self._voice = VoiceService(self)
         # Foco do ciclo: estado do motor; lua/rituais sao do perfil.
         self.focus = FocusStore(focus_path(cfg))
-        self._retry_plan: dict[str, tuple[float, int]] = {}
-        self._proactive_count = 0
-        self._proactive_day = datetime.now().astimezone().date()
-        self._last_proactive = 0.0
-        self._last_idle_message = ""
-        self._initiative_session_id: str | None = None
         self._task_session_id: str | None = None
         self._echo_sessions: dict[str, str] = {}
         self._echo_cache: dict[str, dict[str, str]] = {}
         self.goals = GoalTracker()
-        self._tts_lock = asyncio.Lock()
         self._audiobook_lock = asyncio.Lock()
-        self._user_name_cache: str | None = None
         self._warmup_task: asyncio.Task | None = None
-        self._speech_active = False
-        self._speech_buffer = ""
-        self._speech_pending = ""
-        self._speech_queue: asyncio.Queue[str | None] | None = None
-        self._speech_task: asyncio.Task | None = None
-        self._speech_fed_chars = 0
-        self._answer_buffer = ""
         self._turn_reasoning = ""
         self._last_turn_reasoning = ""
         self._session_dirty = False
@@ -182,6 +262,36 @@ class Orchestrator(
     def _mode_meta_key(self) -> str:
         """Chave do meta onde o modo ativo fica salvo, por canal."""
         return "mode" if self.channel == "cli" else f"mode@{self.channel}"
+
+    # --- fachada dos colaboradores (F4) ---
+    # Cada mixin virou servico; o motor mantem os nomes antigos como atributos
+    # delegados: `self._speak` existe e chama `self._speech.speak`. Um metodo
+    # de repasse por nome nao cabe em `def` (assinaturas diferentes), entao a
+    # tabela abaixo e' a unica fonte e o `__getattr__` monta o callable.
+    # Testes e o perfil continuam chamando pelos nomes antigos; `monkeypatch`
+    # de instancia (linha do `__dict__`) tem precedencia, como antes.
+    def __getattr__(self, nome: str) -> Any:
+        alvo = _SERVICOS.get(nome)
+        if alvo is None:
+            raise AttributeError(
+                f"{type(self).__name__!r} object has no attribute {nome!r}"
+            )
+        servico, metodo = alvo
+        return getattr(getattr(self, servico), metodo)
+
+    @property
+    def _echo_key(self) -> str:
+        return self._commands._echo_key
+
+    @property
+    def scheduler_task(self) -> asyncio.Task[None] | None:
+        """A tarefa do laco (o painel a observa por `scheduler.task`)."""
+        return self._scheduler.task
+
+    # Nome antigo do atributo: o painel e os testes o leem direto.
+    @property
+    def _scheduler_task(self) -> asyncio.Task[None] | None:
+        return self._scheduler.task
 
     def _adopt_legacy_history(self) -> None:
         """Traz conversas do nome antigo do repositório (zora) para o atual."""
@@ -352,11 +462,7 @@ class Orchestrator(
                         await self._memory_task
             self._memory_task = None
         await self._stop_profile_workers()
-        if self._scheduler_task is not None:
-            self._scheduler_task.cancel()
-            with contextlib.suppress(asyncio.CancelledError, Exception):
-                await self._scheduler_task
-            self._scheduler_task = None
+        await self._scheduler.stop()
         if self._career_task is not None:
             self._career_task.cancel()
             with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -403,7 +509,7 @@ class Orchestrator(
             if not raw:
                 return
             if raw.startswith("/"):
-                await self._handle_command(raw)
+                await self._commands._handle_command(raw)
                 return
             assert self.conversation_id is not None
             self.store.add_turn(self.conversation_id, "user", raw)
@@ -429,12 +535,16 @@ class Orchestrator(
             if not raw:
                 return ""
             if raw.startswith("/"):
-                await self._handle_command(raw)
+                await self._commands._handle_command(raw)
                 drenar = getattr(self.ui, "drain", None)
                 return str(drenar() or "") if callable(drenar) else ""
             assert self.conversation_id is not None
             self.store.add_turn(self.conversation_id, "user", raw)
-            return await self._dispatch(raw) if speak else await self._dispatch_silent(raw)
+            return (
+                await self._turns._dispatch(raw)
+                if speak
+                else await self._turns._dispatch_silent(raw)
+            )
         finally:
             if close:
                 await self._shutdown()
@@ -712,13 +822,13 @@ class Orchestrator(
     async def _loop(self) -> None:
         while True:
             if self._voice_mode and self._voice_available():
-                quit_app = await self._continuous_loop()
+                quit_app = await self._voice.continuous_loop()
                 if quit_app:
                     return
                 continue
 
             try:
-                text = await self._read_user_input()
+                text = await self._voice.read_user_input()
             except EOFError:
                 self.ui.info("até logo.")
                 return
@@ -744,7 +854,7 @@ class Orchestrator(
             lines = max(1, (len(rotulo) + len(text) + width - 1) // width)
             self.ui.erase_input_line(lines)
             if text.startswith("/"):
-                if await self._handle_command(text):
+                if await self._commands._handle_command(text):
                     return
                 continue
 
@@ -753,7 +863,7 @@ class Orchestrator(
             self.store.add_turn(self.conversation_id, "user", text)
 
             try:
-                await self._dispatch(text)
+                await self._turns._dispatch(text)
             except (KeyboardInterrupt, asyncio.CancelledError):
                 self.tts.stop()
                 self.ui.warning("interrompido")
@@ -831,7 +941,7 @@ class Orchestrator(
         await self._activate_conversation(conversation_id, persona)
 
     async def new_session(self) -> None:
-        await self._new_session()
+        await self._commands._new_session()
 
     def mark_session_dirty(self) -> None:
         """Pede uma checagem de sessão presa no próximo turno (ex.: após abortar)."""

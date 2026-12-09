@@ -20,7 +20,7 @@ from aya.agent.tools.base import Tool, ToolResult
 from aya.agent.tools.shell import OUTPUT_LIMIT, bash
 from aya.agent.types import ToolCall
 from aya.config import Config
-from aya.controller.initiative import InitiativeMixin
+from aya.controller.initiative import InitiativeService
 from aya.memory.store import MemoryStore
 
 
@@ -135,25 +135,28 @@ def test_due_reminders_split(tmp_path):
 
 
 class _MotorDeLembrete:
-    """So' o que `_fire_due_reminders` le: cfg, store e a fala.
+    """So' o que `fire_due_reminders` le: cfg, store e a fala.
 
-    Nao herda `InitiativeMixin`: o contrato e' ABC com dezenas de abstract
-    methods alheios a este metodo. O teste chama o corpo da mixin direto.
+    Nao herda o contrato do orquestrador: o servico (F4.2) recebe este stub
+    como dependencia e a fala e' interceptada para o teste ver o texto.
     """
 
     def __init__(self, cfg: Config, store: MemoryStore):
         self.cfg = cfg
         self.store = store
         self.falas: list[str] = []
+        self.service = InitiativeService(self)  # type: ignore[arg-type]
+        # `say_proactive` do servico fala pelo ``ui``; aqui a fala e' capturada.
+        self.service.say_proactive = self._say_proactive  # type: ignore[method-assign]
 
     async def _say_proactive(self, text: str, count: bool = True) -> None:
         self.falas.append(text)
 
     async def _fire_due_reminders(self) -> None:
-        await InitiativeMixin._fire_due_reminders(self)  # type: ignore[arg-type]
+        await self.service.fire_due_reminders()
 
     def _resumo_perdidos(self, perdidos):
-        return InitiativeMixin._resumo_perdidos(perdidos)  # type: ignore[arg-type]
+        return InitiativeService.resumo_perdidos(perdidos)
 
 
 async def test_perdido_vira_um_resumo_depois_do_recente(tmp_path, isolated_env):

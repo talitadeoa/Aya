@@ -19,7 +19,7 @@ from aya.capabilities import Capability
 from aya.config import Config
 from aya.control.automations import Automation
 from aya.control.briefing import BriefingSpec
-from aya.controller.scheduler import SchedulerMixin
+from aya.controller.scheduler import Scheduler
 from aya.memory.store import MemoryStore
 
 NOW = datetime(2026, 12, 7, 8, 30).astimezone()
@@ -36,20 +36,13 @@ class _TelegramFake:
 
 
 class _MotorStub:
-    """So o que o servico de briefing toca (mesmo padrao dos outros testes).
+    """So o que o servico de briefing (agendador) toca no motor.
 
-    O mixin nao e' abstrato so' por heranca: no teste ele e' ligado a um stub
-    que carrega os helpers usados (`test_routines_gate.py` faz o mesmo).
+    O agendador e' colaborador (F4.4): recebe o motor no ``__init__`` e le so'
+    o declarado em ``SchedulerDeps``. Aqui o stub e' o motor; o relogio da
+    spec (``_briefing_last_attempt``) mora nele, por isso o ``setattr`` do
+    disparo manual cai aqui.
     """
-
-    _briefing_spec = SchedulerMixin._briefing_spec
-    _scoring_spec = SchedulerMixin._scoring_spec
-    _spec_declarada = SchedulerMixin._spec_declarada
-    _intervalo_da_spec = SchedulerMixin._intervalo_da_spec
-    _handler_de_spec = SchedulerMixin._handler_de_spec
-    _automation_handler = SchedulerMixin._automation_handler
-    _reset_attempt_clock = SchedulerMixin._reset_attempt_clock
-    _automation_result = SchedulerMixin._automation_result
 
     def __init__(self, cfg: Config, store: MemoryStore) -> None:
         self.cfg = cfg
@@ -59,8 +52,8 @@ class _MotorStub:
         self._busy = False
         self._recording = False
         self._listening = False
-        self._retry_plan: dict[str, tuple[float, int]] = {}
         self._briefing_last_attempt = 0.0
+        self.scheduler = Scheduler(self)
 
     def _user_name(self) -> str:
         return "Ana"
@@ -129,8 +122,8 @@ async def test_scheduler_executa_spec_e_entrega(motor, com_spec):
     com_spec(lambda _cfg: _spec())
     item = _item()
 
-    ok = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, item, NOW, trigger="schedule", attempt=1
+    ok = await motor.scheduler._run_automation(
+        item, NOW, trigger="schedule", attempt=1
     )
 
     assert ok is True
@@ -150,8 +143,8 @@ async def test_gate_desligado_nao_entrega_nem_grava_run(motor, com_spec):
     com_spec(lambda _cfg: _spec(enabled=False))
     item = _item()
 
-    ok = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, item, NOW, trigger="schedule", attempt=1
+    ok = await motor.scheduler._run_automation(
+        item, NOW, trigger="schedule", attempt=1
     )
 
     assert ok is False
@@ -163,11 +156,11 @@ async def test_claim_impede_entrega_dupla_no_mesmo_dia(motor, com_spec):
     com_spec(lambda _cfg: _spec())
     item = _item()
 
-    primeira = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, item, NOW, trigger="schedule", attempt=1
+    primeira = await motor.scheduler._run_automation(
+        item, NOW, trigger="schedule", attempt=1
     )
-    segunda = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-        motor, item, NOW, trigger="schedule", attempt=1
+    segunda = await motor.scheduler._run_automation(
+        item, NOW, trigger="schedule", attempt=1
     )
 
     assert primeira is True
@@ -181,8 +174,8 @@ async def test_sem_spec_cai_no_registry_e_loga_sem_handler(motor, com_spec, capl
     item.id = "briefing:inexistente"
 
     with caplog.at_level(logging.WARNING, logger="test.briefing"):
-        ok = await SchedulerMixin._run_automation(  # type: ignore[arg-type]
-            motor, item, NOW, trigger="schedule", attempt=1
+        ok = await motor.scheduler._run_automation(
+            item, NOW, trigger="schedule", attempt=1
         )
 
     assert ok is False

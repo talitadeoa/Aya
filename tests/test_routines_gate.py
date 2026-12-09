@@ -13,7 +13,7 @@ from datetime import datetime
 import pytest
 
 from aya.config import Config
-from aya.controller.initiative import InitiativeMixin
+from aya.controller.initiative import InitiativeService
 from aya.controller.routines import RoutineMixin
 from aya.memory.store import MemoryStore
 
@@ -34,7 +34,6 @@ class _Stub:
     _routine_handler = RoutineMixin._routine_handler
     _call_routine_handler = RoutineMixin._call_routine_handler
     _reset_routine_clock = RoutineMixin._reset_routine_clock
-    _idle_checkin = InitiativeMixin._idle_checkin
 
     def __init__(self, store: MemoryStore, cfg: Config) -> None:
         self.store = store
@@ -50,6 +49,10 @@ class _Stub:
         self._estudos_next_check = 999.0
         self._tasks_next_check = 999.0
         self._dream_report_last_attempt = 999.0
+        # O laco proativo e' do `InitiativeService` (F4.2); o stub entra como
+        # dependencia e a fala e' interceptada para o teste ver o que rodou.
+        self.service = InitiativeService(self)  # type: ignore[arg-type]
+        self.service.say_proactive = self._say_proactive  # type: ignore[method-assign]
 
     def _can_idle_checkin(self, now: datetime) -> bool:
         return False
@@ -133,7 +136,7 @@ async def test_laco_proativo_chama_as_rotinas_pausadas(stub):
     """Integracao com o laco real: o tick respeita o override da tabela."""
     stub.store.set_routine("initiative:agenda", enabled=False)
     stub.cfg.proactive.enabled = True
-    await InitiativeMixin._proactive_tick(stub, NOW)  # type: ignore[arg-type]
+    await stub.service.proactive_tick(NOW)
     assert "agenda" not in stub.chamadas
     assert "estudos" in stub.chamadas
 
