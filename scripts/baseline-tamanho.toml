@@ -42,10 +42,10 @@
 "aya/controller/proactive.py::_absolute" = 62
 "aya/memory/store.py::MemoryStore.upsert_automation" = 61
 "aya/memory/store.py::MemoryStore::metodos" = 59
-"aya/serve/app.py::OrchestratorTarget::metodos" = 54
 "aya/controller/contract.py::OrchestratorContract::metodos" = 53
 "aya/serve/server.py::_Handler::metodos" = 51
 "aya/agent/runtime.py::AgentClient::metodos" = 50
 "aya/interface/terminal.py::TerminalUI::metodos" = 47
 "aya/controller/orchestrator.py::Orchestrator::metodos" = 46
 "aya/interface/remote.py::RemoteUI::metodos" = 46
+"aya/serve/app.py::OrchestratorTarget::metodos" = 44

@@ -23,6 +23,7 @@ from typing import Any
 from aya.agent.providers import normalize_provider
 from aya.config import ECHO_LABELS, ECHO_LANGUAGES
 from aya.interface.remote import RemoteUI, _plain
+from aya.serve.target import CAPACIDADES, resolver
 from aya.serve.voice import (
     LISTEN_TIMEOUT_SLACK,
     WebVoice,
@@ -610,6 +611,31 @@ class OrchestratorTarget:
         return {"audio": base64.b64encode(dados).decode("ascii"), "mime": tipo}
 
     # ------------------------------------------------------------ pendencias
+    # Os repasses de pendencia NAO estao escritos aqui: `CAPACIDADES`
+    # (`serve/target.py`) e' a fonte unica e o `__getattr__` abaixo delega ao
+    # servico do motor. So' o que precisa de logica (normalizacao, loop) fica
+    # como metodo.
+
+    def __getattr__(self, nome: str) -> Any:
+        """Repasse declarado do `Target` -> atributo do motor (F3).
+
+        So' dispara para nome ausente: metodo escrito na classe vence o
+        `__getattr__` (o que precisa de logica continua explicito). O que nao
+        esta' em `CAPACIDADES` levanta `AttributeError` normal, e o `Ctx.alvo`
+        traduz em 503.
+
+        Delega a forma crua: as rotas de pendencia chamam posicionalmente e o
+        servico do motor aceita os mesmos argumentos, entao nao ha' adaptador
+        a manter. `run_awaitable` segue resolvendo o `pendencias_sync`.
+        """
+        assinatura = CAPACIDADES.get(nome)
+        if assinatura is None:
+            raise AttributeError(nome)
+        alvo = resolver(self.orch, assinatura.atributo)
+        if not callable(alvo):
+            raise AttributeError(nome)
+        return alvo
+
     def _pendencias(self) -> Any:
         """Servico de pendencias do motor (criado no boot, dono do banco)."""
         servico = getattr(self.orch, "pendencias", None)
@@ -617,35 +643,8 @@ class OrchestratorTarget:
             raise RuntimeError("este motor nao tem pendencias")
         return servico
 
-    def pendencias_snapshot(self) -> dict[str, Any]:
-        """Card: grupos por projeto + estado da fila do executor."""
-        return dict(self._pendencias().snapshot() or {})
-
-    def pendencias_add(self, text: str, project: str = "") -> dict[str, Any]:
-        """Item novo pelo chat/voz (o card e o chat usam a mesma)."""
-        return dict(self._pendencias().add(text, project) or {})
-
-    def pendencias_edit(self, action: str, **campos: Any) -> dict[str, Any]:
-        """`POST /pendencias/edit`: a acao unica (add/done/remove/projeto).
-
-        O mesmo corpo que a ferramenta do agente e o atalho de conversa usam
-        (``PendenciasService.pending_edit``): a rota nao reimplementa regra.
-        A resposta sai depois do evento `backlog`, entao a tela ja' mudou.
-        """
-        return dict(self._pendencias().pending_edit(action, **campos) or {})
-
-    def pendencias_remove_project(self, projeto: str) -> dict[str, Any]:
-        """Apaga o projeto inteiro (itens, `.md` para o lixo e TOML)."""
-        return dict(self._pendencias().remover_projeto(projeto) or {})
-
-    def pendencias_set_project(self, projeto: dict[str, Any]) -> dict[str, Any]:
-        """Cria/atualiza um projeto (registro + `.md`)."""
-        return dict(self._pendencias().salvar_projeto(dict(projeto or {})) or {})
-
     def pendencias_detect(self, pasta: str = "", repo: str = "") -> dict[str, Any]:
         """Sugestao de projeto a partir de uma pasta/repo (sem gravar)."""
-        import asyncio
-
         detectar = getattr(self._pendencias(), "detectar", None)
         if not callable(detectar):
             raise RuntimeError("este motor nao sabe detectar projeto")
@@ -653,30 +652,6 @@ class OrchestratorTarget:
         if asyncio.iscoroutine(resultado):
             resultado = self.run_awaitable(resultado)
         return dict(resultado or {})
-
-    def pendencias_set_item(self, item_id: int, campos: dict[str, Any]) -> dict[str, Any]:
-        """Edicao do item: nivel de raciocinio e executor (banco + `.md`)."""
-        return dict(self._pendencias().set_item(int(item_id), dict(campos or {})) or {})
-
-    def pendencias_concluir(self, item_id: int) -> dict[str, Any]:
-        """Fecha o item: banco + `- [x]` no `.md`."""
-        return dict(self._pendencias().concluir(int(item_id)) or {})
-
-    def pendencias_remove(self, item_id: int) -> bool:
-        """Apaga o item do banco e a linha do `.md`."""
-        return bool(self._pendencias().remove(int(item_id)))
-
-    def pendencias_enqueue(self, item_id: int) -> dict[str, Any]:
-        """Enfileira o item no worker (o clique no card)."""
-        return dict(self._pendencias().run(int(item_id)) or {})
-
-    async def pendencias_sync(self) -> dict[str, Any]:
-        """Le' as fontes `.md` e grava (o botao "Atualizar" do card)."""
-        return dict(await self._pendencias().sync_async() or {})
-
-    def pendencias_set_repo(self, project: str, repo: str) -> dict[str, Any]:
-        """Projeto sem repositorio: grava `[pendencias.repos]`."""
-        return dict(self._pendencias().set_repo(project, repo) or {})
 
     # ------------------------------------------------------------- control center
     def run_awaitable(self, aguardavel: Any, timeout: float = 60.0) -> Any:
