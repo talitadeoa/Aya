@@ -1,10 +1,10 @@
 # Tarefa: corrigir lembretes atrasados, escopo do "sempre permitir" e truncamento de saída do bash
 
-> **Backlog ativo — nenhuma das três foi aplicada.** Revalidado em 2026-12-06
-> contra `main` (`12b14a6`): `_always_approved` continua global
-> (`agent/runtime.py:96`, por objeto — não por sessão), o `bash` ainda trunca o
-> **começo** (`agent/tools/shell.py`, `output[:OUTPUT_LIMIT]`) e não existe
-> `reminder_grace_hours`. Os números de linha podem andar; o código é a fonte.
+> **Executado em 2026-12-09** (`tests/test_correcoes_seguranca.py`). As três
+> correções estão no código: `proactive.reminder_grace_hours` + resumo agregado
+> (`due_reminders_split`), `always` por `AgentSession` (`always_approved`) e o
+> `bash` mantendo o **fim** da saída. Este arquivo fica como registro da spec;
+> não é backlog ativo.
 
 Você vai implementar três correções pontuais no projeto Aya (Python 3.12, Textual TUI,
 assistente pessoal local). São independentes entre si, mas devem ser entregues juntas.

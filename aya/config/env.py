@@ -220,6 +220,7 @@ _ENV_MAP: dict[str, tuple[str, str]] = {
     "AYA_PROACTIVE_MIN_INTERVAL_MINUTES": ("proactive", "min_interval_minutes"),
     "AYA_PROACTIVE_QUIET_HOURS": ("proactive", "quiet_hours"),
     "AYA_PROACTIVE_REMINDERS": ("proactive", "reminders"),
+    "AYA_PROACTIVE_REMINDER_GRACE_HOURS": ("proactive", "reminder_grace_hours"),
     "AYA_PROACTIVE_STARTUP_GREETING": ("proactive", "startup_greeting"),
     "AYA_SB_AUTO_CONTEXT": ("secondbrain", "auto_context"),
     "AYA_SB_CONFIRM_CREATE": ("secondbrain", "confirm_create"),

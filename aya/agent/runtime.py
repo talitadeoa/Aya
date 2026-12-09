@@ -115,7 +115,6 @@ class AgentClient:
         self.tools: ToolSet = (
             build_tools(self._tool_context) if cfg.agent.tools else ToolSet()
         )
-        self._always_approved: set[str] = set()
         self._logger = logging.getLogger("aya.agent")
 
     def set_memory_store(self, store: Any) -> None:
@@ -968,12 +967,12 @@ class AgentClient:
                 f"ferramenta {call.name} indisponivel neste turno"
             )
         if tool.requires_approval and not self.cfg.agent.auto_approve:
-            if call.name not in self._always_approved:
+            if call.name not in session.always_approved:
                 decision = await self._ask_permission(session, tool, call, emit)
                 if decision == "reject":
                     return ToolResult.failure("o usuario negou a execucao")
                 if decision == "always":
-                    self._always_approved.add(call.name)
+                    session.always_approved.add(call.name)
         detail = tool.summary(call.arguments)
         emit(
             ToolStarted(

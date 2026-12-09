@@ -319,6 +319,9 @@ class ProactiveConfig(BaseModel):
     quiet_hours: str = "23:00-08:00"
     check_interval_seconds: float = 30.0
     reminders: bool = True
+    # Limite entre lembrete "atrasado" (toca normal) e "perdido" (sai no
+    # resumo agregado, sem tocar um por um). Em horas.
+    reminder_grace_hours: float = 3.0
 
 
 class WhatsAppConfig(BaseModel):

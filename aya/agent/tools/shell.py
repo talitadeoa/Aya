@@ -37,7 +37,12 @@ def bash(arguments: dict[str, Any], ctx: ToolContext) -> ToolResult:
         parts.append("[stderr]\n" + proc.stderr.rstrip())
     output = "\n".join(parts) or "(sem saida)"
     if len(output) > OUTPUT_LIMIT:
-        output = output[:OUTPUT_LIMIT] + f"\n\n[saida truncada em {OUTPUT_LIMIT} caracteres]"
+        # O que importa na saida de um comando esta no fim (o FAILED do pytest,
+        # o fim do traceback, o resumo do build): corta o comeco, nao o fim.
+        output = (
+            f"[inicio da saida omitido — mostrando os ultimos {OUTPUT_LIMIT} caracteres]\n"
+            + output[-OUTPUT_LIMIT:]
+        )
     if proc.returncode != 0:
         return ToolResult.failure(f"[exit {proc.returncode}]\n{output}")
     return ToolResult.success(output)

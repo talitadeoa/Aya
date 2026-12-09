@@ -392,9 +392,9 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   subprocesso lê `~/.config/aya/.env` e o `.env` do cwd pelo mesmo caminho que
   qualquer comando faria. O guard de caminho cobre `read/write/edit/list/glob/
   grep`, não o shell.
-- **`always` de permissão** hoje é global ao processo (`AgentClient._always_approved`
-  é um `set` por instância), não à sessão (pendência registrada em
-  `docs/prompt-correcoes.md`).
+- **`always` de permissão** vale por `AgentSession` (`session.always_approved`,
+  não persistido: reiniciar limpa). Aprovar `bash` numa conversa não libera na
+  outra. `auto_approve` continua fora desse set.
 - **O `.md` do item usa `<!-- aya:N -->`, não `[id:N]`.** Quem procura o id
   numa linha tem de usar `markdown._id_da_linha` (aceita as duas formas);
   comparar só com `[id:N]` não achava o item que a própria Aya escreveu, e
@@ -482,9 +482,11 @@ sabidamente depende de um teste ainda não exercitado neste mesmo trabalho.
   Pendente de produto (não de código): botões de `pause`/`resume` na UI — a rota
   `POST /control/api/runs` só lista.
 - Segurança pendente: sandbox/env do `bash`, lock no `POST /turn`, aprovação
-  remota vs. callback do Telegram, timeout de permissão,
-  `docs/prompt-correcoes.md` (spec ativa: lembretes perdidos, `always` por
-  sessão, truncamento do `bash` mantendo o fim).
+  remota vs. callback do Telegram, timeout de permissão.
+  **Feito** (`docs/prompt-correcoes.md`): lembrete perdido sai num resumo
+  (`proactive.reminder_grace_hours`, `due_reminders_split`), `always` de
+  permissão vale por `AgentSession` (`session.always_approved`, fora do JSON),
+  e o `bash` trunca o começo, mantendo o fim.
 - Memória: o schema atual é **v14** (`aya/memory/store.py::SCHEMA_VERSION`). O
   `facts`/`recall`/check-in 18h do plano antigo **não** está implementado — é
   backlog de produto, não dívida de código.

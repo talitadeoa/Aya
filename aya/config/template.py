@@ -272,6 +272,8 @@ daily_max = 4
 quiet_hours = "23:00-08:00"
 check_interval_seconds = 30.0
 reminders = true
+# Atraso a partir do qual o lembrete e perdido e entra no resumo (horas).
+reminder_grace_hours = 3.0
 
 [serve]
 # `aya serve`: um processo processa e guarda tudo; as telas so desenham.

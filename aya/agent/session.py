@@ -42,6 +42,10 @@ class AgentSession:
     usage_history: list[dict[str, int]] = field(default_factory=list)
     # Ferramentas liberadas no turno atual (None = todas).
     allowed_tools: set[str] | None = field(default=None, compare=False)
+    # "sempre permitir" e' por sessao, nao global ao processo: aprovar `bash`
+    # numa conversa nao libera shell na outra. Nao vai para to_dict/from_dict:
+    # reiniciar a Aya limpa (e' intencional).
+    always_approved: set[str] = field(default_factory=set, compare=False, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {

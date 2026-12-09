@@ -713,6 +713,28 @@ class MemoryStore:
                 (now_iso,),
             ).fetchall()
 
+    def due_reminders_split(
+        self, now_iso: str, cutoff_iso: str
+    ) -> tuple[list[sqlite3.Row], list[sqlite3.Row]]:
+        """Vencidos separados em ``(recentes, perdidos)`` numa unica query.
+
+        ``recentes`` venceu entre ``cutoff`` e agora (toca normal);
+        ``perdidos`` venceu antes do ``cutoff`` (sai no resumo agregado).
+        Os dois grupos vem ordenados por ``due_at``.
+        """
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT * FROM reminders
+                WHERE spoken = 0 AND cancelled = 0 AND due_at <= ?
+                ORDER BY due_at ASC
+                """,
+                (now_iso,),
+            ).fetchall()
+        recentes = [row for row in rows if row["due_at"] > cutoff_iso]
+        perdidos = [row for row in rows if row["due_at"] <= cutoff_iso]
+        return recentes, perdidos
+
     def pending_reminders(self) -> list[sqlite3.Row]:
         with self._lock:
             return self._conn.execute(
