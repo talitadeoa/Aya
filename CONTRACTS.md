@@ -1,0 +1,149 @@
+# Aya — Module Contracts
+
+Read this before writing code. Aya is a personal agent harness: FastAPI backend
+(`backend/aya`), React web client (`frontend`), CLI. Local-first, single user,
+SQLite + Markdown, WebSocket realtime.
+
+## Layout
+
+```
+backend/aya/
+  config.py      # paths, env, constants
+  db.py          # Database (aiosqlite), schema in db.SCHEMA
+  models.py      # pydantic models + row mappers + now_iso()
+  events.py      # EventBus: publish(type, payload); subscribe() -> asyncio.Queue
+  security.py    # Vault (Fernet secrets), permission checks
+  context.py     # AppContext dataclass, built in main.py
+  llm/           # pricing.py, providers.py, router.py
+  agent/         # prompt.py, tools.py, runtime.py, subagents.py
+  features/      # sessions, projects, runs, settings, memory, dreaming,
+                 # automations, scheduler, skills, voice, telegram, proactivity
+  api/           # FastAPI routers, one module per feature group
+  main.py        # app assembly, WS endpoint, static serving, CLI entry
+backend/tests/
+frontend/src/
+```
+
+Each service is `class XService` taking an `AppContext` (`ctx.db`, `ctx.bus`,
+`ctx.settings`, `ctx.config`, `ctx.vault`, `ctx.runtime`, `ctx.runs`,
+`ctx.memory`, ...). Routers are built by `def router(svc) -> APIRouter` in the
+matching `api/*.py` module. `main.py` wires everything.
+
+## REST API (prefix /api)
+
+- `GET /health`
+- Sessions: `GET/POST /sessions`, `GET/PATCH/DELETE /sessions/{id}`,
+  `GET /sessions/{id}/messages`, `POST /sessions/{id}/messages`,
+  `POST /sessions/search` `{query, limit?}` (FTS over titles + message bodies,
+  `sessions_fts_idx`; hits carry `message_id` — empty for a title match)
+- Chat: `POST /chat` (SSE stream; body `{session_id, text, effort?, project_id?}`),
+  `POST /chat/stop` `{run_id}`
+- Projects: `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}`;
+  tasks: `GET/POST /projects/{id}/tasks`, `PATCH/DELETE /tasks/{id}`,
+  `POST /tasks/{id}/run` `{effort?}` → `{run_id}`
+- Runs: `GET /runs?active=1`, `GET /runs/{id}`, `POST /runs/{id}/cancel`
+- Automations: `GET/POST /automations`, `PATCH/DELETE /automations/{id}`,
+  `POST /automations/{id}/run`, `GET /automations/{id}/runs`
+- Memory: `GET /memory/tree`, `GET /memory/file?path=`, `PUT /memory/file`,
+  `DELETE /memory/file?path=`, `POST /memory/search` `{query, limit?}`,
+  `GET /memory/dreams`, `POST /memory/dream`
+- Skills: `GET /skills`, `POST /skills`, `PATCH /skills/{id}`
+- Settings: `GET /settings` (secrets redacted), `PATCH /settings`,
+  `PUT /settings/secrets/{name}`, `DELETE /settings/secrets/{name}`,
+  `GET /settings/catalog`
+- Usage: `GET /usage/summary?days=30`, `GET /usage/events?limit=`
+- Notifications: `GET /notifications`, `POST /notifications/{id}/read`,
+  `POST /notifications/read-all`
+- Voice: `GET /voice/config`, `POST /voice/stt` (multipart `file`),
+  `POST /voice/tts` `{text, voice?}` → audio stream
+- Telegram: `GET /telegram/status`, `POST /telegram/start`, `POST /telegram/stop`
+- Task threads: `GET /tasks/{id}/thread`, `POST /tasks/{id}/message`
+- Translate: `POST /translate` `{text, target}` → `{translation}`
+- Integrations: `GET/POST /integrations`, `GET /integrations/presets`,
+  `DELETE /integrations/{id}`, `POST /integrations/{id}/{toggle,test,disconnect}`
+  (MCP; tools `mcp__<server>__<tool>`). Agent tools: `add_mcp_server`,
+  `list_mcp_servers`, `connect_mcp_server`, `remove_mcp_server`. Servers are
+  lazy: an enabled server's allow-listed tools reach the prompt cold and the
+  client starts on first call. Changes publish `integration.updated`.
+- Self-edit: `GET /selfedit/status`, `POST /selfedit/{begin,validate,publish,rollback}`
+  (see `AUTO_EDIT_CONTRACT.md`; agent tools: `self_edit_*`, file tools accept
+  `workspace:"self"`; reserved project `p_self` points at `config.repo_root`)
+- Static: `/` → `frontend/dist` when built.
+
+## WebSocket `/ws`
+
+Server → client events are `{type, payload, ts, seq}`. Subscribe to `ctx.bus`.
+
+Types: `hello`, `session.created|updated|deleted`, `message.created`,
+`message.delta` `{run_id, session_id, message_id, delta, channel:"text"|"thinking"}`,
+`message.completed`, `run.started`, `run.state` `{run_id, state}`,
+`run.tool` `{run_id, tool, status:"running"|"ok"|"error", input?, output?}`,
+`run.completed` `{run_id, status, usage}`, `project.*`, `task.*`,
+`automation.*`, `automation.run` `{automation_id, run_id, state, output?}`,
+`integration.updated` `{servers: [...]}`, `memory.updated`,
+`notification.created`, `usage.updated`,
+`settings.updated`, `subagent.started|completed`, `approval.required`.
+
+Client → server: `{type:"chat.send", payload:{session_id,text,effort,project_id}}`,
+`{type:"run.cancel", payload:{run_id}}`, `{type:"ping"}`. Publishing helper
+`bus.publish(type, payload)`; all WS clients receive (single-user app).
+
+## DB tables (see db.py SCHEMA)
+
+`sessions, messages, projects, tasks, runs, automations, automation_runs,
+usage_events, settings, secrets, notifications, skills, memory_fts, llm_cache,
+audit_log, sessions_fts_idx, sessions_fts_meta`.
+
+`sessions_fts_idx` (FTS5) indexes conversation search: one row per session
+title plus one per message, kept in sync by triggers in `SCHEMA` (so every
+write path indexes itself). Built once on boot for older databases
+(`sessions_fts_meta.built`).
+
+IDs are `prefix_` + `uuid4().hex[:12]` (`s_`, `m_`, `p_`, `t_`, `r_`, `a_`,
+`sk_`, `n_`). Timestamps: `now_iso()` UTC. JSON columns stored as TEXT and
+parsed by mappers.
+
+## Agent runtime contract
+
+`ctx.runtime.chat(session_id, text, effort="medium", project_id=None, run_id=None)`
+streams events and returns final text; callers (REST/WS/CLI/Telegram) share it.
+`ctx.runtime.execute_task(task_id, effort)` runs a task in the background via
+`ctx.runs.start(kind, ref_id, runner, ...)`.
+
+Effort levels: `low | medium | high | xhigh` (UI: Extra High). Model router maps
+each level through settings slots `economical|main|complex|subagent`, with
+`provider:model` strings (e.g. `anthropic:claude-opus-5-5`).
+
+Tools (`agent/tools.py`) are declared with a JSON schema, handler, and flags
+(`dangerous`, `contexts`, `permission`). Handlers receive `(args, tool_ctx)`.
+Tool context carries `ctx`, `session_id`, `run_id`, `project_id`, `effort`.
+
+## Frontend contract
+
+- `src/lib/types.ts` mirrors API JSON. `src/lib/api.ts` fetch wrapper.
+- `src/lib/ws.ts` reconnecting WS with typed events; `src/store/app.ts` Zustand
+  store: sessions, messages, projects, tasks, automations, runs, notifications,
+  settings, connection state; actions hydrate from REST and reconcile WS events.
+- `src/i18n/` i18n hook + `locales/<lang>/<namespace>.json` (pt, en, es, fr, zh).
+  Namespaces owned: `common` (foundation), `chat` (chat module), `dash`
+  (dashboard module).
+- Design tokens in `src/styles/theme.css` via CSS variables; themes
+  `aya` (default dark), `dawn` (light), `noir`, `aurora`. Accent gradient
+  `--accent-1/--accent-2`. GSAP animations respect `prefers-reduced-motion`.
+- Layout: liquid-glass vertical dock (left, desktop) with Chat, Pendências,
+  Projetos, Automações, Contabilidade, Second Brain; utility cluster top-right
+  (split view, language, theme, notifications, settings). Single screen shows the
+  dock's selection; Split view pins chat left + selected view right (resizable,
+  `SplitPane`). Mobile (<900px): floating glass bottom bar with Chat, Pendências,
+  Projetos, Automações + "Mais" sheet (Contabilidade, Second Brain).
+  Glass material lives in `base.css` (`.glass`, `.glass-control`, `.glass-tip`)
+  with per-theme tokens `--glass-*` in `theme.css`.
+
+## Rules
+
+- No invented/mocked functionality in the product path. The `mock` LLM provider
+  exists only for tests/dev and is labeled as such.
+- Never log or return secret values. Secrets live in `secrets` (Fernet).
+- Filesystem tools are rooted at configured workspaces; reject path escapes.
+- Everything user-visible is persisted before it is emitted, so a reconnect can
+  rebuild state from REST without the LLM.

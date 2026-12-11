@@ -1,0 +1,27 @@
+# runtime data (SQLite, brain, secrets, logs)
+data/
+.venv/
+backend/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+backend/.ruff_cache/
+.DS_Store
+
+# ferramentas / ambiente local
+.claude/
+.idea/
+.vscode/
+
+# frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/tsconfig.tsbuildinfo
+frontend/*.tsbuildinfo
+
+# env
+.env
+.env.local
+*.log
