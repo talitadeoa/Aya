@@ -85,5 +85,7 @@
   "time.minutes": "hace {n} min",
   "time.hours": "hace {n} h",
   "time.days": "hace {n} d",
-  "split.resize": "Arrastra para redimensionar (doble clic para restablecer)"
+  "split.resize": "Arrastra para redimensionar (doble clic para restablecer)",
+  "boot.error": "Aya no pudo iniciar.",
+  "boot.retry": "Reintentar"
 }

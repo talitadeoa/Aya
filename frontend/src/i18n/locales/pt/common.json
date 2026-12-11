@@ -85,5 +85,7 @@
   "time.minutes": "há {n} min",
   "time.hours": "há {n} h",
   "time.days": "há {n} d",
-  "split.resize": "Arraste para redimensionar (duplo clique para resetar)"
+  "split.resize": "Arraste para redimensionar (duplo clique para resetar)",
+  "boot.error": "Aya não conseguiu iniciar.",
+  "boot.retry": "Tentar de novo"
 }

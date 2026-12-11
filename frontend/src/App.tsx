@@ -2,13 +2,28 @@
 
 import { useEffect, useMemo } from 'react'
 import { useApp } from './store/app'
-import { I18nProvider, type LangCode } from './i18n'
+import { I18nProvider, useI18n, type LangCode } from './i18n'
 import { AppShell, HeaderBar } from './components/AppShell'
 import { ChatPane } from './components/chat/ChatPane'
 import { Dashboard } from './components/dashboard/Dashboard'
 import { SettingsPanel } from './components/settings/SettingsPanel'
 import { Onboarding } from './components/onboarding/Onboarding'
 import { Logo } from './components/Logo'
+
+/** Boot failure screen; lives inside the provider so it follows the language. */
+function BootError({ detail, onRetry }: { detail: string; onRetry: () => void }) {
+  const { t } = useI18n()
+  return (
+    <div className="boot-screen">
+      <Logo size={40} />
+      <p className="boot-error">{t('common:boot.error')}</p>
+      <code className="boot-error-detail">{detail}</code>
+      <button className="btn" onClick={onRetry}>
+        {t('common:boot.retry')}
+      </button>
+    </div>
+  )
+}
 
 export default function App() {
   const booted = useApp((s) => s.booted)
@@ -36,15 +51,12 @@ export default function App() {
   }
 
   if (bootError) {
+    // The provider is not mounted yet (boot failed before settings loaded), so
+    // this screen uses a standalone translator seeded with the stored language.
     return (
-      <div className="boot-screen">
-        <Logo size={40} />
-        <p className="boot-error">Aya não conseguiu iniciar.</p>
-        <code className="boot-error-detail">{bootError}</code>
-        <button className="btn" onClick={() => void boot()}>
-          Tentar de novo
-        </button>
-      </div>
+      <I18nProvider {...i18nValue}>
+        <BootError detail={bootError} onRetry={() => void boot()} />
+      </I18nProvider>
     )
   }
 

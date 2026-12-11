@@ -85,5 +85,7 @@
   "time.minutes": "il y a {n} min",
   "time.hours": "il y a {n} h",
   "time.days": "il y a {n} j",
-  "split.resize": "Glisser pour redimensionner (double-clic pour réinitialiser)"
+  "split.resize": "Glisser pour redimensionner (double-clic pour réinitialiser)",
+  "boot.error": "Aya n'a pas pu démarrer.",
+  "boot.retry": "Réessayer"
 }

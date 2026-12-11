@@ -85,5 +85,7 @@
   "time.minutes": "{n} 分钟前",
   "time.hours": "{n} 小时前",
   "time.days": "{n} 天前",
-  "split.resize": "拖动调整宽度（双击重置）"
+  "split.resize": "拖动调整宽度（双击重置）",
+  "boot.error": "Aya 无法启动。",
+  "boot.retry": "重试"
 }
