@@ -38,6 +38,7 @@ class AppContext:
         self.selfedit: Any = None
         self.github: Any = None
         self.integrations: Any = None
+        self.backup: Any = None
 
     def attach(self, **services: Any) -> AppContext:
         for name, svc in services.items():

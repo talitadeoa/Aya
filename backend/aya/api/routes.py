@@ -5,9 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
+from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Body, HTTPException, Query, Request
+from fastapi import APIRouter, Body, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 
 from ..features.integrations import PRESETS
@@ -477,6 +479,64 @@ def router(ctx) -> APIRouter:
                 break
         await ctx.security_audit("secret.delete", {"name": name})
         return {"ok": True, "secrets": await ctx.vault.presence()}
+
+    # ------------------------------------------------------------ backup
+
+    @r.post("/backup/export")
+    async def backup_export(payload: dict = Body(default={})):
+        include_secrets = bool(payload.get("include_secrets", False))
+        destination = str(payload.get("destination") or "")
+        try:
+            return await ctx.backup.export(
+                include_secrets=include_secrets, destination=destination
+            )
+        except OSError as exc:
+            raise HTTPException(400, f"não consegui escrever: {exc}") from exc
+
+    @r.post("/backup/upload")
+    async def backup_upload(file: UploadFile = File(...)):
+        """Stage a chosen archive in the data dir so it can be opened by path.
+
+        Browsers hand over bytes, not paths; the rest of the backup API works
+        on paths (the same ones `aya backup` uses in the terminal).
+        """
+        from ..features.backup import BackupError
+
+        name = Path(file.filename or "backup.tar.gz").name
+        if not re.search(r"\.(tar\.gz|tgz|zip)$", name, re.IGNORECASE):
+            raise HTTPException(400, "use um arquivo .tar.gz, .tgz ou .zip")
+        dest_dir = ctx.config.data_dir / "backups"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        target = dest_dir / name
+        tmp = target.with_suffix(target.suffix + ".part")
+        try:
+            with tmp.open("wb") as out:
+                while chunk := await file.read(1024 * 1024):
+                    out.write(chunk)
+            tmp.replace(target)
+            return await ctx.backup.inspect(str(target))
+        except BackupError as exc:
+            tmp.unlink(missing_ok=True)
+            target.unlink(missing_ok=True)
+            raise HTTPException(400, str(exc)) from exc
+
+    @r.post("/backup/inspect")
+    async def backup_inspect(payload: dict = Body(...)):
+        from ..features.backup import BackupError
+
+        try:
+            return await ctx.backup.inspect(str(payload.get("path") or ""))
+        except BackupError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+    @r.post("/backup/restore")
+    async def backup_restore(payload: dict = Body(...)):
+        from ..features.backup import BackupError
+
+        try:
+            return await ctx.backup.import_archive(str(payload.get("path") or ""))
+        except BackupError as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     @r.get("/settings/catalog")
     async def settings_catalog():
