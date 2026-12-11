@@ -28,6 +28,7 @@ from .context import AppContext
 from .db import Database
 from .events import EventBus
 from .features.automations import AutomationService
+from .features.backup import BackupService
 from .features.dreaming import DreamingService
 from .features.github import GitHubService
 from .features.integrations import IntegrationService
@@ -91,6 +92,7 @@ async def wire(ctx: AppContext) -> AppContext:
     ctx.selfedit = SelfEditService(ctx)
     ctx.github = GitHubService(ctx)
     ctx.integrations = IntegrationService(ctx)
+    ctx.backup = BackupService(ctx)
     ctx.runtime = AgentRuntime(ctx)
     ctx.scheduler = Scheduler(ctx)
 
@@ -340,6 +342,15 @@ def cli(argv: list[str] | None = None) -> int:
     task.add_argument("task_id")
     task.add_argument("--effort", default=None, choices=["low", "medium", "high", "xhigh"])
 
+    backup = sub.add_parser("backup", help="Export or import this installation's personal state")
+    backup.add_argument(
+        "mode", nargs="?", default="export", choices=["export", "inspect", "import"],
+        help="export (default) · inspect FILE · import FILE",
+    )
+    backup.add_argument("file", nargs="?", default="", help="archive for inspect/import")
+    backup.add_argument("--with-secrets", action="store_true", help="export: include the API keys")
+    backup.add_argument("--out", default="", help="export: destination folder (default ~/Backups/aya)")
+
     args = parser.parse_args(argv)
     _setup_logging(os.environ.get("AYA_LOG", "INFO"))
 
@@ -373,6 +384,20 @@ def cli(argv: list[str] | None = None) -> int:
             elif args.command == "skills":
                 for skill in await ctx.skills.list():
                     print(f"{skill.name} v{skill.version} [{'on' if skill.enabled else 'off'}] {skill.description}")
+            elif args.command == "backup":
+                if args.mode == "export":
+                    result = await ctx.backup.export(
+                        include_secrets=args.with_secrets, destination=args.out
+                    )
+                    print(f"backup → {result['path']} ({result['bytes']} bytes)")
+                elif args.mode == "inspect":
+                    print(json.dumps(await ctx.backup.inspect(args.file), ensure_ascii=False, indent=2))
+                else:
+                    if not args.file:
+                        print("usage: aya backup import FILE", file=sys.stderr)
+                        return 2
+                    result = await ctx.backup.import_archive(args.file)
+                    print(f"restored {result['archive']} (rollback: {result['rollback']})")
             elif args.command == "task":
                 task_obj = await ctx.projects.get_task(args.task_id)
                 if task_obj is None:

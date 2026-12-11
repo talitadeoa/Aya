@@ -51,6 +51,19 @@ matching `api/*.py` module. `main.py` wires everything.
 - Settings: `GET /settings` (secrets redacted), `PATCH /settings`,
   `PUT /settings/secrets/{name}`, `DELETE /settings/secrets/{name}`,
   `GET /settings/catalog`
+- Backup (`features/backup.py`): `POST /backup/export` `{include_secrets?,
+  destination?}` → manifest + path, `POST /backup/upload` (multipart `file`,
+  staged in `data/backups/`), `POST /backup/inspect` `{path}` → preview,
+  `POST /backup/restore` `{path}`. CLI mirrors it: `aya backup [export|
+  inspect FILE|import FILE] [--with-secrets] [--out DIR]`.
+  One archive (`aya-backup.json` + `aya.db` snapshot + `brain/` + `skills/` +
+  optional `secrets.json`) holds the personal state; checkpoints, logs and
+  workspaces never travel. Export strips the `secrets` table always — the
+  vault only goes in `secrets.json`, re-encrypted with this machine's key,
+  when asked. Import validates first, copies the current data dir to
+  `.aya-rollback-<stamp>` beside it, replaces rows inside one transaction and
+  rebuilds settings/skills/FTS. Table and folder lists come from the schema,
+  never from a profile, so personal integrations stay installation state.
 - Usage: `GET /usage/summary?days=30`, `GET /usage/events?limit=`
 - Notifications: `GET /notifications`, `POST /notifications/{id}/read`,
   `POST /notifications/read-all`

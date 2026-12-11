@@ -45,6 +45,8 @@ const del = <T>(path: string) => request<T>(path, { method: 'DELETE' })
 import type {
   Automation,
   AutomationRun,
+  BackupExport,
+  BackupPreview,
   Catalog,
   Dream,
   Integration,
@@ -144,6 +146,22 @@ export const api = {
     remove: (id: string) => del<{ ok: boolean }>(`/automations/${id}`),
     run: (id: string) => post<AutomationRun>(`/automations/${id}/run`),
     runs: (id: string) => get<AutomationRun[]>(`/automations/${id}/runs`),
+  },
+
+  backup: {
+    export: (includeSecrets = false, destination = '') =>
+      post<BackupExport>('/backup/export', { include_secrets: includeSecrets, destination }),
+    inspect: (path: string) => post<BackupPreview>('/backup/inspect', { path }),
+    /** Uploads a chosen archive and returns its preview (server-side path). */
+    upload: async (file: File) => {
+      const form = new FormData()
+      form.append('file', file, file.name)
+      const res = await fetch('/api/backup/upload', { method: 'POST', body: form })
+      if (!res.ok) throw new ApiError(res.status, await res.text())
+      return (await res.json()) as BackupPreview
+    },
+    restore: (path: string) =>
+      post<{ ok: boolean; rollback: string | null }>('/backup/restore', { path }),
   },
 
   integrations: {

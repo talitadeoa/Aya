@@ -144,6 +144,36 @@ export interface Integration {
   has_env: boolean
 }
 
+/** Result of a backup export (manifest + where it landed). */
+export interface BackupExport {
+  name: string
+  path: string
+  bytes: number
+  created_at: string
+  secrets: boolean
+  counts: Record<string, number>
+  sessions: number
+  messages: number
+  automations: number
+  notes: number
+  skills: number
+}
+
+/** What a backup archive contains, read without touching this install. */
+export interface BackupPreview {
+  archive: string
+  bytes: number
+  format: string
+  version: number
+  created_at: string | null
+  secrets: boolean
+  counts: Record<string, number>
+  sessions: number
+  messages: number
+  automations: number
+  notes: number
+  skills: number
+}
 export interface Skill {
   id: string
   name: string

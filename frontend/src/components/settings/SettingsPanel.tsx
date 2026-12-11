@@ -14,6 +14,7 @@ import {
   Check,
   Compass,
   Cpu,
+  DatabaseBackup,
   Eye,
   EyeOff,
   KeyRound,
@@ -43,6 +44,7 @@ import { useApp } from '../../store/app'
 import { IntegrationsTab } from './IntegrationsTab'
 import type { Lang, ThemeName } from '../../store/app'
 import { ProvidersTab } from './ProvidersTab'
+import { BackupTab } from './BackupTab'
 import './SettingsPanel.css'
 type TabKey =
   | 'profile'
@@ -54,6 +56,7 @@ type TabKey =
   | 'integrations'
   | 'skills'
   | 'subagents'
+  | 'backup'
   | 'advanced'
 
 const TABS: Array<{ key: TabKey; icon: LucideIcon; labelKey: string }> = [
@@ -66,6 +69,7 @@ const TABS: Array<{ key: TabKey; icon: LucideIcon; labelKey: string }> = [
   { key: 'integrations', icon: Cable, labelKey: 'settings.integrations' },
   { key: 'skills', icon: BookOpen, labelKey: 'settings.skills' },
   { key: 'subagents', icon: Bot, labelKey: 'settings.subagents' },
+  { key: 'backup', icon: DatabaseBackup, labelKey: 'settings.backup' },
   { key: 'advanced', icon: SlidersHorizontal, labelKey: 'settings.advanced' },
 ]
 
@@ -550,6 +554,7 @@ export function SettingsPanel() {
                     />
                   )}
                   {tab === 'subagents' && <SubagentsTab subagents={subagents} loaded={bootstrapped} />}
+                  {tab === 'backup' && <BackupTab />}
                   {tab === 'advanced' && (
                     <AdvancedTab
                       draft={current}
