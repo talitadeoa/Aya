@@ -110,6 +110,13 @@ streams events and returns final text; callers (REST/WS/CLI/Telegram) share it.
 `ctx.runtime.execute_task(task_id, effort)` runs a task in the background via
 `ctx.runs.start(kind, ref_id, runner, ...)`.
 
+`tasks.run_status` is a task *lifecycle* marker (`models.TaskRunStatus`), separate
+from a run's `RunState`: `executing` while the run is going, then finalised to
+`done` (no error), `blocked` (error, no output) or `in_progress` (error with
+partial output). It is written only by `projects.set_task_run` /
+`projects.complete_task_run` and translated in the UI through
+`dash:runs.state.<value>` — add a locale key whenever a new value is introduced.
+
 Effort levels: `low | medium | high | xhigh` (UI: Extra High). Model router maps
 each level through settings slots `economical|main|complex|subagent`, with
 `provider:model` strings (e.g. `anthropic:claude-opus-5-5`).
