@@ -76,6 +76,7 @@ export function FullScreenSheet({
   children: React.ReactNode
   actions?: React.ReactNode
 }) {
+  const { t } = useI18n()
   const reduce = useReducedMotion()
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -111,7 +112,7 @@ export function FullScreenSheet({
           </div>
           <div className="fs-head-actions">
             {actions}
-            <button className="fs-close" onClick={onClose} aria-label="Fechar">
+            <button className="fs-close" onClick={onClose} aria-label={t('common:action.close')}>
               <X size={17} />
             </button>
           </div>
