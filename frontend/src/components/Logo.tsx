@@ -30,7 +30,7 @@ export function Logo({ size = 26, withWordmark = true }: { size?: number; withWo
         <circle cx="32" cy="31" r="3.4" fill="var(--bg)" opacity="0.95" />
 
         {/* highlight mote — the "alive" bit */}
-        <circle cx="28" cy="26.4" r="2.6" fill="#fff" opacity="0.85" />
+        <circle cx="28" cy="26.4" r="2.6" fill="var(--text)" opacity="0.92" />
         <circle cx="47.6" cy="17.2" r="2.8" fill="var(--bg)" opacity="0.7" />
       </svg>
       {withWordmark && <span className="logo-word">Aya</span>}
