@@ -3,27 +3,16 @@
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
 
 from aya.features.providers import model_kind
 
-
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
-    # Anthropic also counts environment credentials; clear them so "empty" is empty.
-    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "AYA_SECRET_KEY"):
-        monkeypatch.delenv(name, raising=False)
-    from aya.config import Config
-    from aya.main import build_app
-
-    app = build_app(Config())
-    with TestClient(app) as test_client:
-        yield test_client, app.state.ctx
+# Anthropic also counts environment credentials; clear them so "empty" is empty.
+# (`_isolated_data` already clears AYA_SECRET_KEY.)
+pytestmark = pytest.mark.usefixtures("no_anthropic_env")
 
 
-def test_visible_is_empty_until_a_provider_is_added(client):
-    test_client, _ = client
+def test_visible_is_empty_until_a_provider_is_added(app_client_ctx):
+    test_client, _ = app_client_ctx
     body = test_client.get("/api/providers").json()
     assert body["providers"] == []
     # The full registry is still announced for the "add provider" menu.
@@ -32,8 +21,8 @@ def test_visible_is_empty_until_a_provider_is_added(client):
     assert "mock" not in {entry["key"] for entry in catalog["available"]}
 
 
-def test_adding_a_provider_curates_the_panel(client):
-    test_client, _ = client
+def test_adding_a_provider_curates_the_panel(app_client_ctx):
+    test_client, _ = app_client_ctx
     result = test_client.post("/api/providers", json={"provider": "deepseek"})
     assert result.status_code == 200, result.text
     assert "deepseek" in result.json()["providers"]
@@ -48,14 +37,14 @@ def test_adding_a_provider_curates_the_panel(client):
     assert test_client.post("/api/providers", json={"provider": "mock"}).status_code == 400
 
 
-def test_saving_a_key_adds_its_provider(client):
-    test_client, _ = client
+def test_saving_a_key_adds_its_provider(app_client_ctx):
+    test_client, _ = app_client_ctx
     test_client.put("/api/settings/secrets/OPENAI_API_KEY", json={"value": "sk-test-1234567890"})
     assert test_client.get("/api/providers").json()["providers"] == ["openai"]
 
 
-def test_removing_a_provider_moves_slots_off_it(client):
-    test_client, _ = client
+def test_removing_a_provider_moves_slots_off_it(app_client_ctx):
+    test_client, _ = app_client_ctx
     test_client.post("/api/providers", json={"provider": "anthropic"})
     # A replacement is only used when it can actually serve traffic.
     test_client.put("/api/settings/secrets/DEEPSEEK_API_KEY", json={"value": "sk-test-1234567890"})
@@ -73,8 +62,8 @@ def test_removing_a_provider_moves_slots_off_it(client):
     assert models["economical"] == moved["economical"]
 
 
-def test_provider_models_fall_back_to_the_static_catalog(client):
-    test_client, _ = client
+def test_provider_models_fall_back_to_the_static_catalog(app_client_ctx):
+    test_client, _ = app_client_ctx
     body = test_client.get("/api/providers/deepseek/models").json()
     assert body["provider"] == "deepseek"
     assert body["source"] == "catalog"
@@ -83,8 +72,8 @@ def test_provider_models_fall_back_to_the_static_catalog(client):
     assert test_client.get("/api/providers/nope/models").status_code == 404
 
 
-def test_live_models_are_used_when_the_provider_answers(client, monkeypatch):
-    test_client, ctx = client
+def test_live_models_are_used_when_the_provider_answers(app_client_ctx, monkeypatch):
+    test_client, ctx = app_client_ctx
     adapter = ctx.router.providers["deepseek"]
 
     async def fake_list() -> list[str]:

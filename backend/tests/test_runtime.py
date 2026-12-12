@@ -6,28 +6,9 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from conftest import use_mock as _use_mock
 
 from aya.models import SessionCreate
-
-
-async def _use_mock(ctx):
-    await ctx.settings.patch(
-        {
-            "models": {
-                "economical": "mock:mock-1",
-                "main": "mock:mock-1",
-                "complex": "mock:mock-1",
-                "subagent": "mock:mock-1",
-                "classifier": "mock:mock-1",
-            }
-        }
-    )
-    # Mock is never "configured" by default; make it routable for tests.
-    ctx.router.providers["mock"].is_configured = lambda: _async_true()  # type: ignore[method-assign]
-
-
-async def _async_true():
-    return True
 
 
 @pytest.mark.asyncio

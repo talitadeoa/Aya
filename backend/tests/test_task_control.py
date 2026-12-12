@@ -10,27 +10,9 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from conftest import use_mock as _use_mock
 
 from aya.models import ProjectCreate, TaskCreate
-
-
-async def _use_mock(ctx):
-    await ctx.settings.patch(
-        {
-            "models": {
-                "economical": "mock:mock-1",
-                "main": "mock:mock-1",
-                "complex": "mock:mock-1",
-                "subagent": "mock:mock-1",
-                "classifier": "mock:mock-1",
-            }
-        }
-    )
-    ctx.router.providers["mock"].is_configured = lambda: _async_true()  # type: ignore[method-assign]
-
-
-async def _async_true():
-    return True
 
 
 async def _wait_until(predicate, timeout: float = 10.0):
@@ -134,41 +116,32 @@ async def test_reconcile_keeps_genuinely_live_runs(ctx):
     await ctx.runs.set_state(run.id, "cancelled")
 
 
-def test_http_interrupt_and_trace_endpoints(tmp_path, monkeypatch):
+def test_http_interrupt_and_trace_endpoints(app_client_ctx):
     """The dashboard stops a task from any screen through two endpoints."""
-    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    from fastapi.testclient import TestClient
+    client, ctx = app_client_ctx
+    task = client.post("/api/tasks", json={"title": "Travada"}).json()
 
-    from aya.config import Config
-    from aya.main import build_app
+    # Simulate a leftover marker from a crashed run.
+    async def mark():
+        await ctx.projects.set_task_run(task["id"], run_id="r_gone", state="executing")
 
-    app = build_app(Config())
-    with TestClient(app) as client:
-        task = client.post("/api/tasks", json={"title": "Travada"}).json()
-        # Simulate a leftover marker from a crashed run.
-        ctx = app.state.ctx
+    asyncio.run(mark())
+    assert client.get("/api/tasks").json()[0]["run_status"] == "executing"
 
-        async def mark():
-            await ctx.projects.set_task_run(task["id"], run_id="r_gone", state="executing")
+    # Trace of a task that never ran is empty, not an error.
+    trace = client.get(f"/api/tasks/{task['id']}/trace")
+    assert trace.status_code == 200
+    assert trace.json()["run"] is None and trace.json()["tools"] == []
 
-        asyncio.get_event_loop_policy().new_event_loop().run_until_complete(mark())
-        assert client.get("/api/tasks").json()[0]["run_status"] == "executing"
+    stopped = client.post(f"/api/tasks/{task['id']}/interrupt")
+    assert stopped.status_code == 200, stopped.text
+    assert stopped.json()["ok"] is True
+    assert stopped.json()["run_status"] == "in_progress"
+    listed = client.get("/api/tasks").json()[0]
+    assert listed["run_status"] == "in_progress"
 
-        # Trace of a task that never ran is empty, not an error.
-        trace = client.get(f"/api/tasks/{task['id']}/trace")
-        assert trace.status_code == 200
-        assert trace.json()["run"] is None and trace.json()["tools"] == []
-
-        stopped = client.post(f"/api/tasks/{task['id']}/interrupt")
-        assert stopped.status_code == 200, stopped.text
-        assert stopped.json()["ok"] is True
-        assert stopped.json()["run_status"] == "in_progress"
-        listed = client.get("/api/tasks").json()[0]
-        assert listed["run_status"] == "in_progress"
-
-        missing = client.post("/api/tasks/t_missing/interrupt")
-        assert missing.status_code == 404
+    missing = client.post("/api/tasks/t_missing/interrupt")
+    assert missing.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -192,11 +165,10 @@ async def test_reconcile_ignores_older_terminal_run_for_a_new_one(ctx):
 
 
 @pytest.mark.asyncio
-async def test_trace_skips_synthetic_prompt_turns(ctx):
+async def test_trace_skips_synthetic_prompt_turns(app_client_ctx):
     """The trace shows the real plan/tools/thinking — never the injected live
     context (project/automation listings) as if it were a reply."""
-    from aya.models import dumps
-
+    client, ctx = app_client_ctx
     project = await ctx.projects.create(ProjectCreate(name="Trace filter"))
     task = await ctx.projects.create_task(
         TaskCreate(title="Filtered", project_id=project.id, effort="low")
@@ -217,11 +189,15 @@ async def test_trace_skips_synthetic_prompt_turns(ctx):
             {"role": "assistant", "content": [{"type": "text", "text": "Feito."}]},
         ],
     )
-    from aya.api.routes import _is_synthetic_turn
 
-    assert _is_synthetic_turn("Live state (updated this turn)\nlocal time: x")
-    assert not _is_synthetic_turn("# Task: Filtered\nPriority: 2/4")
-    assert "Live state" not in dumps([])
+    trace = client.get(f"/api/tasks/{task.id}/trace").json()
+    # The real reply, reasoning and tool call survive...
+    assert trace["text"] == "Feito."
+    assert trace["thinking"] == "Vou ler o workspace."
+    assert [t["name"] for t in trace["tools"]] == ["list_dir"]
+    assert trace["tools"][0]["result"] == "src/"
+    # ...but the injected live context is not surfaced as a user reply.
+    assert all("Live state" not in step.get("text", "") for step in trace["steps"])
 
 
 @pytest.mark.asyncio
@@ -272,28 +248,20 @@ async def test_invalid_effort_is_rejected(ctx):
         await ctx.runs.set_effort(run.id, "turbo")
 
 
-def test_http_change_effort_by_task(tmp_path, monkeypatch):
-    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    from fastapi.testclient import TestClient
+def test_http_change_effort_by_task(app_client):
+    client = app_client
+    task = client.post("/api/tasks", json={"title": "Tune", "effort": "medium"}).json()
+    res = client.post(f"/api/tasks/{task['id']}/effort", json={"effort": "high"})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["ok"] is True and body["effort"] == "high"
+    assert body["run_id"] is None  # nothing running; persisted for next run
+    assert client.get("/api/tasks").json()[0]["effort"] == "high"
 
-    from aya.config import Config
-    from aya.main import build_app
-
-    app = build_app(Config())
-    with TestClient(app) as client:
-        task = client.post("/api/tasks", json={"title": "Tune", "effort": "medium"}).json()
-        res = client.post(f"/api/tasks/{task['id']}/effort", json={"effort": "high"})
-        assert res.status_code == 200, res.text
-        body = res.json()
-        assert body["ok"] is True and body["effort"] == "high"
-        assert body["run_id"] is None  # nothing running; persisted for next run
-        assert client.get("/api/tasks").json()[0]["effort"] == "high"
-
-        bad = client.post(f"/api/tasks/{task['id']}/effort", json={"effort": "turbo"})
-        assert bad.status_code == 400
-        missing = client.post("/api/tasks/t_gone/effort", json={"effort": "low"})
-        assert missing.status_code == 404
+    bad = client.post(f"/api/tasks/{task['id']}/effort", json={"effort": "turbo"})
+    assert bad.status_code == 400
+    missing = client.post("/api/tasks/t_gone/effort", json={"effort": "low"})
+    assert missing.status_code == 404
 
 
 @pytest.mark.asyncio
