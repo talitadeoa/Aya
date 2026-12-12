@@ -312,6 +312,7 @@ async def list_projects(args: dict, tctx: ToolContext):
             "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh"]},
             "depends_on": {"type": "array", "items": {"type": "string"}},
             "milestone": {"type": "string"},
+            "due_at": {"type": "string", "description": "ISO date/time the task is due (optional)"},
         },
         ["title"],
     ),
@@ -327,6 +328,7 @@ async def create_task(args: dict, tctx: ToolContext):
         effort=args.get("effort", "medium"),
         depends_on=args.get("depends_on", []),
         milestone=args.get("milestone"),
+        due_at=args.get("due_at"),
     )
     return await tctx.ctx.projects.create_task(data).model_dump()
 
@@ -346,6 +348,7 @@ async def create_task(args: dict, tctx: ToolContext):
             "effort": {"type": "string", "enum": ["low", "medium", "high", "xhigh"]},
             "milestone": {"type": "string"},
             "depends_on": {"type": "array", "items": {"type": "string"}},
+            "due_at": {"type": "string", "description": "ISO date/time the task is due ('' clears it)"},
         },
         ["task_id"],
     ),
@@ -379,7 +382,8 @@ async def list_tasks(args: dict, tctx: ToolContext):
     )
     return [
         {"id": t.id, "title": t.title, "status": t.status, "priority": t.priority,
-         "effort": t.effort, "milestone": t.milestone, "project_id": t.project_id}
+         "effort": t.effort, "milestone": t.milestone, "project_id": t.project_id,
+         "due_at": t.due_at}
         for t in tasks[: int(args.get("limit", 50))]
     ]
 

@@ -29,7 +29,8 @@ export function Dashboard() {
   // Cross-pane deep links (overview → project, overview → dreams).
   const [focusProject, setFocusProject] = useState<string | null>(null)
   const [focusDreams, setFocusDreams] = useState(false)
-  // Full-screen expansions (desktop: sheet; mobile: page).
+  // Full-screen expansions (desktop: sheet; mobile: page). Legacy deep links
+  // may still ask for the grouped pending sheet, so keep it reachable.
   const [expanded, setExpanded] = useState<'pending' | 'board' | null>(null)
   const [openTaskId, setOpenTaskId] = useState<string | null>(null)
   const tasks = useApp((s) => s.tasks)

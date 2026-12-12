@@ -155,6 +155,7 @@ class Task(BaseModel):
     depends_on: list[str] = Field(default_factory=list)
     milestone: str | None = None
     position: int = 0
+    due_at: str | None = None
     run_status: TaskRunStatus | None = None
     last_run_at: str | None = None
     created_at: str
@@ -171,6 +172,7 @@ class TaskCreate(BaseModel):
     effort: Effort = "medium"
     depends_on: list[str] = Field(default_factory=list)
     milestone: str | None = None
+    due_at: str | None = None
 
 
 class TaskUpdate(BaseModel):
@@ -183,6 +185,7 @@ class TaskUpdate(BaseModel):
     depends_on: list[str] | None = None
     milestone: str | None = None
     position: int | None = None
+    due_at: str | None = None
 
 
 # ---------------------------------------------------------------- runs

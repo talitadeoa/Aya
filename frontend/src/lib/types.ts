@@ -82,6 +82,8 @@ export interface Task {
   depends_on: string[]
   milestone: string | null
   position: number
+  /** ISO timestamp: when the task is due (null = no deadline). */
+  due_at: string | null
   run_status: TaskRunStatus | null
   last_run_at: string | null
   created_at: string
@@ -302,6 +304,8 @@ export interface SettingsState {
   automations: { tick_seconds: number }
   workspaces: { default_dir: string }
   checkpoints: { enabled: boolean; max_per_day: number }
+  /** Dock customization: sections the user hid from the navigation. */
+  dock: { hidden: string[] }
   onboarding?: {
     complete: boolean
     step: string
@@ -451,4 +455,21 @@ export interface TaskThread {
   active_run: Run | null
   run_status: TaskRunStatus | null
   status: TaskStatus
+}
+
+/** One entry of a task's live trace: a model turn, a tool call, or reasoning. */
+export interface TraceTool {
+  name: string
+  input: Record<string, unknown>
+  result?: string
+  error?: boolean
+}
+
+export interface TaskTrace {
+  task_id: string
+  run: Run | null
+  steps: Array<{ role: string; text: string }>
+  tools: TraceTool[]
+  thinking: string
+  text: string
 }

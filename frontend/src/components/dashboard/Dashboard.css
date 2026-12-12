@@ -2953,3 +2953,228 @@
   border-top: none;
   gap: 12px;
 }
+/* ------------------------------------------------------------ container queries
+   The dashboard lives inside a resizable split, so it sizes by CONTAINER width,
+   not viewport width. These rules keep tiles and columns readable at any split. */
+
+@container dash (max-width: 900px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container dash (max-width: 860px) {
+  .overview-columns,
+  .usage-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container dash (max-width: 700px) {
+  .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container dash (max-width: 520px) {
+  .stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stat-detail,
+  .stat-label {
+    white-space: normal;
+  }
+}
+
+/* ================================================================ overview v2
+   Stat tiles no longer carry cost/integrations; a due-soon spotlight fills the
+   freed space beside the dream card. All values come straight from the store. */
+
+.stat-tile.stat-done .stat-icon {
+  color: var(--success);
+  background: var(--success-soft);
+  border-color: color-mix(in srgb, var(--success) 22%, transparent);
+}
+
+.overview-spotlight {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+
+.due-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 14px 14px 10px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  box-shadow: var(--shadow-card);
+}
+
+.due-card .block-head {
+  margin-bottom: 6px;
+}
+
+.due-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.due-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--border);
+}
+
+.due-row:last-child {
+  border-bottom: none;
+}
+
+.due-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.due-title:hover {
+  color: var(--accent-text);
+}
+
+.due-date {
+  flex-shrink: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.due-date.overdue {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.due-empty {
+  flex: 1;
+  padding: 14px 8px;
+  font-size: var(--text-xs);
+}
+
+.next-thread {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.task-due {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-due.overdue,
+.kanban-due.overdue {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.task-edit {
+  flex-shrink: 0;
+}
+
+/* ============================================================ shared editor */
+
+.task-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.editor-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.editor-due {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.editor-clear {
+  position: absolute;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  color: var(--text-muted);
+}
+
+.task-editor .form-actions {
+  padding-top: 4px;
+}
+
+@container dash (max-width: 860px) {
+  .overview-spotlight {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Narrow pane (split view, tablets): four columns squeezed below ~620px
+   become unreadable. Same rule as the week grid — keep the cards legible and
+   let the board scroll sideways, snapped column by column, instead of
+   clipping the last columns off the pane. */
+@container dash (max-width: 620px) {
+  .kanban-board {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    padding-bottom: 6px;
+    overscroll-behavior-x: contain;
+  }
+
+  .kanban-col {
+    flex: 0 0 min(78%, 270px);
+    scroll-snap-align: start;
+  }
+}
+
+@container dash (max-width: 520px) {
+  .editor-grid,
+  .editor-grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kanban-toolbar .hint {
+    display: none;
+  }
+}
+

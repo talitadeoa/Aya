@@ -39,8 +39,12 @@ matching `api/*.py` module. `main.py` wires everything.
 - Chat: `POST /chat` (SSE stream; body `{session_id, text, effort?, project_id?}`),
   `POST /chat/stop` `{run_id}`
 - Projects: `GET/POST /projects`, `GET/PATCH/DELETE /projects/{id}`;
-  tasks: `GET/POST /projects/{id}/tasks`, `PATCH/DELETE /tasks/{id}`,
-  `POST /tasks/{id}/run` `{effort?}` → `{run_id}`
+  tasks: `GET/POST /projects/{id}/tasks`, `GET /tasks` (`project_id?`,
+  `status?`), `POST /tasks` (standalone task, no project — the kanban's own
+  "new task"), `PATCH/DELETE /tasks/{id}`, `POST /tasks/{id}/run`
+  `{effort?}` → `{run_id}`. Tasks carry `due_at` (ISO or null); send `null`/
+  `""` on PATCH to clear it. Every view (overview, kanban, projects) reads the
+  same row, so an edit in one screen is reflected in the others.
 - Runs: `GET /runs?active=1`, `GET /runs/{id}`, `POST /runs/{id}/cancel`
 - Automations: `GET/POST /automations`, `PATCH/DELETE /automations/{id}`,
   `POST /automations/{id}/run`, `GET /automations/{id}/runs`
@@ -126,9 +130,15 @@ streams events and returns final text; callers (REST/WS/CLI/Telegram) share it.
 `tasks.run_status` is a task *lifecycle* marker (`models.TaskRunStatus`), separate
 from a run's `RunState`: `executing` while the run is going, then finalised to
 `done` (no error), `blocked` (error, no output) or `in_progress` (error with
-partial output). It is written only by `projects.set_task_run` /
-`projects.complete_task_run` and translated in the UI through
+partial output, or an interruption). It is written only by
+`projects.set_task_run` / `projects.complete_task_run` /
+`projects.interrupt_task_run` (which drops the write-through cache so a GET
+never returns the pre-update row) and translated in the UI through
 `dash:runs.state.<value>` — add a locale key whenever a new value is introduced.
+A task must never stay stuck in `executing`: `projects.reconcile_stale_runs`
+runs on boot and every scheduler tick and finalises markers whose run is
+terminal or has no owner in this process (age-guarded), and the client Stop
+button calls the interrupt endpoint.
 
 Effort levels: `low | medium | high | xhigh` (UI: Extra High). Model router maps
 each level through settings slots `economical|main|complex|subagent`, with

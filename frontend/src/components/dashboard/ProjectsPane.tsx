@@ -1,10 +1,11 @@
 // Projects: editorial card list that opens an in-pane detail with editable
 // fields, status-grouped tasks, milestones, subtasks and per-task runs.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft,
+  CalendarDays,
   ChevronDown,
   ChevronRight,
   CornerDownRight,
@@ -22,6 +23,8 @@ import { api } from '../../lib/api'
 import { useApp } from '../../store/app'
 import { useI18n } from '../../i18n'
 import type { Effort, Project, ProjectStatus, Task, TaskStatus } from '../../lib/types'
+import { formatDue, isDueOverdue, TaskEditor } from './TaskEditor'
+import { useConfirm } from '../ConfirmDialog'
 
 const CATEGORIES = [
   'software',
@@ -245,81 +248,23 @@ export function ProjectsPane({ focusProjectId, onFocusHandled }: Props) {
                       {visibleList.length > 0 && (
                         <ul className="project-group-tasks">
                           {visibleList.map((task) => (
-                            <li key={task.id}>
-                              <button
-                                className="project-group-task"
-                                onClick={() => setSelectedId(project.id)}
-                              >
-                                <span className="fs-task-title">{task.title}</span>
-                                {['executing', 'planning', 'validating'].includes(task.run_status || '') ? (
-                                  <span className="chip accent">
-                                    <span className="dot pulse" /> {t('dash:tasks.running')}
-                                  </span>
-                                ) : task.status === 'blocked' ? (
-                                  <span className="chip warning">{t('dash:expand.awaitingApproval')}</span>
-                                ) : (
-                                  <span className="chip">{t('dash:expand.scheduled')}</span>
-                                )}
-                              </button>
-                            </li>
+                            <InlineTaskRow key={task.id} task={task} />
                           ))}
                         </ul>
                       )}
+                      <InlineNewTask projectId={project.id} />
                       <div className="project-card-foot compact">
                         <span className="task-count">{t('dash:projects.openTasks', { n: open })}</span>
-                        <button
-                          className="btn sm"
-                          onClick={() => setSelectedId(project.id)}
-                        >
-                          {t('dash:projects.open')}
-                        </button>
+                        <span className="progress-inline" title={t('dash:projects.progress', { done: doneCount, total })}>
+                          <span className="progress-track">
+                            <span className="progress-fill" style={{ width: `${Math.round(ratio * 100)}%` }} />
+                          </span>
+                          <span className="progress-label">
+                            {t('dash:projects.progress', { done: doneCount, total })}
+                          </span>
+                        </span>
                       </div>
                     </details>
-                  )
-                  // eslint-disable-next-line no-unreachable
-                  return (
-                    <button
-                      key={project.id}
-                      type="button"
-                      className="project-card"
-                      onClick={() => setSelectedId(project.id)}
-                    >
-                      <div className="project-card-top">
-                        <span className="project-avatar" aria-hidden>
-                          {project.name.slice(0, 2).toUpperCase()}
-                        </span>
-                        <div className="project-card-heading">
-                          <span className="project-card-name">{project.name}</span>
-                          <span className="project-card-chips">
-                            <span className="chip">{categoryLabel(t, project.category)}</span>
-                            <span className={`chip status-${project.status}`}>
-                              {t(`dash:projects.status.${project.status}`)}
-                            </span>
-                          </span>
-                        </div>
-                      </div>
-                      {project.description && <p className="project-card-desc">{project.description}</p>}
-                      {(project.repo_url || project.local_path) && (
-                        <span className="project-hint">
-                          {project.repo_url ? <GitBranch size={11} aria-hidden /> : <Folder size={11} aria-hidden />}
-                          {project.repo_url || project.local_path}
-                        </span>
-                      )}
-                      <div className="project-progress">
-                        <div className="progress-track">
-                          <div className="progress-fill" style={{ width: `${Math.round(ratio * 100)}%` }} />
-                        </div>
-                        <span className="progress-label">
-                          {t('dash:projects.progress', { done: doneCount, total })}
-                        </span>
-                      </div>
-                      <div className="project-card-foot">
-                        <span className="task-count">{t('dash:projects.openTasks', { n: open })}</span>
-                        <span className="project-open">
-                          {t('dash:projects.open')} <ChevronRight size={12} aria-hidden />
-                        </span>
-                      </div>
-                    </button>
                   )
                 })}
               </div>
@@ -439,6 +384,7 @@ function NewProjectForm({
 
 function ProjectDetail({ project, tasks, onBack }: { project: Project; tasks: Task[]; onBack: () => void }) {
   const { t } = useI18n()
+  const { confirm, dialog } = useConfirm()
   const updateProject = useApp((s) => s.updateProject)
   const deleteProject = useApp((s) => s.deleteProject)
   const createTask = useApp((s) => s.createTask)
@@ -453,7 +399,15 @@ function ProjectDetail({ project, tasks, onBack }: { project: Project; tasks: Ta
   const ratio = total ? Math.min(1, doneCount / total) : 0
 
   const remove = async () => {
-    if (!window.confirm(t('dash:projects.deleteConfirm', { name: project.name }))) return
+    if (
+      !(await confirm({
+        title: t('dash:projects.deleteConfirm', { name: project.name }),
+        confirmLabel: t('common:action.delete'),
+        danger: true,
+      }))
+    ) {
+      return
+    }
     setDeleting(true)
     try {
       await deleteProject(project.id)
@@ -465,6 +419,7 @@ function ProjectDetail({ project, tasks, onBack }: { project: Project; tasks: Ta
 
   return (
     <div className="project-detail">
+      {dialog}
       <button className="back-link" onClick={onBack}>
         <ArrowLeft size={13} aria-hidden /> {t('dash:projects.all')}
       </button>
@@ -640,10 +595,187 @@ function hasParent(task: Task, tasks: Task[]): boolean {
   return Boolean(task.parent_id && tasks.some((candidate) => candidate.id === task.parent_id))
 }
 
+// ------------------------------------------------------------- inline task row
+
+/** Add a task from the list: type the title in a row that sits under the
+ *  project's tasks, press Enter (or the + button) to create it, and the field
+ *  stays open with the text cleared so several tasks go in a row. Escape closes. */
+function InlineNewTask({ projectId }: { projectId: string }) {
+  const { t } = useI18n()
+  const createTask = useApp((s) => s.createTask)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const [open, setOpen] = useState(false)
+  const [title, setTitle] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus()
+  }, [open])
+
+  const create = async () => {
+    const next = title.trim()
+    if (!next || saving) return
+    setSaving(true)
+    setError(null)
+    try {
+      await createTask(projectId, { title: next, status: 'todo' })
+      setTitle('')
+      inputRef.current?.focus()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('dash:tasks.saveError'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (!open) {
+    return (
+      <button
+        className="inline-add-task"
+        onClick={() => setOpen(true)}
+        aria-label={t('dash:tasks.new')}
+      >
+        <Plus size={12} aria-hidden /> {t('dash:tasks.new')}
+      </button>
+    )
+  }
+
+  return (
+    <div className="inline-add-form">
+      <div className="inline-add-row">
+        <Plus size={12} className="inline-add-mark" aria-hidden />
+        <input
+          ref={inputRef}
+          className="inline-title inline-add-input"
+          value={title}
+          disabled={saving}
+          placeholder={t('dash:tasks.newPlaceholder')}
+          aria-label={t('dash:tasks.title_field')}
+          onChange={(event) => setTitle(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              void create()
+            } else if (event.key === 'Escape') {
+              setTitle('')
+              setOpen(false)
+            }
+          }}
+          onBlur={(event) => {
+            // Keep the row open when focus moves to the + button beside it.
+            const next = event.relatedTarget
+            const stayed = next instanceof Node && event.currentTarget.parentElement?.contains(next)
+            if (!title.trim() && !stayed) setOpen(false)
+          }}
+        />
+        <button
+          className="btn sm primary"
+          onClick={() => void create()}
+          disabled={saving || !title.trim()}
+        >
+          {saving ? <Loader2 size={12} className="spin" /> : <Plus size={12} />}
+          {t('common:action.add')}
+        </button>
+      </div>
+      {error && <p className="form-error inline-task-error">{error}</p>}
+    </div>
+  )
+}
+
+/** A task inside a project group on the list screen. Only its title edits here,
+ *  in place: Enter or blur saves, Escape reverts. Everything else — status,
+ *  description, milestone, due date — lives in the project detail. */
+function InlineTaskRow({ task }: { task: Task }) {
+  const { t } = useI18n()
+  const tasks = useApp((s) => s.tasks)
+  const updateTask = useApp((s) => s.updateTask)
+  const cancel = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [draft, setDraft] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const children = tasks.filter((candidate) => candidate.parent_id === task.id)
+  const running = ['executing', 'planning', 'validating'].includes(task.run_status || '')
+
+  const commit = async () => {
+    // Escape flags the blur that follows, so leaving the field discards.
+    if (cancel.current) {
+      cancel.current = false
+      setDraft(null)
+      return
+    }
+    if (draft === null || busy) return
+    const next = draft.trim()
+    if (!next || next === task.title) {
+      setDraft(null)
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      await updateTask(task.id, { title: next })
+      setDraft(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('dash:tasks.saveError'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <li className="inline-task">
+      <div className={`inline-task-row status-${task.status}`}>
+        <span className={`status-chip tone-${statusTone(task.status)}`}>
+          <span className="status-pip" aria-hidden />
+          {t(`dash:tasks.status.${task.status}`)}
+        </span>
+
+        <input
+          className="inline-title"
+          value={draft ?? task.title}
+          disabled={busy || running}
+          aria-label={t('dash:tasks.title_field')}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              event.currentTarget.blur()
+            } else if (event.key === 'Escape') {
+              cancel.current = true
+              setDraft(null)
+              event.currentTarget.blur()
+            }
+          }}
+        />
+
+        {running && (
+          <span className="chip accent inline-flag">
+            <span className="dot pulse" /> {t('dash:tasks.running')}
+          </span>
+        )}
+        {!running && task.status === 'blocked' && (
+          <span className="chip warning inline-flag">{t('dash:expand.awaitingApproval')}</span>
+        )}
+      </div>
+      {error && <p className="form-error inline-task-error">{error}</p>}
+      {children.length > 0 && (
+        <ul className="project-group-tasks inline-subtasks">
+          {children.map((child) => (
+            <InlineTaskRow key={child.id} task={child} />
+          ))}
+        </ul>
+      )}
+    </li>
+  )
+}
+
 // ------------------------------------------------------------------ task row
 
 function TaskRow({ task, allTasks, depth }: { task: Task; allTasks: Task[]; depth: number }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
+  const { confirm, dialog } = useConfirm()
   const updateTask = useApp((s) => s.updateTask)
   const deleteTask = useApp((s) => s.deleteTask)
   const refreshTasks = useApp((s) => s.refreshTasks)
@@ -652,6 +784,7 @@ function TaskRow({ task, allTasks, depth }: { task: Task; allTasks: Task[]; dept
   const [runState, setRunState] = useState<string | null>(null)
   const [showDesc, setShowDesc] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState(false)
 
   useEffect(() => {
     setEffort(task.effort)
@@ -659,6 +792,8 @@ function TaskRow({ task, allTasks, depth }: { task: Task; allTasks: Task[]; dept
 
   const children = allTasks.filter((candidate) => candidate.parent_id === task.id)
   const isRunning = running || runState === 'executing' || task.run_status === 'executing'
+  const overdue = isDueOverdue(task)
+  const dueLabel = formatDue(task.due_at, lang)
 
   const cycleStatus = async () => {
     if (busy) return
@@ -688,7 +823,15 @@ function TaskRow({ task, allTasks, depth }: { task: Task; allTasks: Task[]; dept
   }
 
   const remove = async () => {
-    if (!window.confirm(t('dash:tasks.deleteConfirm'))) return
+    if (
+      !(await confirm({
+        title: t('dash:tasks.deleteConfirm'),
+        confirmLabel: t('common:action.delete'),
+        danger: true,
+      }))
+    ) {
+      return
+    }
     try {
       await deleteTask(task.id)
     } catch {
@@ -698,6 +841,7 @@ function TaskRow({ task, allTasks, depth }: { task: Task; allTasks: Task[]; dept
 
   return (
     <div className={`task-item depth-${Math.min(depth, 3)}`}>
+      {dialog}
       <div className="task-row">
         {depth > 0 && <CornerDownRight size={12} className="subtask-mark" aria-hidden />}
         <button
@@ -716,7 +860,23 @@ function TaskRow({ task, allTasks, depth }: { task: Task; allTasks: Task[]; dept
           {task.title}
           {task.description && <ChevronDown size={11} className={showDesc ? 'flip' : ''} aria-hidden />}
         </button>
+        {dueLabel && (
+          <span
+            className={`task-due${overdue ? ' overdue' : ''}`}
+            title={overdue ? t('dash:tasks.overdue') : t('dash:tasks.dueDate')}
+          >
+            <CalendarDays size={10} aria-hidden /> {overdue ? t('dash:tasks.overdue') : dueLabel}
+          </span>
+        )}
         <div className="task-actions">
+          <button
+            className="icon-btn task-edit"
+            onClick={() => setEditing(true)}
+            title={t('dash:tasks.edit')}
+            aria-label={t('dash:tasks.edit')}
+          >
+            <Pencil size={12} />
+          </button>
           <select
             className="select effort-select"
             value={effort}
@@ -763,6 +923,9 @@ function TaskRow({ task, allTasks, depth }: { task: Task; allTasks: Task[]; dept
           ))}
         </div>
       )}
+      <AnimatePresence>
+        {editing && <TaskEditor task={task} onClose={() => setEditing(false)} />}
+      </AnimatePresence>
     </div>
   )
 }

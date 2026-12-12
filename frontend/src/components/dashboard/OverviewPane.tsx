@@ -1,18 +1,20 @@
-// "Living" overview: greeting, animated stat tiles, next steps with quick run,
-// recent activity (live runs + notifications) and the latest dream.
+// "Living" overview: greeting, animated stat tiles, due-soon spotlight,
+// next steps with quick run, recent activity (live runs + notifications) and
+// the latest dream.
 
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Activity,
+  CalendarClock,
+  CheckCircle2,
   ChevronDown,
   ArrowUpRight,
   BellRing,
-  Cable,
-  Coins,
   FolderKanban,
   ListTodo,
   Loader2,
+  MessageSquare,
   Moon,
   Play,
   Sparkles,
@@ -23,9 +25,11 @@ import { useApp } from '../../store/app'
 import { useI18n } from '../../i18n'
 import type { LiveRun, Notification, Task } from '../../lib/types'
 import { timeAgo } from './NotificationsPane'
+import { TaskEditor, dueTime, formatDue, isDueOverdue } from './TaskEditor'
 
 const OPEN_STATES = new Set(['todo', 'in_progress', 'blocked'])
 const ACTIVE_RUN_STATES = new Set(['queued', 'planning', 'executing', 'validating'])
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 
 function useCountUp(value: number, decimals = 0): string {
   const [display, setDisplay] = useState(value)
@@ -93,16 +97,12 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
   const tasks = useApp((s) => s.tasks)
   const projects = useApp((s) => s.projects)
   const automations = useApp((s) => s.automations)
-  const integrations = useApp((s) => s.integrations)
-  const openSettings = useApp((s) => s.openSettings)
-  const usage = useApp((s) => s.usage)
   const notifications = useApp((s) => s.notifications)
   const dreams = useApp((s) => s.dreams)
   const liveRuns = useApp((s) => s.liveRuns)
   const refreshTasks = useApp((s) => s.refreshTasks)
-  const refreshUsage = useApp((s) => s.refreshUsage)
   const [runningIds, setRunningIds] = useState<Set<string>>(new Set())
-  const [retryingUsage, setRetryingUsage] = useState(false)
+  const [editingTask, setEditingTask] = useState<Task | null>(null)
 
   const liveList = Object.values(liveRuns)
   const activeRuns = liveList.filter((run) => ACTIVE_RUN_STATES.has(run.state))
@@ -111,6 +111,18 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
   const automationsToday = automations.filter(
     (auto) => auto.last_run_at && auto.last_run_at.slice(0, 10) === todayUtc,
   ).length
+
+  const now = Date.now()
+  const doneThisWeek = tasks.filter(
+    (task) => task.status === 'done' && new Date(task.updated_at).getTime() >= now - WEEK_MS,
+  ).length
+  const dueSoon = openTasks
+    .filter((task) => {
+      const at = dueTime(task.due_at)
+      return at !== null && at <= now + WEEK_MS
+    })
+    .sort((a, b) => (dueTime(a.due_at) ?? 0) - (dueTime(b.due_at) ?? 0))
+    .slice(0, 5)
 
   const nextSteps = [...openTasks]
     .sort((a, b) => b.priority - a.priority || a.created_at.localeCompare(b.created_at))
@@ -142,7 +154,6 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
     .slice(0, 7)
 
   const dream = dreams[0]
-  const cost = usage?.totals?.cost ?? null
   const runEffort = async (task: Task) => {
     setRunningIds((prev) => new Set(prev).add(task.id))
     try {
@@ -156,15 +167,6 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
         next.delete(task.id)
         return next
       })
-    }
-  }
-
-  const retryUsage = async () => {
-    setRetryingUsage(true)
-    try {
-      await refreshUsage()
-    } finally {
-      setRetryingUsage(false)
     }
   }
 
@@ -257,74 +259,82 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
           </div>
         </motion.button>
 
-        <motion.button
-          type="button"
+        <motion.article
           layout
-          className="stat-tile stat-link"
+          className="stat-tile stat-done"
           transition={reduceMotion ? { duration: 0 } : undefined}
-          onClick={() => openSettings('integrations')}
-          aria-label={t('dash:overview.integrations')}
         >
           <span className="stat-icon">
-            <Cable size={16} aria-hidden />
+            <CheckCircle2 size={16} aria-hidden />
           </span>
           <div className="stat-body">
-            <span className="stat-label">{t('dash:overview.integrations')}</span>
+            <span className="stat-label">{t('dash:overview.doneThisWeek')}</span>
             <span className="stat-value">
-              <StatValue value={integrations.filter((i) => i.status === 'ready').length} />
+              <StatValue value={doneThisWeek} />
             </span>
-            <span className="stat-detail">
-              {integrations.length === 0
-                ? t('dash:overview.noServers')
-                : t('dash:overview.integrationsHint')}
-            </span>
-          </div>
-        </motion.button>
-
-        <motion.article layout className="stat-tile cost" transition={reduceMotion ? { duration: 0 } : undefined}>
-          <span className="stat-icon">
-            <Coins size={16} aria-hidden />
-          </span>
-          <div className="stat-body">
-            <span className="stat-label">{t('dash:overview.costMonth')}</span>
-            <span className="stat-value">
-              {cost === null ? (
-                <button className="stat-retry" onClick={() => void retryUsage()} disabled={retryingUsage}>
-                  {retryingUsage ? <Loader2 size={14} className="spin" /> : '—'}
-                </button>
-              ) : (
-                <>$<StatValue value={cost} decimals={2} /></>
-              )}
-            </span>
-            <span className="stat-detail">
-              {usage
-                ? t('dash:overview.costCalls', { n: usage.totals.calls })
-                : t('dash:usage.noData')}
-            </span>
+            <span className="stat-detail">{t('dash:overview.doneThisWeekDetail')}</span>
           </div>
         </motion.article>
       </section>
 
-      {dream && (
-        <motion.section
-          className="dream-card"
-          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35 }}
-        >
-          <div className="dream-card-head">
-            <span className="dream-icon">
-              <Moon size={15} aria-hidden />
-            </span>
-            <span className="dream-label">{t('dash:overview.dreamTitle')}</span>
-            <span className="dream-date">{dream.date}</span>
-          </div>
-          <p className="dream-excerpt">{dream.content.slice(0, 200)}{dream.content.length > 200 ? '…' : ''}</p>
-          <button className="dream-link" onClick={onOpenDreams}>
-            {t('dash:overview.dreamOpen')} <ArrowUpRight size={13} aria-hidden />
-          </button>
-        </motion.section>
-      )}
+      <div className="overview-spotlight">
+        {dream && (
+          <motion.section
+            className="dream-card"
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+          >
+            <div className="dream-card-head">
+              <span className="dream-icon">
+                <Moon size={15} aria-hidden />
+              </span>
+              <span className="dream-label">{t('dash:overview.dreamTitle')}</span>
+              <span className="dream-date">{dream.date}</span>
+            </div>
+            <p className="dream-excerpt">{dream.content.slice(0, 200)}{dream.content.length > 200 ? '…' : ''}</p>
+            <button className="dream-link" onClick={onOpenDreams}>
+              {t('dash:overview.dreamOpen')} <ArrowUpRight size={13} aria-hidden />
+            </button>
+          </motion.section>
+        )}
+
+        <section className="due-card" aria-label={t('dash:overview.dueSoon')}>
+          <header className="block-head">
+            <h2 className="block-title">
+              <CalendarClock size={14} aria-hidden /> {t('dash:overview.dueSoon')}
+              {dueSoon.length > 0 && <span className="block-count">{dueSoon.length}</span>}
+            </h2>
+            <button className="btn sm ghost" onClick={onExpandPending}>
+              {t('dash:overview.viewPending')}
+            </button>
+          </header>
+          {dueSoon.length === 0 ? (
+            <div className="empty due-empty">
+              <CalendarClock size={18} aria-hidden />
+              {t('dash:overview.noDueSoon')}
+            </div>
+          ) : (
+            <ul className="due-list">
+              {dueSoon.map((task) => {
+                const overdue = isDueOverdue(task, now)
+                return (
+                  <li key={task.id} className={`due-row${overdue ? ' overdue' : ''}`}>
+                    <button className="due-title" onClick={() => setEditingTask(task)} title={t('dash:tasks.edit')}>
+                      {task.title}
+                    </button>
+                    <span className={`due-date${overdue ? ' overdue' : ''}`}>
+                      {overdue
+                        ? t('dash:tasks.overdue')
+                        : formatDue(task.due_at, lang)}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </section>
+      </div>
 
       <div className="overview-columns">
         <section className="overview-block">
@@ -365,8 +375,8 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
                       <div className="next-main">
                         <button
                           className={`next-title next-title-button${task.status === 'done' ? ' done' : ''}`}
-                          onClick={() => onOpenTask(task)}
-                          title={t('dash:expand.openThread')}
+                          onClick={() => setEditingTask(task)}
+                          title={t('dash:tasks.edit')}
                         >
                           {task.title}
                         </button>
@@ -382,6 +392,14 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
                           {task.milestone && <span className="milestone-tag">{task.milestone}</span>}
                         </span>
                       </div>
+                      <button
+                        className="icon-btn next-thread"
+                        onClick={() => onOpenTask(task)}
+                        title={t('dash:expand.openThread')}
+                        aria-label={t('dash:expand.openThread')}
+                      >
+                        <MessageSquare size={12} />
+                      </button>
                       <button
                         className="btn sm next-run"
                         onClick={() => void runEffort(task)}
@@ -444,6 +462,10 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
           )}
         </section>
       </div>
+
+      <AnimatePresence>
+        {editingTask && <TaskEditor task={editingTask} onClose={() => setEditingTask(null)} />}
+      </AnimatePresence>
     </div>
   )
 }
