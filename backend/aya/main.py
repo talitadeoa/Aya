@@ -127,14 +127,20 @@ async def _ensure_self_project(ctx: AppContext) -> None:
     It makes self-editing (including the UI/layout) a first-class, visible
     project: runnable from the dashboard, with the self-edit checkpoint flow.
     """
+    from .models import ProjectCreate, ProjectUpdate
+
     existing = await ctx.projects.get("p_self")
     if existing is not None:
+        # Older installs named it "Aya (si mesma)". The reserved project is the
+        # agent itself, so keep the plain name — and refresh the write-through
+        # cache (created at boot) so every screen sees the same title.
+        if existing.name != "Aya":
+            await ctx.projects.update("p_self", ProjectUpdate(name="Aya"))
         return
-    from .models import ProjectCreate
 
     project = await ctx.projects.create(
         ProjectCreate(
-            name="Aya (si mesma)",
+            name="Aya",
             description=(
                 "Projeto reservado: o próprio código da Aya — interface, layout, "
                 "componentes e backend. Edições aqui seguem o AUTO_EDIT_CONTRACT.md "

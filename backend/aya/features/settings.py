@@ -59,6 +59,9 @@ DEFAULTS: dict[str, Any] = {
     "automations": {"tick_seconds": 30},
     "workspaces": {"default_dir": ""},
     "checkpoints": {"enabled": True, "max_per_day": 6},
+    # Dock customization: sections the user chose to hide from the navigation.
+    # Everything stays reachable (dock editor / mobile "Mais" / split pickers).
+    "dock": {"hidden": []},
 }
 
 

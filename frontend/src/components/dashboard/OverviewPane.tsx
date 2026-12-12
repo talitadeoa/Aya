@@ -221,13 +221,13 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
           className="stat-tile stat-link"
           transition={reduceMotion ? { duration: 0 } : undefined}
           onClick={onExpandPending}
-          aria-label={t('dash:overview.pending')}
+          aria-label={t('dash:pending.title')}
         >
           <span className="stat-icon">
             <ListTodo size={16} aria-hidden />
           </span>
           <div className="stat-body">
-            <span className="stat-label">{t('dash:overview.pending')}</span>
+            <span className="stat-label">{t('dash:pending.title')}</span>
             <span className="stat-value">
               <StatValue value={openTasks.length} />
             </span>

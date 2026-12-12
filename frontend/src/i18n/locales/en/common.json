@@ -43,6 +43,7 @@
   "theme.aurora": "Aurora",
   "nav.main": "Main navigation",
   "nav.chat": "Chat",
+  "nav.overview": "Overview",
   "nav.pending": "Pending",
   "nav.projects": "Projects",
   "nav.automations": "Automations",

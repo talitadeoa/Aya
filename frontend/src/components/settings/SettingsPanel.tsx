@@ -18,6 +18,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  LayoutGrid,
   Mic,
   Moon,
   Plus,
@@ -40,7 +41,8 @@ import type {
   VoiceConfig,
 } from '../../lib/types'
 import { LANGUAGES, useI18n } from '../../i18n'
-import { useApp } from '../../store/app'
+import { DOCK_SECTIONS, useApp } from '../../store/app'
+import { SECTION_META } from '../SplitPicker'
 import { IntegrationsTab } from './IntegrationsTab'
 import type { Lang, ThemeName } from '../../store/app'
 import { ProvidersTab } from './ProvidersTab'
@@ -56,6 +58,7 @@ type TabKey =
   | 'integrations'
   | 'skills'
   | 'subagents'
+  | 'dock'
   | 'backup'
   | 'advanced'
 
@@ -69,6 +72,7 @@ const TABS: Array<{ key: TabKey; icon: LucideIcon; labelKey: string }> = [
   { key: 'integrations', icon: Cable, labelKey: 'settings.integrations' },
   { key: 'skills', icon: BookOpen, labelKey: 'settings.skills' },
   { key: 'subagents', icon: Bot, labelKey: 'settings.subagents' },
+  { key: 'dock', icon: LayoutGrid, labelKey: 'settings.dock' },
   { key: 'backup', icon: DatabaseBackup, labelKey: 'settings.backup' },
   { key: 'advanced', icon: SlidersHorizontal, labelKey: 'settings.advanced' },
 ]
@@ -554,6 +558,7 @@ export function SettingsPanel() {
                     />
                   )}
                   {tab === 'subagents' && <SubagentsTab subagents={subagents} loaded={bootstrapped} />}
+                  {tab === 'dock' && <DockTab onSaved={flashSaved} />}
                   {tab === 'backup' && <BackupTab />}
                   {tab === 'advanced' && (
                     <AdvancedTab
@@ -1599,6 +1604,70 @@ function SubagentsTab({ subagents, loaded }: { subagents: SubagentInfo[]; loaded
         ))}
       </div>
     </Section>
+  )
+}
+
+// ------------------------------------------------------------------ dock
+
+function DockTab({ onSaved }: { onSaved: (status: SaveResult) => void }) {
+  const { t } = useI18n()
+  const dockHidden = useApp((s) => s.dockHidden)
+  const toggleDockSection = useApp((s) => s.toggleDockSection)
+  const reloadDockPrefs = useApp((s) => s.reloadDockPrefs)
+  const [busy, setBusy] = useState(false)
+
+  const restore = async () => {
+    setBusy(true)
+    try {
+      // Persist the default, then re-read it so every surface (dock, mobile
+      // bar, shell) updates from one source of truth.
+      await api.settings.patch({ dock: { hidden: [] } })
+      const fresh = await api.settings.get().catch(() => null)
+      if (fresh) useApp.setState({ settings: fresh.settings })
+      reloadDockPrefs()
+      onSaved('saved')
+    } catch {
+      onSaved('error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      <Section title={t('dash:settings.dock')} hint={t('dash:settings.dockHint')}>
+        <div className="dock-settings-list">
+          {DOCK_SECTIONS.map((section) => {
+            const { icon: Icon, labelKey } = SECTION_META[section]
+            const visible = !dockHidden.includes(section)
+            return (
+              <div key={section} className="dock-settings-row">
+                <span className="dock-settings-icon" data-hidden={!visible || undefined} aria-hidden>
+                  <Icon size={17} strokeWidth={1.9} />
+                </span>
+                <div className="dock-settings-toggle">
+                  <Toggle
+                    checked={visible}
+                    onChange={() => void toggleDockSection(section)}
+                    label={t(labelKey)}
+                  />
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        <div className="dock-settings-actions">
+          <button
+            type="button"
+            className="btn sm ghost"
+            onClick={() => void restore()}
+            disabled={busy || dockHidden.length === 0}
+          >
+            {t('dash:settings.dockReset')}
+          </button>
+        </div>
+      </Section>
+    </>
   )
 }
 

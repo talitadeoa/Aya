@@ -25,8 +25,22 @@ import type {
 
 export type ThemeName = 'aya' | 'dawn' | 'noir' | 'aurora'
 export type Lang = 'pt' | 'en' | 'es' | 'fr' | 'zh'
-/** Primary destinations. `chat` owns the left pane; the rest fill the workspace. */
-export type NavSection = 'chat' | 'overview' | 'projects' | 'automations' | 'usage' | 'memory'
+/** Primary destinations: any of them can own either side of a split view. */
+export type NavSection = 'chat' | 'pending' | 'overview' | 'projects' | 'automations' | 'usage' | 'memory'
+
+/** Sections the user is offered in the Dock settings (order = dock order). */
+export const DOCK_SECTIONS: NavSection[] = [
+  'chat',
+  'overview',
+  'pending',
+  'projects',
+  'automations',
+  'usage',
+  'memory',
+]
+
+/** A section that may be shown in a dashboard pane. */
+export type WorkspacePane = Exclude<NavSection, 'chat'> | 'notifications' | 'skills'
 
 const RUN_STATES: LiveRun['state'][] = [
   'queued',
@@ -66,12 +80,14 @@ interface AppState {
   // ui
   lang: Lang
   theme: ThemeName
-  /** Dashboard pane shown in the workspace (`overview | projects | … | notifications | skills`). */
+  /** Dashboard pane shown in the workspace (`pending | overview | projects | … | notifications`). */
   rightPane: string
   /** Primary destination across dock + bottom bar. */
   navSection: NavSection
   /** Desktop split view: pin chat left, workspace right. */
   splitMode: boolean
+  /** Dock sections the user hid in Settings (dock only — everything stays reachable). */
+  dockHidden: NavSection[]
   settingsOpen: boolean
   /** Settings tab to preselect when the panel opens (e.g. 'integrations' after a chat action). */
   settingsTab: string | null
@@ -89,6 +105,9 @@ interface AppState {
   goNav: (section: NavSection) => void
   setSplitMode: (on: boolean) => void
   toggleSplitMode: () => void
+  /** Dock customization: hide/show a section, persisted in settings. */
+  toggleDockSection: (section: NavSection) => Promise<void>
+  reloadDockPrefs: () => void
   /** Composer draft, kept in the store so switching panes/split never drops it. */
   chatDraft: string
   setChatDraft: (text: string) => void
@@ -132,6 +151,15 @@ interface AppState {
 
 let wsBound = false
 
+/** Dock sections hidden in settings (`settings.dock.hidden`), sanitized. */
+function readDockHidden(settings: { dock?: { hidden?: unknown } } | null | undefined): NavSection[] {
+  const raw = settings?.dock?.hidden
+  if (!Array.isArray(raw)) return []
+  return raw.filter((entry): entry is NavSection =>
+    DOCK_SECTIONS.includes(entry as NavSection),
+  )
+}
+
 export const useApp = create<AppState>((set, get) => ({
   booted: false,
   connection: 'connecting',
@@ -159,6 +187,7 @@ export const useApp = create<AppState>((set, get) => ({
   rightPane: 'overview',
   navSection: 'chat',
   splitMode: false,
+  dockHidden: [],
   settingsOpen: false,
   settingsTab: null,
   mobileTab: 'chat',
@@ -179,6 +208,7 @@ export const useApp = create<AppState>((set, get) => ({
         settings: settingsPayload?.settings || null,
         lang: lang as Lang,
         theme: theme as ThemeName,
+        dockHidden: readDockHidden(settingsPayload?.settings),
         booted: true,
       })
       if (!onboarding.complete) {
@@ -249,6 +279,7 @@ export const useApp = create<AppState>((set, get) => ({
     document.documentElement.dataset.theme = theme
     document.documentElement.lang = lang
     set({ lang, theme })
+    get().reloadDockPrefs()
   },
 
   setLang: (lang) => {
@@ -281,6 +312,19 @@ export const useApp = create<AppState>((set, get) => ({
 
   setSplitMode: (on) => set({ splitMode: on }),
   toggleSplitMode: () => set((state) => ({ splitMode: !state.splitMode })),
+
+  toggleDockSection: async (section) => {
+    const current = get().dockHidden
+    const next = current.includes(section)
+      ? current.filter((entry) => entry !== section)
+      : [...current, section]
+    set({ dockHidden: next })
+    // Persisted so the choice survives a reload (and any other client).
+    await api.settings.patch({ dock: { hidden: next } }).catch(() => {})
+  },
+
+  reloadDockPrefs: () => set({ dockHidden: readDockHidden(get().settings) }),
+
   setChatDraft: (text) => set({ chatDraft: text }),
 
   setSettingsOpen: (open) => set({ settingsOpen: open, settingsTab: open ? get().settingsTab : null }),
