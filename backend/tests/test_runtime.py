@@ -5,32 +5,11 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
+from conftest import use_mock as _use_mock
 
 from aya.models import SessionCreate
 
 
-async def _use_mock(ctx):
-    await ctx.settings.patch(
-        {
-            "models": {
-                "economical": "mock:mock-1",
-                "main": "mock:mock-1",
-                "complex": "mock:mock-1",
-                "subagent": "mock:mock-1",
-                "classifier": "mock:mock-1",
-            }
-        }
-    )
-    # Mock is never "configured" by default; make it routable for tests.
-    ctx.router.providers["mock"].is_configured = lambda: _async_true()  # type: ignore[method-assign]
-
-
-async def _async_true():
-    return True
-
-
-@pytest.mark.asyncio
 async def test_chat_streams_and_persists(ctx):
     await _use_mock(ctx)
     session = await ctx.sessions.create(SessionCreate())
@@ -58,7 +37,6 @@ async def test_chat_streams_and_persists(ctx):
     assert run_row is not None and run_row.state in ("executing", "completed")
 
 
-@pytest.mark.asyncio
 async def test_tool_call_creates_project(ctx):
     await _use_mock(ctx)
     session = await ctx.sessions.create(SessionCreate())
@@ -81,7 +59,6 @@ async def test_tool_call_creates_project(ctx):
     assert any(p.name == "Mock Project" for p in projects)
 
 
-@pytest.mark.asyncio
 async def test_run_cancel_mid_stream(ctx):
     await _use_mock(ctx)
     session = await ctx.sessions.create(SessionCreate())
@@ -101,7 +78,6 @@ async def test_run_cancel_mid_stream(ctx):
     assert row is not None and row.state in ("cancelled", "completed")
 
 
-@pytest.mark.asyncio
 async def test_title_generation_is_deterministic(ctx):
     await _use_mock(ctx)
     session = await ctx.sessions.create(SessionCreate())
@@ -112,7 +88,6 @@ async def test_title_generation_is_deterministic(ctx):
     assert refreshed.title.startswith("Criar um gerador")
 
 
-@pytest.mark.asyncio
 async def test_subagent_restricted_tools(ctx):
     await _use_mock(ctx)
     ctx.subagents_ran = []
@@ -121,7 +96,6 @@ async def test_subagent_restricted_tools(ctx):
     assert isinstance(result["report"], str)
 
 
-@pytest.mark.asyncio
 async def test_memory_recall_in_prompt(ctx):
     await ctx.memory.write("preferences/editor.md", "# Editor\n\nPrefere Neovim com Lua.")
     hits = await ctx.memory.search("neovim")
@@ -130,7 +104,6 @@ async def test_memory_recall_in_prompt(ctx):
     assert "Neovim" in block
 
 
-@pytest.mark.asyncio
 async def test_dreaming_writes_note(ctx):
     await _use_mock(ctx)
     await ctx.memory.write("learnings/one.md", "# Um\n\nAprendizado sobre agentes.")
@@ -142,7 +115,6 @@ async def test_dreaming_writes_note(ctx):
     assert "type: dream" in note["content"] and result["path"].startswith("dreams/")
 
 
-@pytest.mark.asyncio
 async def test_task_run_creates_thread(ctx):
     await _use_mock(ctx)
     from aya.models import ProjectCreate, TaskCreate
@@ -187,7 +159,6 @@ async def _task_loop(ctx, *, max_steps: int | None = None):
     return loop, run, handle
 
 
-@pytest.mark.asyncio
 async def test_step_cap_is_independent_of_effort(ctx):
     """`effort=low` no longer means six steps: the cap is the fixed backstop."""
     await _use_mock(ctx)
@@ -202,7 +173,6 @@ async def test_step_cap_is_independent_of_effort(ctx):
     assert loop2.max_steps == 2
 
 
-@pytest.mark.asyncio
 async def test_step_budget_ends_as_interrupted_and_is_resumable(ctx):
     await _use_mock(ctx)
     # One step is exactly the tool call; the loop never gets to answer.
@@ -247,7 +217,6 @@ def _stub_stream(ctx, tool_name: str):
     ctx.router.stream = stream  # type: ignore[method-assign]
 
 
-@pytest.mark.asyncio
 async def test_cost_budget_interrupts_with_its_own_reason(ctx):
     await _use_mock(ctx)
     _stub_stream(ctx, "create_project")
@@ -273,7 +242,6 @@ async def test_cost_budget_interrupts_with_its_own_reason(ctx):
     assert "orçamento de custo" in result.error
 
 
-@pytest.mark.asyncio
 async def test_loop_guard_stops_repeated_identical_tool_calls(ctx):
     """Three identical (tool, input) iterations in a row end the run with
     `loop_detected` instead of burning the whole step budget."""
@@ -289,34 +257,20 @@ async def test_loop_guard_stops_repeated_identical_tool_calls(ctx):
     assert "mesma chamada" in result.error
 
 
-def test_resume_routes_validate_state(tmp_path, monkeypatch):
+async def test_resume_routes_validate_state(app_client_ctx):
     """Only an interrupted run can be resumed; a live one is refused."""
-    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    from fastapi.testclient import TestClient
+    client, ctx = app_client_ctx
 
-    from aya.config import Config
-    from aya.main import build_app
+    missing = client.post("/api/runs/r_missing/resume", json={})
+    assert missing.status_code == 404
 
-    app = build_app(Config())
-    with TestClient(app) as client:
-        missing = client.post("/api/runs/r_missing/resume", json={})
-        assert missing.status_code == 404
-
-        ctx = app.state.ctx
-
-        async def seed():
-            run = await ctx.runs.create(kind="chat", session_id="s_none", effort="low")
-            await ctx.runs.set_state(run.id, "completed")
-            return run.id
-
-        run_id = asyncio.get_event_loop_policy().new_event_loop().run_until_complete(seed())
-        refused = client.post(f"/api/runs/{run_id}/resume", json={})
-        assert refused.status_code == 409
-        assert "interrupted" in refused.json()["detail"]
+    completed = await ctx.runs.create(kind="chat", session_id="s_none", effort="low")
+    await ctx.runs.set_state(completed.id, "completed")
+    refused = client.post(f"/api/runs/{completed.id}/resume", json={})
+    assert refused.status_code == 409
+    assert "interrupted" in refused.json()["detail"]
 
 
-@pytest.mark.asyncio
 async def test_resume_starts_a_new_run_from_the_old_history(ctx):
     """Resuming an interrupted run continues the same conversation: the new run
     begins with the interrupted run's persisted turns."""

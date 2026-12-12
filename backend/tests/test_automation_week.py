@@ -4,20 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-import pytest
 from fastapi.testclient import TestClient
-
-
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    from aya.config import Config
-    from aya.main import build_app
-
-    app = build_app(Config())
-    with TestClient(app) as test_client:
-        yield test_client
 
 
 def _create(client: TestClient, **overrides) -> dict:
@@ -39,7 +26,8 @@ def _week_window() -> tuple[str, str]:
     return start.isoformat(), end.isoformat()
 
 
-def test_occurrences_return_cron_firings_in_window(client):
+def test_occurrences_return_cron_firings_in_window(app_client):
+    client = app_client
     auto = _create(client)
     start, end = _week_window()
     response = client.get(
@@ -56,7 +44,8 @@ def test_occurrences_return_cron_firings_in_window(client):
     assert parsed == sorted(parsed)
 
 
-def test_occurrences_are_empty_for_watch_automations(client):
+def test_occurrences_are_empty_for_watch_automations(app_client):
+    client = app_client
     auto = _create(
         client,
         name="watch page",
@@ -72,7 +61,8 @@ def test_occurrences_are_empty_for_watch_automations(client):
     assert response.json() == []
 
 
-def test_occurrences_reject_bad_windows_and_unknown_ids(client):
+def test_occurrences_reject_bad_windows_and_unknown_ids(app_client):
+    client = app_client
     auto = _create(client)
     start, end = _week_window()
 

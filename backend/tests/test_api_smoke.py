@@ -2,33 +2,19 @@
 
 from __future__ import annotations
 
-import pytest
-from fastapi.testclient import TestClient
+import asyncio
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    from aya.config import Config
-    from aya.main import build_app
-
-    app = build_app(Config())
-    with TestClient(app) as test_client:
-        ctx = app.state.ctx
-        yield test_client, ctx
-
-
-def test_health_and_settings(client):
-    test_client, _ = client
+def test_health_and_settings(app_client_ctx):
+    test_client, _ = app_client_ctx
     assert test_client.get("/api/health").json()["ok"] is True
     payload = test_client.get("/api/settings").json()
     assert payload["settings"]["theme"] == "aya"
     assert "providers" in payload
 
 
-def test_onboarding_flow_without_network(client, monkeypatch):
-    test_client, ctx = client
+def test_onboarding_flow_without_network(app_client_ctx, monkeypatch):
+    test_client, ctx = app_client_ctx
 
     status = test_client.get("/api/onboarding").json()
     assert status["complete"] is False
@@ -69,8 +55,8 @@ async def _true():
     return True
 
 
-def test_project_task_crud(client):
-    test_client, _ = client
+def test_project_task_crud(app_client_ctx):
+    test_client, _ = app_client_ctx
     project = test_client.post("/api/projects", json={"name": "Music", "category": "music"}).json()
     assert project["id"].startswith("p_")
     task = test_client.post(
@@ -85,8 +71,8 @@ def test_project_task_crud(client):
     assert test_client.get("/api/tasks").json() == []
 
 
-def test_memory_write_search(client):
-    test_client, _ = client
+def test_memory_write_search(app_client_ctx):
+    test_client, _ = app_client_ctx
     written = test_client.put(
         "/api/memory/file",
         json={"path": "preferences/coffee.md", "content": "# Café\n\nPrefere espresso sem açúcar."},
@@ -98,8 +84,8 @@ def test_memory_write_search(client):
     assert "espresso" in note["content"]
 
 
-def test_automation_command_runs(client):
-    test_client, _ = client
+def test_automation_command_runs(app_client_ctx):
+    test_client, _ = app_client_ctx
     auto = test_client.post(
         "/api/automations",
         json={
@@ -114,8 +100,8 @@ def test_automation_command_runs(client):
     assert "aya-ok" in run["output"]
 
 
-def test_integrations_crud_and_presets(client):
-    test_client, _ = client
+def test_integrations_crud_and_presets(app_client_ctx):
+    test_client, _ = app_client_ctx
     presets = test_client.get("/api/integrations/presets").json()
     assert {p["name"] for p in presets} >= {"filesystem", "github", "fetch"}
 
@@ -138,8 +124,8 @@ def test_integrations_crud_and_presets(client):
     assert test_client.get("/api/integrations").json() == []
 
 
-def test_session_search_titles_bodies_and_scoping(client):
-    test_client, _ = client
+def test_session_search_titles_bodies_and_scoping(app_client_ctx):
+    test_client, _ = app_client_ctx
     talk = test_client.post("/api/sessions", json={"title": "Nova conversa"}).json()
     test_client.post(f"/api/sessions/{talk['id']}/messages", json={"text": "barra de pesquisa nas sessões"})
     task_thread = test_client.post("/api/sessions", json={"title": "task:t_123"}).json()
@@ -169,12 +155,10 @@ def test_session_search_titles_bodies_and_scoping(client):
     assert test_client.post("/api/sessions/search", json={"query": "a"}).json() == []
 
 
-def test_agent_tools_manage_automations_by_name(client):
+def test_agent_tools_manage_automations_by_name(app_client_ctx):
     """Chat/voice can create -> update -> delete an automation; the panel reconciles
     from the automation.* WS events the service publishes."""
-    import asyncio
-
-    _, ctx = client
+    _, ctx = app_client_ctx
     from aya.agent import tools as agent_tools
 
     async def run():

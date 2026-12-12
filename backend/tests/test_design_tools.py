@@ -6,6 +6,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from conftest import wired_ctx
 
 REPO = Path(__file__).resolve().parents[2]
 
@@ -15,16 +16,10 @@ async def repo_copy(tmp_path, monkeypatch):
     work = tmp_path / "repo"
     shutil.copytree(REPO / "frontend" / "src", work / "frontend" / "src")
     monkeypatch.setenv("AYA_REPO_ROOT", str(work))
-    from aya.config import Config
-    from aya.main import build_context, wire
-
-    ctx = build_context(Config())
-    await wire(ctx)
-    yield ctx, work
-    await ctx.db.close()
+    async with wired_ctx() as ctx:
+        yield ctx, work
 
 
-@pytest.mark.asyncio
 async def test_set_theme_tokens_only_touches_requested_theme(repo_copy):
     from aya.agent import tools
 
@@ -46,7 +41,6 @@ async def test_set_theme_tokens_only_touches_requested_theme(repo_copy):
     assert "#ff7a59" not in text[dawn : dawn + 5000]
 
 
-@pytest.mark.asyncio
 async def test_set_theme_tokens_rejects_unknown_theme(repo_copy):
     from aya.agent import tools
 

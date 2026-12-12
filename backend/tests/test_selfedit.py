@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from conftest import wired_ctx
 
 
 @pytest.fixture
@@ -18,17 +19,10 @@ async def fake_repo(tmp_path, monkeypatch):
     (root / "frontend" / "src").mkdir(parents=True)
     (root / "frontend" / "src" / "app.css").write_text(":root { --accent-1: #fff; }\n")
     monkeypatch.setenv("AYA_REPO_ROOT", str(root))
-
-    from aya.config import Config
-    from aya.main import build_context, wire
-
-    ctx = build_context(Config())
-    await wire(ctx)
-    yield ctx, root
-    await ctx.db.close()
+    async with wired_ctx() as ctx:
+        yield ctx, root
 
 
-@pytest.mark.asyncio
 async def test_checkpoint_and_rollback(fake_repo):
     ctx, root = fake_repo
     checkpoint = await ctx.selfedit.begin("mudar layout", "ajustar css")
@@ -44,7 +38,6 @@ async def test_checkpoint_and_rollback(fake_repo):
     assert (root / "frontend" / "src" / "app.css").read_text().startswith(":root { --accent-1: #fff")
 
 
-@pytest.mark.asyncio
 async def test_publish_requires_validation(fake_repo):
     ctx, _root = fake_repo
     checkpoint = await ctx.selfedit.begin("publicar sem validar")
@@ -52,7 +45,6 @@ async def test_publish_requires_validation(fake_repo):
         await ctx.selfedit.publish(checkpoint.id)
 
 
-@pytest.mark.asyncio
 async def test_validation_failure_blocks_publish(fake_repo):
     ctx, root = fake_repo
     checkpoint = await ctx.selfedit.begin("quebrar teste")
@@ -65,7 +57,6 @@ async def test_validation_failure_blocks_publish(fake_repo):
         await ctx.selfedit.publish(checkpoint.id)
 
 
-@pytest.mark.asyncio
 async def test_protected_file_requires_force(fake_repo):
     ctx, root = fake_repo
     (root / "CONTRACTS.md").write_text("# Contracts\n")
