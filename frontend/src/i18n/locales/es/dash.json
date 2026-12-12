@@ -404,5 +404,6 @@
   "expand.boardSub": "En curso y próximas, por proyecto.",
   "runs.state.done": "Completada",
   "runs.state.blocked": "Bloqueada",
-  "runs.state.in_progress": "En curso"
+  "runs.state.in_progress": "En curso",
+  "runs.state.interrupted": "Pausada"
 }

@@ -503,5 +503,6 @@
   "expand.liveStats": "{tools} ferramentas · {chars} caracteres",
   "runs.state.done": "Concluída",
   "runs.state.blocked": "Bloqueada",
-  "runs.state.in_progress": "Em andamento"
+  "runs.state.in_progress": "Em andamento",
+  "runs.state.interrupted": "Pausada"
 }

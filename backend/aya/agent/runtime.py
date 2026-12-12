@@ -13,13 +13,15 @@ record a result. Both publish `run.*` events for the dashboard.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..config import EFFORT_MAX_STEPS
+from ..config import STEP_HARD_CAP
 from ..llm.providers import LLMResult
 from ..models import SessionCreate, Task, TaskRunStatus, now_iso
 from . import tools as tools_mod
@@ -36,6 +38,9 @@ class LoopResult:
     stop_reason: str = "end_turn"
     error: str | None = None
     tool_calls: list[str] = field(default_factory=list)
+    # Set together with stop_reason == "interrupted":
+    # "step_budget" | "cost_budget" | "time_budget" | "loop_detected".
+    interrupted_reason: str | None = None
 
 
 class AgentLoop:
@@ -57,7 +62,18 @@ class AgentLoop:
         self.system = system
         self.mode = mode
         self.tool_ctx = tool_ctx
-        self.max_steps = max_steps or EFFORT_MAX_STEPS.get(handle.effort, 12)
+        # Effort never caps steps. `max_steps` is an explicit budget (subagents)
+        # and otherwise the fixed safety backstop from settings/config.
+        if max_steps is not None:
+            self.max_steps = max_steps
+        else:
+            settings = getattr(ctx, "settings", None)
+            cap = int((settings.get("agent_step_cap") if settings else 0) or 0)
+            self.max_steps = cap or STEP_HARD_CAP
+        # Cost/time budgets: 0 disables a brake. Read once per run.
+        settings = getattr(ctx, "settings", None)
+        self.max_cost_usd = float((settings.get("run_max_cost_usd") if settings else 0) or 0)
+        self.max_seconds = float((settings.get("run_max_seconds") if settings else 0) or 0)
         self.history: list[dict[str, Any]] = history or []
         self.steps = 0
         self.tool_calls: list[str] = []
@@ -73,6 +89,11 @@ class AgentLoop:
         self.cost_total = 0.0
         self.last_result: LLMResult | None = None
         self._cancelled = False
+        # Repeated-tool guard: last `(tool, input)` signature and how many
+        # consecutive iterations asked for it.
+        self._repeat_sig: str | None = None
+        self._repeat_count = 0
+        self.interrupted_reason: str | None = None
 
     # -------------------------------------------------------------- emit
 
@@ -108,9 +129,15 @@ class AgentLoop:
         error: str | None = None
         stop_reason = "end_turn"
         outcome: str | None = None  # "done" | "cancelled" | "error" | "refused" | "budget"
+        loop_started = time.monotonic()
         while self.steps < self.max_steps and outcome is None:
             if self._cancelled:
                 outcome = "cancelled"
+                break
+            # Time brake: a wall-clock budget, independent of effort.
+            if self.max_seconds > 0 and time.monotonic() - loop_started >= self.max_seconds:
+                outcome = "budget"
+                self.interrupted_reason = "time_budget"
                 break
             self.steps += 1
             await self.handle.svc.db.execute(
@@ -192,6 +219,37 @@ class AgentLoop:
                 self.history.append({"role": "assistant", "content": assistant_content or done_result.text})
                 outcome = "done"
                 break
+            # Repeated-tool guard: the real loop brake. If the model asks for
+            # the exact same (tool, input) three iterations in a row it is
+            # spinning; stop cleanly and leave a note for the resumed turn.
+            signature = _tool_signature(tool_uses)
+            if signature is not None and signature == self._repeat_sig:
+                self._repeat_count += 1
+            else:
+                self._repeat_sig = signature
+                self._repeat_count = 1
+            if self._repeat_count >= 3:
+                self.history.append({"role": "assistant", "content": assistant_content})
+                self.history.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": tu["id"],
+                                "content": (
+                                    f"[interrompido] A mesma chamada ({signature}) se repetiu "
+                                    "3 vezes seguidas. Pare de repetir e mude de abordagem."
+                                ),
+                                "is_error": True,
+                            }
+                            for tu in tool_uses
+                        ],
+                    }
+                )
+                outcome = "budget"
+                self.interrupted_reason = "loop_detected"
+                break
             # Append the assistant turn (with tool_use blocks) then run tools.
             self.history.append({"role": "assistant", "content": assistant_content})
             results = []
@@ -208,11 +266,24 @@ class AgentLoop:
                 )
             self.history.append({"role": "user", "content": results})
             self.handle.result_text = "\n\n".join(final_text)[-4000:] or None
+            # Cost brake: checked after the step's usage is known.
+            if self.max_cost_usd > 0 and self.cost_total >= self.max_cost_usd:
+                outcome = "budget"
+                self.interrupted_reason = "cost_budget"
+                break
         if outcome is None:
             outcome = "budget"
             if not self._cancelled:
-                error = f"step limit reached ({self.max_steps})"
-                self.publish("run.state", {"run_id": self.handle.id, "state": "validating"})
+                self.interrupted_reason = self.interrupted_reason or "step_budget"
+        if outcome == "budget":
+            # Anything that stops a run early is an INTERRUPTION, never a
+            # success: the runner persists it as `interrupted` (resumable) and
+            # the banner below tells the user why.
+            stop_reason = "interrupted"
+            error = _interrupt_message(
+                self.interrupted_reason or "step_budget", self.max_steps, self.cost_total
+            )
+            final_text.append(error)
         if outcome == "cancelled":
             error = None
             stop_reason = "cancelled"
@@ -226,6 +297,7 @@ class AgentLoop:
             stop_reason=stop_reason,
             error=error,
             tool_calls=self.tool_calls,
+            interrupted_reason=self.interrupted_reason,
         )
 
     async def _tool_defs_async(self) -> list[dict[str, Any]]:
@@ -371,6 +443,8 @@ class AgentRuntime:
         loop.history = history
 
         async def runner(_handle):
+            # run.started was already published by RunService.create, so every
+            # client (web, phone, CLI) follows this run — resumed ones included.
             ctx.bus.publish("run.state", {"run_id": run.id, "state": "executing"})
             result = await loop.run(text)
             if result.text:
@@ -382,6 +456,8 @@ class AgentRuntime:
                 ctx.bus.publish("message.completed", {"run_id": run.id, "message": msg.model_dump()})
             if result.stop_reason == "cancelled":
                 await handle.finish("cancelled", result=result.text or None)
+            elif result.stop_reason == "interrupted":
+                await handle.finish("interrupted", result=result.text or None, error=result.error)
             else:
                 status = "failed" if result.error and not result.text else "completed"
                 await handle.finish(
@@ -529,6 +605,30 @@ def loop_publish(loop: AgentLoop, event_type: str, payload: dict[str, Any]) -> N
     loop.publish(event_type, payload)
 
 
+def _tool_signature(tool_uses: list[dict[str, Any]]) -> str | None:
+    """Stable signature of one iteration's tool calls (name + sorted input).
+
+    Identical calls repeated across iterations mean the model is spinning,
+    regardless of whether it asked for one tool or several.
+    """
+    if not tool_uses:
+        return None
+    parts = [f"{tu['name']}:{json.dumps(tu.get('input') or {}, sort_keys=True)}" for tu in tool_uses]
+    return hashlib.sha1("|".join(parts).encode()).hexdigest()[:16]
+
+
+def _interrupt_message(reason: str, max_steps: int, cost: float) -> str:
+    """Deterministic banner appended to the run's text. The model never writes
+    this: the user must always know a run was paused, and why."""
+    if reason == "cost_budget":
+        return f"Pausado: orçamento de custo atingido (US$ {cost:.2f}). Posso continuar de onde parei."
+    if reason == "time_budget":
+        return "Pausado: orçamento de tempo atingido. Posso continuar de onde parei."
+    if reason == "loop_detected":
+        return "Pausado: a mesma chamada se repetiu 3 vezes seguidas. Posso continuar com outra abordagem."
+    return f"Pausado: limite de passos atingido ({max_steps}). Posso continuar de onde parei."
+
+
 def _title_from(text: str) -> str:
     clean = re.sub(r"\s+", " ", text).strip()
     return (clean[:60] + "…") if len(clean) > 60 else (clean or "Nova conversa")
@@ -581,10 +681,19 @@ class _BaseHandle:
 
 
 class _ChatHandle(_BaseHandle):
+    finished = False
+
     async def set_state(self, state: str) -> None:
         await self.svc.set_state(self.id, state)
 
     async def finish(self, state: str, *, result=None, error=None) -> None:
+        # The runner finalises an explicit verdict (cancelled, interrupted,
+        # failed); `_supervise` afterwards reports a generic "completed" for
+        # any runner that returned. That late report must not heal a
+        # deliberate verdict back into a success.
+        if self.finished and state == "completed":
+            return
+        self.finished = True
         await self.svc.db.execute(
             "UPDATE runs SET state=?, result=COALESCE(?, result), error=?, usage=?, finished_at=?, updated_at=? WHERE id=?",
             (state, result, error, json.dumps(self.usage, ensure_ascii=False), now_iso(), now_iso(), self.id),

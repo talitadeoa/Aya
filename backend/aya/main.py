@@ -407,7 +407,7 @@ def cli(argv: list[str] | None = None) -> int:
                 while True:
                     await asyncio.sleep(1.5)
                     states = await ctx.runs.get(run.id)
-                    if states and states.state in ("completed", "failed", "cancelled"):
+                    if states and states.state in TERMINAL:
                         print(f"run {run.id} → {states.state}")
                         if states.result:
                             print(states.result)

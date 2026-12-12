@@ -11,6 +11,9 @@ export type RunState =
   | 'completed'
   | 'failed'
   | 'cancelled'
+  // Terminal but RESUMABLE: the run stopped on a budget/loop brake and can
+  // continue from its persisted history (api.runs.resume).
+  | 'interrupted'
 
 /** `tasks.run_status` lifecycle (backend models.TaskRunStatus), not a RunState.
  *  Translated via `dash:runs.state.<value>`. */

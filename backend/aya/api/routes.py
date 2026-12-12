@@ -13,6 +13,7 @@ from fastapi import APIRouter, Body, File, HTTPException, Query, Request, Upload
 from fastapi.responses import Response, StreamingResponse
 
 from ..features.integrations import PRESETS
+from ..features.runs import TERMINAL
 from ..models import (
     AutomationCreate,
     AutomationUpdate,
@@ -124,6 +125,27 @@ def router(ctx) -> APIRouter:
         return m.model_dump()
 
     # ------------------------------------------------------------ chat (SSE)
+
+    async def _resume_run(run_id: str, text: str | None):
+        """Start a new run from an interrupted run's persisted history."""
+        old = await ctx.runs.get(run_id)
+        if old is None:
+            raise HTTPException(404, "run not found")
+        if old.state != "interrupted":
+            raise HTTPException(409, "only an interrupted run can be resumed")
+        if not old.session_id:
+            raise HTTPException(409, "run has no session to resume into")
+        session = await ctx.sessions.get(old.session_id)
+        if session is None:
+            raise HTTPException(404, "session not found")
+        run, _queue = await ctx.runtime.start_chat_run(
+            session_id=old.session_id,
+            text=text or "Continue de onde parou.",
+            effort=old.effort,
+            project_id=session.project_id,
+            resume_run_id=run_id,
+        )
+        return run
 
     @r.post("/chat")
     async def chat(req: ChatRequest, request: Request):
@@ -243,7 +265,7 @@ def router(ctx) -> APIRouter:
             raise HTTPException(404, "task not found")
         session_id = await ctx.runtime.task_thread(task, create=False)
         runs = await ctx.runs.for_ref("task", task_id, limit=5)
-        active = next((r for r in runs if r.state not in ("completed", "failed", "cancelled")), None)
+        active = next((r for r in runs if r.state not in TERMINAL), None)
         messages = (
             [m.model_dump() for m in await ctx.sessions.messages(session_id)] if session_id else []
         )
@@ -301,6 +323,30 @@ def router(ctx) -> APIRouter:
     @r.post("/runs/{run_id}/cancel")
     async def cancel_run(run_id: str):
         return {"cancelled": await ctx.runs.cancel(run_id)}
+
+    @r.post("/runs/{run_id}/resume")
+    async def resume_run(run_id: str, payload: dict = Body(default={})):
+        """Continue an interrupted run from where it stopped.
+
+        The interrupted run stays in the history; the response carries the NEW
+        run id, which the client follows over the websocket like any run.
+        """
+        run = await _resume_run(run_id, payload.get("text"))
+        return {"run_id": run.id, "session_id": run.session_id, "resumed_from": run_id}
+
+    @r.post("/sessions/{session_id}/resume")
+    async def resume_session_run(session_id: str, payload: dict = Body(default={})):
+        run_id = payload.get("run_id")
+        if not run_id:
+            raise HTTPException(400, "run_id required")
+        session = await ctx.sessions.get(session_id)
+        if session is None:
+            raise HTTPException(404, "session not found")
+        old = await ctx.runs.get(run_id)
+        if old is None or old.session_id != session_id:
+            raise HTTPException(404, "run not found in this session")
+        run = await _resume_run(run_id, payload.get("text"))
+        return {"run_id": run.id, "session_id": session_id, "resumed_from": run_id}
 
     # ------------------------------------------------------------ automations
 

@@ -7,11 +7,6 @@
   "plan": "Plan",
   "tools": "Herramientas",
   "empty.title": "Hola, {name}. ¿Qué hacemos hoy?",
-  "empty.subtitle": "Pide un proyecto, una tarea, una automatización o una ejecución. Aya cambia el panel de verdad.",
-  "empty.suggest1": "Crea un proyecto para mi generador de música",
-  "empty.suggest2": "Añade una tarea para implementar melodías procedurales",
-  "empty.suggest3": "¿Cuáles son mis prioridades hoy?",
-  "empty.suggest4": "Supervisa este repositorio cada semana",
   "voice.toggle": "Modo de voz",
   "voice.listening": "Escuchando…",
   "voice.processing": "Procesando…",
@@ -23,7 +18,6 @@
   "voice.noProviders": "Configura un proveedor de voz en Ajustes",
   "attach": "Adjuntar",
   "token.usage": "{tokens} tokens · {cost}",
-  "effort.label": "Esfuerzo",
   "project.label": "Proyecto",
   "project.none": "Sin proyecto",
   "retry": "Reintentar",
@@ -32,5 +26,6 @@
   "translate": "Traducir",
   "translating": "Traduciendo…",
   "showTranslation": "Ver original",
-  "interrupted": "Respuesta interrumpida"
+  "interrupted": "Respuesta interrumpida",
+  "resume": "Continuar donde lo dejé"
 }

@@ -32,6 +32,10 @@ DEFAULTS: dict[str, Any] = {
     "chat_max_tokens": 16000,
     "agent_max_tokens": 32000,
     "server_fallbacks": True,
+    # Run brakes. Effort no longer caps steps; these do. 0 disables a budget.
+    "agent_step_cap": 120,
+    "run_max_cost_usd": 0.0,
+    "run_max_seconds": 0,
     "proactivity": {
         "enabled": True,
         "min_interval_min": 120,

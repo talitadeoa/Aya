@@ -12,8 +12,12 @@ Effort = Literal["low", "medium", "high", "xhigh"]
 TaskStatus = Literal["todo", "in_progress", "done", "blocked", "cancelled"]
 ProjectStatus = Literal["active", "paused", "done", "archived"]
 RunState = Literal[
-    "queued", "planning", "executing", "validating", "completed", "failed", "cancelled"
+    "queued", "planning", "executing", "validating",
+    "completed", "failed", "cancelled", "interrupted",
 ]
+# NOTE: `interrupted` is terminal (the run is no longer executing) but unlike
+# the others it is RESUMABLE: its model history is intact and
+# `/api/runs/{id}/resume` starts a new run from it. See features/runs.py.
 # Lifecycle marker written to `tasks.run_status` (distinct from RunState above,
 # which describes a run). Set to "executing" when a task run starts, then
 # finalised to "done" | "blocked" (or "in_progress" when the run ended with
