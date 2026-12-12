@@ -6,8 +6,13 @@
     <meta name="theme-color" content="#0b0d12" />
     <meta name="description" content="Aya — seu sistema operacional pessoal de inteligência e automação" />
     <title>Aya</title>
-    <!-- Favicon mirrors components/Logo.tsx: squircle tile + iris, no letterform. -->
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='6' y1='58' x2='58' y2='6' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0' stop-color='%238b9eff'/%3E%3Cstop offset='0.6' stop-color='%23c084fc'/%3E%3Cstop offset='1' stop-color='%235eead4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='2' width='60' height='60' rx='18' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='31' r='13.5' fill='%230b0d12' opacity='0.93'/%3E%3Ccircle cx='32' cy='31' r='8' fill='url(%23g)'/%3E%3Ccircle cx='32' cy='31' r='3.4' fill='%230b0d12' opacity='0.95'/%3E%3Ccircle cx='28' cy='26.4' r='2.6' fill='%23ffffff' opacity='0.85'/%3E%3C/svg%3E" />
+    <!-- App icon: the Aya avatar from public/aya-icon.png — one artwork for the
+         browser tab, the home screen and an installed app (no letterform). -->
+    <link rel="icon" type="image/png" href="/aya-icon.png" />
+    <link rel="apple-touch-icon" href="/aya-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="Aya" />
+    <meta name="application-name" content="Aya" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
