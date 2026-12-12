@@ -574,6 +574,118 @@ async def delete_automation(args: dict, tctx: ToolContext):
     return {"deleted": auto.name}
 
 
+@tool(
+    "bulk_update_automations",
+    "Rename and/or change MANY automations in one call (a rename of 50 items is "
+    "one tool call, not 50). Select with `ids` or a `filter`, then describe the "
+    "change in `set`. Always run once with dry_run=true (the default) to review "
+    "the exact before→after names, then call again with dry_run=false. Name "
+    "transformations: name_template with {0}..{n} reusing regex captures from "
+    "`match`+`replace` applied to the current name, or simple name_prefix/suffix. "
+    "Set `trigger`, `action` or `enabled` to apply the same value to every match.",
+    schema(
+        {
+            "ids": {"type": "array", "items": {"type": "string"}},
+            "filter": {
+                "type": "object",
+                "description": "name_contains?: str, enabled?: bool, kind?: str",
+            },
+            "set": {
+                "type": "object",
+                "description": "Rename and/or update. Provide at least one field.",
+                "properties": {
+                    "match": {"type": "string", "description": "Regex applied to the current name"},
+                    "replace": {"type": "string", "description": "Replacement (supports \\1 groups)"},
+                    "name_prefix": {"type": "string"},
+                    "name_suffix": {"type": "string"},
+                    "trigger": {"type": "object"},
+                    "action": {"type": "object"},
+                    "enabled": {"type": "boolean"},
+                },
+            },
+            "dry_run": {"type": "boolean", "description": "Default true: nothing is written"},
+        },
+        ["set"],
+    ),
+    category="automations",
+)
+async def bulk_update_automations(args: dict, tctx: ToolContext):
+    import re as _re
+
+    from ..models import AutomationUpdate
+
+    change = args.get("set") or {}
+    if not any(
+        key in change
+        for key in ("match", "replace", "name_prefix", "name_suffix", "trigger", "action", "enabled")
+    ):
+        raise ValueError("set must contain at least one change")
+    dry_run = bool(args.get("dry_run", True))
+    automations = await tctx.ctx.automations.list()
+
+    ids = set(args.get("ids") or [])
+    flt = args.get("filter") or {}
+    needle = str(flt.get("name_contains") or "").lower()
+    enabled_filter = flt.get("enabled")
+    kind_filter = flt.get("kind")
+
+    def selected(a) -> bool:
+        if ids and a.id not in ids:
+            return False
+        if needle and needle not in a.name.lower():
+            return False
+        if enabled_filter is not None and bool(a.enabled) != bool(enabled_filter):
+            return False
+        if kind_filter and a.kind != kind_filter:
+            return False
+        return True
+
+    pattern = _re.compile(change["match"]) if change.get("match") is not None else None
+    replacement = change.get("replace") or ""
+    prefix = change.get("name_prefix") or ""
+    suffix = change.get("name_suffix") or ""
+
+    planned: list[dict[str, str]] = []
+    for auto in automations:
+        if not selected(auto):
+            continue
+        new_name = auto.name
+        if pattern is not None:
+            new_name = pattern.sub(replacement, new_name)
+        if prefix:
+            new_name = prefix + new_name
+        if suffix:
+            new_name = new_name + suffix
+        planned.append({"id": auto.id, "from": auto.name, "to": new_name})
+
+    if dry_run:
+        return {"dry_run": True, "would_update": len(planned), "changes": planned}
+
+    updated: list[dict[str, str]] = []
+    failed: list[dict[str, str]] = []
+    for item in planned:
+        auto = next((a for a in automations if a.id == item["id"]), None)
+        if auto is None:
+            continue
+        fields = {
+            key: change[key]
+            for key in ("trigger", "action", "enabled")
+            if change.get(key) is not None
+        }
+        if item["to"] != item["from"]:
+            fields["name"] = item["to"]
+        try:
+            result = await tctx.ctx.automations.update(item["id"], AutomationUpdate(**fields))
+        except Exception as exc:  # one bad item must not abort the batch
+            failed.append({"id": item["id"], "error": str(exc)[:200]})
+            continue
+        if result is None:
+            failed.append({"id": item["id"], "error": "not found"})
+            continue
+        updated.append({"id": item["id"], "from": item["from"], "to": result.name})
+    return {"dry_run": False, "updated": len(updated), "failed": failed, "changes": updated}
+
+
 # ------------------------------------------------------------------ MCP integrations
 # The agent can add/connect an MCP server itself (chat, voice, Telegram), and the
 # page reconciles from the `integration.updated` event — no manual refresh.

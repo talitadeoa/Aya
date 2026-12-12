@@ -118,6 +118,8 @@ export interface Automation {
   last_run_at: string | null
   next_run_at: string | null
   last_status: string | null
+  /** Cron occurrences inside the requested window (ISO), from the API. */
+  occurrences?: string[]
   created_at: string
   updated_at: string
 }

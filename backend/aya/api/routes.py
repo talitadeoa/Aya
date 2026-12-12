@@ -499,6 +499,23 @@ def router(ctx) -> APIRouter:
     async def automation_runs(auto_id: str):
         return [x.model_dump() for x in await ctx.automations.runs(auto_id)]
 
+    @r.get("/automations/{auto_id}/occurrences")
+    async def automation_occurrences(auto_id: str, start: str, end: str):
+        """Cron firings inside [start, end] — ISO timestamps, used by the week view."""
+        from datetime import datetime
+
+        try:
+            start_dt = datetime.fromisoformat(start)
+            end_dt = datetime.fromisoformat(end)
+        except ValueError as exc:
+            raise HTTPException(400, f"invalid window: {exc}") from exc
+        if end_dt <= start_dt:
+            raise HTTPException(400, "end must be after start")
+        try:
+            return await ctx.automations.occurrences(auto_id, start_dt, end_dt)
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+
     # ------------------------------------------------------------ memory
 
     @r.get("/memory/tree")

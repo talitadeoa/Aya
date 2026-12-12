@@ -166,6 +166,11 @@ export const api = {
     remove: (id: string) => del<{ ok: boolean }>(`/automations/${id}`),
     run: (id: string) => post<AutomationRun>(`/automations/${id}/run`),
     runs: (id: string) => get<AutomationRun[]>(`/automations/${id}/runs`),
+    /** Cron occurrences (ISO timestamps) inside [start, end]. */
+    occurrences: (id: string, start: string, end: string) =>
+      get<string[]>(
+        `/automations/${id}/occurrences?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
+      ),
   },
 
   backup: {
