@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from aya.agent import claude_tools
 from aya.agent.tools import ToolContext
 from aya.features.claude_hosts import _StreamParser
+from aya.models import SessionCreate
 
 
 def test_stream_parser():
@@ -79,7 +80,7 @@ async def test_run_end_to_end(ctx, tmp_path):
         {"id": "fake", "name": "Fake", "transport": "local", "claude_bin": str(fake),
          "cwd": str(tmp_path)}
     )
-    session = await ctx.sessions.create(__import__("aya.models", fromlist=["SessionCreate"]).SessionCreate())
+    session = await ctx.sessions.create(SessionCreate())
     tctx = ToolContext(ctx=ctx, session_id=session.id, effort="medium")
 
     text = await claude_tools.claude_run(

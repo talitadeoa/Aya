@@ -23,7 +23,6 @@ async def fake_repo(tmp_path, monkeypatch):
         yield ctx, root
 
 
-@pytest.mark.asyncio
 async def test_checkpoint_and_rollback(fake_repo):
     ctx, root = fake_repo
     checkpoint = await ctx.selfedit.begin("mudar layout", "ajustar css")
@@ -39,7 +38,6 @@ async def test_checkpoint_and_rollback(fake_repo):
     assert (root / "frontend" / "src" / "app.css").read_text().startswith(":root { --accent-1: #fff")
 
 
-@pytest.mark.asyncio
 async def test_publish_requires_validation(fake_repo):
     ctx, _root = fake_repo
     checkpoint = await ctx.selfedit.begin("publicar sem validar")
@@ -47,7 +45,6 @@ async def test_publish_requires_validation(fake_repo):
         await ctx.selfedit.publish(checkpoint.id)
 
 
-@pytest.mark.asyncio
 async def test_validation_failure_blocks_publish(fake_repo):
     ctx, root = fake_repo
     checkpoint = await ctx.selfedit.begin("quebrar teste")
@@ -60,7 +57,6 @@ async def test_validation_failure_blocks_publish(fake_repo):
         await ctx.selfedit.publish(checkpoint.id)
 
 
-@pytest.mark.asyncio
 async def test_protected_file_requires_force(fake_repo):
     ctx, root = fake_repo
     (root / "CONTRACTS.md").write_text("# Contracts\n")

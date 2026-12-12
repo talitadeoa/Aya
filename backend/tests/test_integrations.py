@@ -35,7 +35,6 @@ if __name__ == "__main__":
 # `ctx` comes from conftest: it already disconnects MCP clients on teardown.
 
 
-@pytest.mark.asyncio
 async def test_stdio_server_connect_list_call(ctx, tmp_path):
     script = tmp_path / "demo_server.py"
     script.write_text(SERVER_SCRIPT)
@@ -62,7 +61,6 @@ async def test_stdio_server_connect_list_call(ctx, tmp_path):
     assert await ctx.integrations.call("mcp__demo__add", {"a": 2, "b": 3}) == "5"
 
 
-@pytest.mark.asyncio
 async def test_failed_server_is_reported_not_raised(ctx, tmp_path):
     server = await ctx.integrations.upsert(
         {"name": "broken", "transport": "stdio", "command": "/nonexistent/binary", "connect": True}
@@ -73,7 +71,6 @@ async def test_failed_server_is_reported_not_raised(ctx, tmp_path):
     assert all(not t["qualified"].startswith("mcp__broken__") for t in await ctx.integrations.all_exposed_tools())
 
 
-@pytest.mark.asyncio
 async def test_disabled_server_contributes_nothing(ctx, tmp_path):
     script = tmp_path / "demo_server.py"
     script.write_text(SERVER_SCRIPT)
@@ -86,7 +83,6 @@ async def test_disabled_server_contributes_nothing(ctx, tmp_path):
     assert await ctx.integrations.all_exposed_tools() == []
 
 
-@pytest.mark.asyncio
 async def test_agent_can_add_server_by_chat(ctx, tmp_path):
     """add_mcp_server: the agent connects a server itself (chat/voice path)."""
     from aya.agent import tools as agent_tools
@@ -114,7 +110,6 @@ async def test_agent_can_add_server_by_chat(ctx, tmp_path):
     assert ctx.integrations.servers() == []
 
 
-@pytest.mark.asyncio
 async def test_cold_server_tools_visible_and_connected_on_use(ctx, tmp_path):
     """A saved-but-cold server is discoverable by the model and starts on first call."""
     from aya.agent import tools as agent_tools
@@ -140,7 +135,6 @@ async def test_cold_server_tools_visible_and_connected_on_use(ctx, tmp_path):
     assert ctx.integrations.is_connected(server.id)
 
 
-@pytest.mark.asyncio
 async def test_integration_event_published_on_change(ctx):
     """The UI reconciles from `integration.updated` (no manual refresh)."""
     seen: list[dict] = []
@@ -155,7 +149,6 @@ async def test_integration_event_published_on_change(ctx):
     assert seen and seen[-1]["servers"][0]["name"] == "fetch"
 
 
-@pytest.mark.asyncio
 async def test_automation_can_call_mcp_tool_deterministically(ctx, tmp_path):
     """`action: {type: mcp}` spends zero tokens — the point of deterministic automations."""
     from aya.models import AutomationCreate

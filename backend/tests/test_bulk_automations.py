@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from aya.agent import tools as tools_mod
 from aya.models import AutomationCreate
 
@@ -25,7 +23,6 @@ async def _run_bulk(ctx, args):
     return await tools_mod.TOOLS["bulk_update_automations"].handler(args, tctx)
 
 
-@pytest.mark.asyncio
 async def test_dry_run_plans_without_writing(ctx):
     await _seed(ctx, ["Lua 2027 · D-2 · Cheia em Áries 13/10"])
     result = await _run_bulk(
@@ -44,7 +41,6 @@ async def test_dry_run_plans_without_writing(ctx):
     ]
 
 
-@pytest.mark.asyncio
 async def test_apply_renames_every_match_in_one_call(ctx):
     await _seed(ctx, ["Lua 2027 · D-2 · Cheia em Áries 13/10", "Lua 2027 · D-2 · Nova em Touro 12/11"])
     result = await _run_bulk(
@@ -60,7 +56,6 @@ async def test_apply_renames_every_match_in_one_call(ctx):
     assert names == ["Cheia em Áries 13/10", "Nova em Touro 12/11"]
 
 
-@pytest.mark.asyncio
 async def test_prefix_and_suffix_apply(ctx):
     await _seed(ctx, ["Fase Cheia em Leão"])
     result = await _run_bulk(

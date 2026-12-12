@@ -10,8 +10,6 @@ import pytest
 
 from aya.features.backup import BackupError
 
-pytestmark = pytest.mark.asyncio
-
 
 async def _seed(ctx, tmp_path):
     from aya.models import SessionCreate

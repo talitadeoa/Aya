@@ -20,7 +20,6 @@ async def repo_copy(tmp_path, monkeypatch):
         yield ctx, work
 
 
-@pytest.mark.asyncio
 async def test_set_theme_tokens_only_touches_requested_theme(repo_copy):
     from aya.agent import tools
 
@@ -42,7 +41,6 @@ async def test_set_theme_tokens_only_touches_requested_theme(repo_copy):
     assert "#ff7a59" not in text[dawn : dawn + 5000]
 
 
-@pytest.mark.asyncio
 async def test_set_theme_tokens_rejects_unknown_theme(repo_copy):
     from aya.agent import tools
 

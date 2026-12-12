@@ -24,7 +24,6 @@ async def _wait_until(predicate, timeout: float = 10.0):
     return False
 
 
-@pytest.mark.asyncio
 async def test_task_run_finishes_and_trace_is_persisted(ctx):
     await _use_mock(ctx)
     project = await ctx.projects.create(ProjectCreate(name="Trace"))
@@ -47,7 +46,6 @@ async def test_task_run_finishes_and_trace_is_persisted(ctx):
     assert any(turn.get("role") == "user" for turn in history)
 
 
-@pytest.mark.asyncio
 async def test_interrupt_clears_executing_marker(ctx):
     await _use_mock(ctx)
     project = await ctx.projects.create(ProjectCreate(name="Interrupt"))
@@ -79,7 +77,6 @@ async def test_interrupt_clears_executing_marker(ctx):
     assert await _wait_until(stopped), "cancelled run never reached a terminal state"
 
 
-@pytest.mark.asyncio
 async def test_reconcile_finalises_orphaned_executing_tasks(ctx):
     """A `executing` marker with no in-flight run is a leftover (crash/restart).
     It must be cleared to a resumable state so the UI stops showing "running"."""
@@ -100,7 +97,6 @@ async def test_reconcile_finalises_orphaned_executing_tasks(ctx):
     assert fresh is not None and fresh.run_status == "in_progress"
 
 
-@pytest.mark.asyncio
 async def test_reconcile_keeps_genuinely_live_runs(ctx):
     project = await ctx.projects.create(ProjectCreate(name="Live"))
     task = await ctx.projects.create_task(
@@ -144,7 +140,6 @@ def test_http_interrupt_and_trace_endpoints(app_client_ctx):
     assert missing.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_reconcile_ignores_older_terminal_run_for_a_new_one(ctx):
     """Re-running a task creates a newer run; an older completed run must not
     make the reconciler think the fresh execution is over."""
@@ -164,7 +159,6 @@ async def test_reconcile_ignores_older_terminal_run_for_a_new_one(ctx):
     await ctx.runs.set_state(new.id, "cancelled")
 
 
-@pytest.mark.asyncio
 async def test_trace_skips_synthetic_prompt_turns(app_client_ctx):
     """The trace shows the real plan/tools/thinking — never the injected live
     context (project/automation listings) as if it were a reply."""
@@ -200,7 +194,6 @@ async def test_trace_skips_synthetic_prompt_turns(app_client_ctx):
     assert all("Live state" not in step.get("text", "") for step in trace["steps"])
 
 
-@pytest.mark.asyncio
 async def test_effort_can_change_on_a_live_run(ctx):
     """Changing effort mid-run must not require restarting the task: the run
     and task rows both carry the new value — and, importantly, effort never
@@ -241,7 +234,6 @@ async def test_effort_can_change_on_a_live_run(ctx):
     assert loop.handle.run.effort == "low"
 
 
-@pytest.mark.asyncio
 async def test_invalid_effort_is_rejected(ctx):
     run = await ctx.runs.create(kind="task", effort="low")
     with pytest.raises(ValueError):
@@ -264,7 +256,6 @@ def test_http_change_effort_by_task(app_client):
     assert missing.status_code == 404
 
 
-@pytest.mark.asyncio
 async def test_runner_verdict_survives_supervisor_completed(ctx):
     """`_supervise` reports `completed` after every runner that returned; that
     must never heal a deliberate `interrupted` back into a success."""
@@ -283,7 +274,6 @@ async def test_runner_verdict_survives_supervisor_completed(ctx):
     assert row.error
 
 
-@pytest.mark.asyncio
 async def test_cancelled_run_never_reports_completed(ctx):
     """A provider that ends its stream instead of raising must not let a
     stopped run be persisted as `completed`."""

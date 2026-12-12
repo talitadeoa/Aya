@@ -5,13 +5,11 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
 from conftest import use_mock as _use_mock
 
 from aya.models import SessionCreate
 
 
-@pytest.mark.asyncio
 async def test_chat_streams_and_persists(ctx):
     await _use_mock(ctx)
     session = await ctx.sessions.create(SessionCreate())
@@ -39,7 +37,6 @@ async def test_chat_streams_and_persists(ctx):
     assert run_row is not None and run_row.state in ("executing", "completed")
 
 
-@pytest.mark.asyncio
 async def test_tool_call_creates_project(ctx):
     await _use_mock(ctx)
     session = await ctx.sessions.create(SessionCreate())
@@ -62,7 +59,6 @@ async def test_tool_call_creates_project(ctx):
     assert any(p.name == "Mock Project" for p in projects)
 
 
-@pytest.mark.asyncio
 async def test_run_cancel_mid_stream(ctx):
     await _use_mock(ctx)
     session = await ctx.sessions.create(SessionCreate())
@@ -82,7 +78,6 @@ async def test_run_cancel_mid_stream(ctx):
     assert row is not None and row.state in ("cancelled", "completed")
 
 
-@pytest.mark.asyncio
 async def test_title_generation_is_deterministic(ctx):
     await _use_mock(ctx)
     session = await ctx.sessions.create(SessionCreate())
@@ -93,7 +88,6 @@ async def test_title_generation_is_deterministic(ctx):
     assert refreshed.title.startswith("Criar um gerador")
 
 
-@pytest.mark.asyncio
 async def test_subagent_restricted_tools(ctx):
     await _use_mock(ctx)
     ctx.subagents_ran = []
@@ -102,7 +96,6 @@ async def test_subagent_restricted_tools(ctx):
     assert isinstance(result["report"], str)
 
 
-@pytest.mark.asyncio
 async def test_memory_recall_in_prompt(ctx):
     await ctx.memory.write("preferences/editor.md", "# Editor\n\nPrefere Neovim com Lua.")
     hits = await ctx.memory.search("neovim")
@@ -111,7 +104,6 @@ async def test_memory_recall_in_prompt(ctx):
     assert "Neovim" in block
 
 
-@pytest.mark.asyncio
 async def test_dreaming_writes_note(ctx):
     await _use_mock(ctx)
     await ctx.memory.write("learnings/one.md", "# Um\n\nAprendizado sobre agentes.")
@@ -123,7 +115,6 @@ async def test_dreaming_writes_note(ctx):
     assert "type: dream" in note["content"] and result["path"].startswith("dreams/")
 
 
-@pytest.mark.asyncio
 async def test_task_run_creates_thread(ctx):
     await _use_mock(ctx)
     from aya.models import ProjectCreate, TaskCreate
@@ -168,7 +159,6 @@ async def _task_loop(ctx, *, max_steps: int | None = None):
     return loop, run, handle
 
 
-@pytest.mark.asyncio
 async def test_step_cap_is_independent_of_effort(ctx):
     """`effort=low` no longer means six steps: the cap is the fixed backstop."""
     await _use_mock(ctx)
@@ -183,7 +173,6 @@ async def test_step_cap_is_independent_of_effort(ctx):
     assert loop2.max_steps == 2
 
 
-@pytest.mark.asyncio
 async def test_step_budget_ends_as_interrupted_and_is_resumable(ctx):
     await _use_mock(ctx)
     # One step is exactly the tool call; the loop never gets to answer.
@@ -228,7 +217,6 @@ def _stub_stream(ctx, tool_name: str):
     ctx.router.stream = stream  # type: ignore[method-assign]
 
 
-@pytest.mark.asyncio
 async def test_cost_budget_interrupts_with_its_own_reason(ctx):
     await _use_mock(ctx)
     _stub_stream(ctx, "create_project")
@@ -254,7 +242,6 @@ async def test_cost_budget_interrupts_with_its_own_reason(ctx):
     assert "orçamento de custo" in result.error
 
 
-@pytest.mark.asyncio
 async def test_loop_guard_stops_repeated_identical_tool_calls(ctx):
     """Three identical (tool, input) iterations in a row end the run with
     `loop_detected` instead of burning the whole step budget."""
@@ -270,7 +257,6 @@ async def test_loop_guard_stops_repeated_identical_tool_calls(ctx):
     assert "mesma chamada" in result.error
 
 
-@pytest.mark.asyncio
 async def test_resume_routes_validate_state(app_client_ctx):
     """Only an interrupted run can be resumed; a live one is refused."""
     client, ctx = app_client_ctx
@@ -285,7 +271,6 @@ async def test_resume_routes_validate_state(app_client_ctx):
     assert "interrupted" in refused.json()["detail"]
 
 
-@pytest.mark.asyncio
 async def test_resume_starts_a_new_run_from_the_old_history(ctx):
     """Resuming an interrupted run continues the same conversation: the new run
     begins with the interrupted run's persisted turns."""
