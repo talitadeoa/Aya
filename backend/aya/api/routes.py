@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Body, File, HTTPException, Query, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 
+from ..features.claude_hosts import PERMISSION_MODES
 from ..features.integrations import PRESETS
 from ..features.runs import TERMINAL
 from ..models import (
@@ -930,6 +931,87 @@ def router(ctx) -> APIRouter:
     @r.get("/agent/subagents")
     async def list_subagents():
         return ctx.subagents.list()
+
+    # ------------------------------------------------------------ Claude Code hosts
+
+    @r.get("/claude/hosts")
+    async def claude_hosts():
+        svc = ctx.claude_hosts
+        return {
+            "hosts": [{**h.public(), "available": svc.local_available()} if h.is_local else h.public()
+                      for h in svc.hosts()],
+            "busy": svc.busy_hosts(),
+            "cli_available": svc.local_available(),
+            "modes": list(PERMISSION_MODES),
+        }
+
+    @r.post("/claude/hosts")
+    async def upsert_claude_host(payload: dict = Body(...)):
+        try:
+            host = await ctx.claude_hosts.upsert(payload)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return host.public()
+
+    @r.delete("/claude/hosts/{host_id}")
+    async def delete_claude_host(host_id: str):
+        try:
+            await ctx.claude_hosts.remove(host_id)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"ok": True}
+
+    @r.post("/claude/hosts/{host_id}/check")
+    async def check_claude_host(host_id: str):
+        host = ctx.claude_hosts.host(host_id)
+        if host is None:
+            raise HTTPException(404, "host not found")
+        return {"host_id": host.id, **await ctx.claude_hosts.check(host)}
+
+    @r.post("/claude/run")
+    async def claude_run(payload: dict = Body(...)):
+        from ..agent.claude_tools import latest_claude_session, start_run
+
+        session_id = str(payload.get("session_id") or "").strip()
+        if not session_id:
+            raise HTTPException(400, "session_id required")
+        claude_session = payload.get("claude_session_id")
+        if not claude_session and payload.get("continue_chat", True):
+            claude_session = await latest_claude_session(ctx, session_id)
+        try:
+            run = await start_run(
+                ctx,
+                prompt=str(payload.get("prompt") or ""),
+                session_id=session_id,
+                host=payload.get("host"),
+                cwd=payload.get("cwd"),
+                claude_session_id=claude_session,
+                permission_mode=payload.get("permission_mode"),
+                allowed_tools=payload.get("allowed_tools"),
+                model=payload.get("model"),
+                effort=payload.get("effort"),
+                max_budget_usd=payload.get("max_budget_usd"),
+                timeout_s=payload.get("timeout_s"),
+            )
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(503, str(exc)) from exc
+        return {"run_id": run.id, "host": run.ref_id, "state": run.state}
+
+    @r.get("/claude/runs")
+    async def claude_runs(limit: int = 20):
+        rows = await ctx.db.fetchall(
+            "SELECT * FROM runs WHERE kind='claude' ORDER BY created_at DESC LIMIT ?",
+            (min(max(limit, 1), 100),),
+        )
+        from ..models import map_run
+
+        return [map_run(r).model_dump() for r in rows]
+
+    @r.post("/claude/runs/{run_id}/cancel")
+    async def claude_cancel_run(run_id: str):
+        return {"cancelled": await ctx.runs.cancel(run_id), "run_id": run_id}
 
     return r
 

@@ -85,7 +85,7 @@ export function ChatPane() {
   const sessionRuns = useMemo(
     () =>
       Object.values(liveRuns)
-        .filter((run) => run.sessionId === activeSessionId && run.kind === 'chat')
+        .filter((run) => run.sessionId === activeSessionId && (run.kind === 'chat' || run.kind === 'claude'))
         .sort((a, b) => a.startedAt - b.startedAt),
     [liveRuns, activeSessionId],
   )

@@ -192,7 +192,7 @@ class TaskUpdate(BaseModel):
 
 class Run(BaseModel):
     id: str
-    kind: Literal["chat", "task", "automation", "dream"]
+    kind: Literal["chat", "task", "automation", "dream", "claude"]
     ref_id: str | None = None
     session_id: str | None = None
     state: RunState = "queued"

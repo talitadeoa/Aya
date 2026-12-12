@@ -92,7 +92,7 @@ export interface Task {
 
 export interface Run {
   id: string
-  kind: 'chat' | 'task' | 'automation' | 'dream'
+  kind: 'chat' | 'task' | 'automation' | 'dream' | 'claude'
   ref_id: string | null
   session_id: string | null
   state: RunState
@@ -431,6 +431,24 @@ export interface PlanState {
   runId: string
   summary: string
   steps: PlanStep[]
+}
+
+export interface ClaudeHost {
+  id: string
+  name: string
+  transport: 'local' | 'ssh'
+  ssh_alias: string
+  cwd: string
+  claude_bin: string
+  permission_mode: string
+  allowed_tools: string[]
+  model: string
+  effort: string
+  max_budget_usd: number
+  timeout_s: number
+  enabled: boolean
+  local: boolean
+  available?: boolean
 }
 
 export interface LiveRun {

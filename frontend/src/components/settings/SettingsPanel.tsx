@@ -25,6 +25,7 @@ import {
   Plus,
   Send,
   SlidersHorizontal,
+  Terminal,
   Trash2,
   User,
   X,
@@ -48,6 +49,7 @@ import { IntegrationsTab } from './IntegrationsTab'
 import type { Lang, ThemeName } from '../../store/app'
 import { ProvidersTab } from './ProvidersTab'
 import { BackupTab } from './BackupTab'
+import { ClaudeCodeTab } from './ClaudeCodeTab'
 import './SettingsPanel.css'
 type TabKey =
   | 'profile'
@@ -57,6 +59,7 @@ type TabKey =
   | 'dreaming'
   | 'telegram'
   | 'integrations'
+  | 'claude'
   | 'skills'
   | 'subagents'
   | 'memory'
@@ -72,6 +75,7 @@ const TABS: Array<{ key: TabKey; icon: LucideIcon; labelKey: string }> = [
   { key: 'dreaming', icon: Moon, labelKey: 'settings.dreaming' },
   { key: 'telegram', icon: Send, labelKey: 'settings.telegram' },
   { key: 'integrations', icon: Cable, labelKey: 'settings.integrations' },
+  { key: 'claude', icon: Terminal, labelKey: 'settings.claude' },
   { key: 'skills', icon: BookOpen, labelKey: 'settings.skills' },
   { key: 'subagents', icon: Bot, labelKey: 'settings.subagents' },
   { key: 'memory', icon: Brain, labelKey: 'settings.memory' },
@@ -551,6 +555,7 @@ export function SettingsPanel() {
                     />
                   )}
                   {tab === 'integrations' && <IntegrationsTab />}
+                  {tab === 'claude' && <ClaudeCodeTab />}
                   {tab === 'skills' && (
                     <SkillsTab
                       skills={skillsList}
