@@ -480,6 +480,13 @@
   "expand.stopTask": "Interrompre la tâche",
   "expand.stop": "Arrêter",
   "expand.liveNow": "en cours",
+  "settings.memoryEnabled": "Utiliser la mémoire",
+  "settings.memoryEnabledHint": "Désactivée, Aya ne lit ni n’écrit dans le Second Brain.",
+  "settings.memoryOff": "La mémoire est désactivée",
+  "settings.memoryOffHint": "Activez « Utiliser la mémoire » pour modifier ces limites.",
+  "settings.dreamingMemoryOff": "Les rêves ne s’exécutent pas tant que la mémoire est désactivée.",
+  "memory.disabled": "La mémoire est désactivée dans les réglages.",
+  "settings.memoryWhere": "Les notes sont dans data/brain en Markdown — versionnables avec git.",
   "expand.effortLive": "Changer l’effort · s’applique à l’étape suivante",
   "expand.effortHint": "Effort de cette exécution",
   "runs.state.interrupted": "En pause"

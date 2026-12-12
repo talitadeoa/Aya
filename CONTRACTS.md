@@ -74,6 +74,9 @@ matching `api/*.py` module. `main.py` wires everything.
 - Usage: `GET /usage/summary?days=30`, `GET /usage/events?limit=`
 - Notifications: `GET /notifications`, `POST /notifications/{id}/read`,
   `POST /notifications/read-all`
+- Memory: `settings.memory.enabled` is a master switch (default on): when off,
+  `memory.context_for` injects nothing and writes/activity/reindex are refused
+  (`MemoryDisabled`). Settings tab "Memória" owns the toggle and the limits.
 - Voice: `GET /voice/config`, `POST /voice/stt` (multipart `file`),
   `POST /voice/tts` `{text, voice?}` → audio stream
 - Telegram: `GET /telegram/status`, `POST /telegram/start`, `POST /telegram/stop`

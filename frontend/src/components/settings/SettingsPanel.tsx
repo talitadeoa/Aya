@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   BookOpen,
   Bot,
+  Brain,
   Cable,
   Check,
   Compass,
@@ -58,6 +59,7 @@ type TabKey =
   | 'integrations'
   | 'skills'
   | 'subagents'
+  | 'memory'
   | 'dock'
   | 'backup'
   | 'advanced'
@@ -72,6 +74,7 @@ const TABS: Array<{ key: TabKey; icon: LucideIcon; labelKey: string }> = [
   { key: 'integrations', icon: Cable, labelKey: 'settings.integrations' },
   { key: 'skills', icon: BookOpen, labelKey: 'settings.skills' },
   { key: 'subagents', icon: Bot, labelKey: 'settings.subagents' },
+  { key: 'memory', icon: Brain, labelKey: 'settings.memory' },
   { key: 'dock', icon: LayoutGrid, labelKey: 'settings.dock' },
   { key: 'backup', icon: DatabaseBackup, labelKey: 'settings.backup' },
   { key: 'advanced', icon: SlidersHorizontal, labelKey: 'settings.advanced' },
@@ -558,6 +561,9 @@ export function SettingsPanel() {
                     />
                   )}
                   {tab === 'subagents' && <SubagentsTab subagents={subagents} loaded={bootstrapped} />}
+                  {tab === 'memory' && (
+                    <MemoryTab draft={current} saving={saving} onSave={save} setField={setField} />
+                  )}
                   {tab === 'dock' && <DockTab onSaved={flashSaved} />}
                   {tab === 'backup' && <BackupTab />}
                   {tab === 'advanced' && (
@@ -1124,6 +1130,7 @@ function DreamingTab({
 
   return (
     <Section title={t('dash:settings.dreaming')} hint={t('dash:settings.dreamingHint')}>
+      {!draft.memory.enabled && <p className="hint settings-memory-off">{t('dash:settings.dreamingMemoryOff')}</p>}
       <Toggle
         label={t('dash:settings.dreamingEnabled')}
         checked={dream.enabled}
@@ -1673,6 +1680,66 @@ function DockTab({ onSaved }: { onSaved: (status: SaveResult) => void }) {
 
 // ------------------------------------------------------------------ advanced
 
+function MemoryTab({
+  draft,
+  saving,
+  onSave,
+  setField,
+}: {
+  draft: SettingsState
+  saving: boolean
+  onSave: (patch: Record<string, unknown>) => Promise<boolean>
+  setField: <K extends keyof SettingsState>(key: K, value: SettingsState[K]) => void
+}) {
+  const { t } = useI18n()
+  return (
+    <>
+      <Section title={t('dash:settings.memory')} hint={t('dash:settings.memoryHint')}>
+        <Toggle
+          label={t('dash:settings.memoryEnabled')}
+          hint={t('dash:settings.memoryEnabledHint')}
+          checked={draft.memory.enabled !== false}
+          onChange={(enabled) => {
+            setField('memory', { ...draft.memory, enabled })
+            void onSave({ memory: { ...draft.memory, enabled } })
+          }}
+        />
+        {draft.memory.enabled === false ? (
+          <p className="hint settings-memory-off">{t('dash:settings.memoryOffHint')}</p>
+        ) : (
+          <div className="settings-grid">
+            <NumberField
+              label={t('dash:settings.recallLimit')}
+              value={draft.memory.recall_limit}
+              min={1}
+              max={50}
+              onChange={(recall_limit) => setField('memory', { ...draft.memory, recall_limit })}
+              onCommit={() => void onSave({ memory: draft.memory })}
+              hint={t('dash:settings.recallLimitHint')}
+            />
+            <NumberField
+              label={t('dash:settings.contextChars')}
+              value={draft.memory.context_chars}
+              min={2000}
+              max={200000}
+              step={1000}
+              onChange={(context_chars) => setField('memory', { ...draft.memory, context_chars })}
+              onCommit={() => void onSave({ memory: draft.memory })}
+              hint={t('dash:settings.contextCharsHint')}
+            />
+          </div>
+        )}
+        <p className="hint settings-memory-note">{t('dash:settings.memoryWhere')}</p>
+      </Section>
+      {saving && (
+        <p className="settings-footnote">
+          <span className="spinner" /> {t('common:status.saving')}
+        </p>
+      )}
+    </>
+  )
+}
+
 function AdvancedTab({
   draft,
   catalog,
@@ -1770,30 +1837,6 @@ function AdvancedTab({
             }}
           />
           <span className="hint">{t('dash:settings.workspaceHint')}</span>
-        </div>
-      </Section>
-
-      <Section title={t('dash:settings.memory')} hint={t('dash:settings.memoryHint')}>
-        <div className="settings-grid">
-          <NumberField
-            label={t('dash:settings.recallLimit')}
-            value={draft.memory.recall_limit}
-            min={1}
-            max={50}
-            onChange={(recall_limit) => setField('memory', { ...draft.memory, recall_limit })}
-            onCommit={() => void onSave({ memory: draft.memory })}
-            hint={t('dash:settings.recallLimitHint')}
-          />
-          <NumberField
-            label={t('dash:settings.contextChars')}
-            value={draft.memory.context_chars}
-            min={2000}
-            max={200000}
-            step={1000}
-            onChange={(context_chars) => setField('memory', { ...draft.memory, context_chars })}
-            onCommit={() => void onSave({ memory: draft.memory })}
-            hint={t('dash:settings.contextCharsHint')}
-          />
         </div>
       </Section>
 
