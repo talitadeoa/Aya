@@ -7,6 +7,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useApp, type NavSection } from '../../store/app'
 import { useI18n } from '../../i18n'
 import { OverviewPane } from './OverviewPane'
+import { PendingPane } from './PendingPane'
 import { ProjectsPane } from './ProjectsPane'
 import { AutomationsPane } from './AutomationsPane'
 import { MemoryPane } from './MemoryPane'
@@ -17,7 +18,7 @@ import { TaskThreadView, PendingFullView, TaskBoardView } from './FullScreen'
 import { AnimatePresence as AnimPresence } from 'framer-motion'
 import './Dashboard.css'
 
-const NAV_SECTIONS = new Set<string>(['overview', 'projects', 'automations', 'usage', 'memory'])
+const NAV_SECTIONS = new Set<string>(['overview', 'pending', 'projects', 'automations', 'usage', 'memory'])
 
 export function Dashboard() {
   const { t } = useI18n()
@@ -71,6 +72,8 @@ export function Dashboard() {
 
   const renderPane = () => {
     switch (pane) {
+      case 'pending':
+        return <PendingPane onOpenTask={(task) => setOpenTaskId(task.id)} />
       case 'projects':
         return (
           <ProjectsPane focusProjectId={focusProject} onFocusHandled={consumeProjectFocus} />
@@ -107,7 +110,7 @@ export function Dashboard() {
           <OverviewPane
             onOpenProject={openProject}
             onOpenDreams={openDreams}
-            onExpandPending={() => setExpanded('pending')}
+            onExpandPending={() => go('pending')}
             onExpandBoard={() => setExpanded('board')}
             onOpenAutomations={() => go('automations')}
             onOpenTask={(task) => setOpenTaskId(task.id)}

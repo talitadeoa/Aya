@@ -43,6 +43,7 @@
   "theme.aurora": "Aurora",
   "nav.main": "主导航",
   "nav.chat": "对话",
+  "nav.overview": "总览",
   "nav.pending": "待办",
   "nav.projects": "项目",
   "nav.automations": "自动化",

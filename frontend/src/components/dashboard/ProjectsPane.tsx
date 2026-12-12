@@ -110,7 +110,7 @@ export function ProjectsPane({ focusProjectId, onFocusHandled }: Props) {
     return map
   }, [tasks])
 
-  const [boardTab, setBoardTab] = useState<'active' | 'upcoming'>('active')
+  const [boardTab, setBoardTab] = useState<'all' | 'active' | 'upcoming'>('all')
   const projectHasActive = (projectId: string) =>
     (tasksFor.get(projectId) ?? []).some(
       (task) =>
@@ -123,6 +123,21 @@ export function ProjectsPane({ focusProjectId, onFocusHandled }: Props) {
   const upcomingProjects = projects.filter(
     (project) => !projectHasActive(project.id) || projectHasUpcoming(project.id),
   )
+  const shownProjects =
+    boardTab === 'active' ? activeProjects : boardTab === 'upcoming' ? upcomingProjects : projects
+
+  /** Tasks a group row lists for the current tab: live work, next up, or everything. */
+  const tasksForTab = (list: Task[]): Task[] => {
+    if (boardTab === 'active') {
+      return list.filter(
+        (task) =>
+          ['executing', 'planning', 'validating'].includes(task.run_status || '') ||
+          task.status === 'blocked',
+      )
+    }
+    if (boardTab === 'upcoming') return list.filter((task) => task.status === 'todo' && !task.run_status)
+    return list
+  }
 
   return (
     <div className="dash-pane projects-pane">
@@ -191,6 +206,15 @@ export function ProjectsPane({ focusProjectId, onFocusHandled }: Props) {
                 <div className="project-tabs" role="tablist">
                   <button
                     role="tab"
+                    aria-selected={boardTab === 'all'}
+                    className={`project-tab ${boardTab === 'all' ? 'active' : ''}`}
+                    onClick={() => setBoardTab('all')}
+                  >
+                    {t('dash:expand.all')}
+                    <span className="tag-count">{projects.length}</span>
+                  </button>
+                  <button
+                    role="tab"
                     aria-selected={boardTab === 'active'}
                     className={`project-tab ${boardTab === 'active' ? 'active' : ''}`}
                     onClick={() => setBoardTab('active')}
@@ -209,21 +233,22 @@ export function ProjectsPane({ focusProjectId, onFocusHandled }: Props) {
                   </button>
                 </div>
               <div className="project-groups">
-                {(boardTab === 'active' ? activeProjects : upcomingProjects).map((project) => {
+                {shownProjects.length === 0 && (
+                  <div className="empty empty-card">
+                    <FolderKanban size={22} aria-hidden />
+                    <p>
+                      {boardTab === 'active' ? t('dash:expand.noneActive') : t('dash:expand.noneUpcoming')}
+                    </p>
+                  </div>
+                )}
+                {shownProjects.map((project) => {
                   const list = tasksFor.get(project.id) ?? []
                   const done = list.filter((task) => task.status === 'done').length
                   const total = list.length || project.progress?.total || 0
                   const doneCount = list.length ? done : project.progress?.done ?? 0
                   const open = list.filter((task) => OPEN_STATUSES.has(task.status)).length
                   const ratio = total > 0 ? Math.min(1, doneCount / total) : 0
-                  const activeList = list.filter((task) =>
-                    ['executing', 'planning', 'validating'].includes(task.run_status || '') ||
-                    task.status === 'blocked',
-                  )
-                  const nextList = list.filter(
-                    (task) => task.status === 'todo' && !task.run_status,
-                  )
-                  const visibleList = boardTab === 'active' ? activeList : nextList
+                  const visibleList = tasksForTab(list)
                   return (
                     <details key={project.id} className="project-group" open={visibleList.length > 0}>
                       <summary className="project-group-summary">

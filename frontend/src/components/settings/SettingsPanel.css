@@ -1267,3 +1267,96 @@
   .model-menu-pop { left: 0; right: 0; width: auto; }
   .model-menu-pop.up { left: 0; right: 0; }
 }
+
+/* ------------------------------------------------------------------ dock */
+.dock-settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dock-settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 4px;
+  border-radius: var(--radius-sm);
+}
+.dock-settings-row:hover {
+  background: var(--bg-hover);
+}
+.dock-settings-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--accent-text);
+  transition: color var(--duration-fast), border-color var(--duration-fast), opacity var(--duration-fast);
+}
+.dock-settings-icon[data-hidden] {
+  color: var(--text-muted);
+  border-color: transparent;
+  opacity: 0.6;
+}
+.dock-settings-toggle {
+  flex: 1;
+  min-width: 0;
+  padding-right: 4px;
+}
+.dock-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 12px;
+  margin-top: 6px;
+  border-top: 1px solid var(--border);
+}
+
+/* Memory tab: a short note under the limits, and the off-state hint. */
+.settings-memory-note {
+  margin-top: 10px;
+}
+.settings-memory-off {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+/* ------------------------------------------------ Claude Code hosts tab */
+
+.claude-tab .integration-card { align-items: center; }
+.claude-tab .integrations-econ-note.warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.claude-tab .integration-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  margin-bottom: 12px;
+}
+.claude-tab .integration-form .field > label {
+  display: block;
+  margin-bottom: 5px;
+}
+.claude-tab .integration-form .input,
+.claude-tab .integration-form select {
+  width: 100%;
+}
+.claude-tab .integration-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+.claude-tab .spin {
+  animation: spin 0.8s linear infinite;
+}
