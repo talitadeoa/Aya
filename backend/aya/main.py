@@ -299,12 +299,17 @@ async def _handle_ws_message(ctx: AppContext, message: dict, ws: WebSocket) -> N
             if await ctx.sessions.get(session_id) is None:
                 await error("session not found")
                 return
-            run, _queue = await ctx.runtime.start_chat_run(
-                session_id=session_id,
-                text=text,
-                effort=payload.get("effort", "medium"),
-                project_id=payload.get("project_id"),
-            )
+            try:
+                run, _queue = await ctx.runtime.start_chat_run(
+                    session_id=session_id,
+                    text=text,
+                    effort=payload.get("effort", "medium"),
+                    project_id=payload.get("project_id"),
+                )
+            except Exception as exc:  # noqa: BLE001 - surface why the send failed
+                log.exception("chat.send failed")
+                await error(f"could not start the run: {exc}")
+                return
             await ws.send_json(
                 {
                     "type": "run.started",

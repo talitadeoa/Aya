@@ -21,6 +21,7 @@ import abc
 import asyncio
 import json
 import logging
+import os
 import time
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
@@ -498,6 +499,11 @@ class OpenAICompatProvider(Provider):
 
 # ------------------------------------------------------------------ Mock
 
+# Optional pacing for the mock provider (tests/demo only). Set
+# AYA_MOCK_DELAY_MS to keep an execution visibly live.
+_MOCK_DELAY = float(os.environ.get("AYA_MOCK_DELAY_MS", "0") or 0) / 1000.0
+
+
 class MockProvider(Provider):
     """Deterministic provider for tests and offline demos (never auto-selected)."""
 
@@ -509,6 +515,10 @@ class MockProvider(Provider):
         return any(str(v).startswith("mock:") for v in models.values())
 
     async def complete(self, req: LLMRequest) -> AsyncIterator[dict[str, Any]]:
+        if _MOCK_DELAY:
+            # Test/demo knob: keep a run visibly "executing" long enough to
+            # inspect live reasoning and exercise interruption.
+            await asyncio.sleep(_MOCK_DELAY)
         last = req.messages[-1]["content"] if req.messages else ""
         if isinstance(last, list):
             prompt = "\n".join(

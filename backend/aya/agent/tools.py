@@ -1177,8 +1177,10 @@ async def search_files(args: dict, tctx: ToolContext):
 
 @tool(
     "run_command",
-    "Run a shell command in the project workspace with a timeout. Use for builds, tests, "
-    "formatters and git within the workspace. Keep commands non-interactive.",
+    "Run a shell command in a workspace with a timeout. Use for builds, tests, "
+    "formatters and git within the workspace. Keep commands non-interactive. "
+    "`workspace='self'` runs in Aya's own source repo (from the repo root); the "
+    "default runs in the active project's workspace, NOT in the Aya repo.",
     schema(
         {
             "command": {"type": "string"},
