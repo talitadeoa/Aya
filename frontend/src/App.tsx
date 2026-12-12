@@ -74,8 +74,50 @@ export default function App() {
         header={<HeaderBar />}
         chat={<ChatPane />}
         dashboard={<Dashboard />}
-        overlays={settingsOpen ? <SettingsPanel /> : null}
+        overlays={
+          <>
+            {settingsOpen && <SettingsPanel />}
+            <OverlayPane />
+          </>
+        }
+        renderDashboard={(pane) => <Dashboard paneOverride={pane} />}
       />
     </I18nProvider>
+  )
+}
+
+/** Header-opened panes (notifications, skills) that have no dashboard to host
+    them — e.g. while split view already mounts its own panes. */
+function OverlayPane() {
+  const { t } = useI18n()
+  const pane = useApp((s) => s.overlayPane)
+  const openOverlayPane = useApp((s) => s.openOverlayPane)
+  if (!pane) return null
+  const label = pane === 'skills' ? t('dash:nav.skills') : t('common:nav.notifications')
+  return (
+    <div className="overlay-sheet" role="dialog" aria-modal="true" aria-label={label}>
+      <button
+        type="button"
+        className="overlay-sheet-backdrop"
+        onClick={() => openOverlayPane(null)}
+        aria-label={t('common:action.close')}
+      />
+      <div className="overlay-sheet-panel" data-pane={pane}>
+        <div className="overlay-sheet-head">
+          <span>{label}</span>
+          <button
+            type="button"
+            className="overlay-sheet-close"
+            onClick={() => openOverlayPane(null)}
+            aria-label={t('common:action.close')}
+          >
+            ✕
+          </button>
+        </div>
+        <div className="overlay-sheet-body">
+          <Dashboard paneOverride={pane} onNavigate={() => openOverlayPane(null)} />
+        </div>
+      </div>
+    </div>
   )
 }

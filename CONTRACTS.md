@@ -160,12 +160,21 @@ Tool context carries `ctx`, `session_id`, `run_id`, `project_id`, `effort`.
 - Design tokens in `src/styles/theme.css` via CSS variables; themes
   `aya` (default dark), `dawn` (light), `noir`, `aurora`. Accent gradient
   `--accent-1/--accent-2`. GSAP animations respect `prefers-reduced-motion`.
-- Layout: liquid-glass vertical dock (left, desktop) with Chat, Pendências,
-  Projetos, Automações, Contabilidade, Second Brain; utility cluster top-right
-  (split view, language, theme, notifications, settings). Single screen shows the
-  dock's selection; Split view pins chat left + selected view right (resizable,
-  `SplitPane`). Mobile (<900px): floating glass bottom bar with Chat, Pendências,
-  Projetos, Automações + "Mais" sheet (Contabilidade, Second Brain).
+- Layout: liquid-glass vertical dock (left, desktop) with Chat, Visão geral,
+  Pendências, Projetos, Automações, Contabilidade, Second Brain; utility cluster
+  top-right (split view, language, theme, notifications, settings). Single screen
+  shows the dock's selection. Split view shows **two freely chosen sections**
+  side by side (any combination, either side can be Chat or a workspace pane;
+  each side has its own picker, `SplitPane` is resizable and persists its ratio).
+  The dock is customizable in Settings → Dock (`settings.dock.hidden`): a hidden
+  section leaves the dock only — every screen stays reachable (dock editor,
+  mobile "Mais" sheet, split pickers). Mobile (<900px): floating glass bottom bar with up to
+  five visible destinations — with five chosen sections the bar is full and has
+  no "Mais" button (the fifth slot is a real section, never an overflow control);
+  "Mais" appears only when a sixth has to live behind it. Pendências is a four-column kanban (Pra fazer / Fazendo /
+  Precisa de você / Pronto) mapped onto `tasks.status` (`todo` / `in_progress` /
+  `blocked` / `done`) with drag-and-drop plus a keyboard/tap fallback; Visão
+  geral is the consolidated dashboard.
   Glass material lives in `base.css` (`.glass`, `.glass-control`, `.glass-tip`)
   with per-theme tokens `--glass-*` in `theme.css`.
 

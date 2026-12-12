@@ -1,5 +1,6 @@
 // Draggable vertical split with keyboard + persistent ratio. Below `mobileBreak`
-// (managed by the parent via CSS) children stack instead.
+// (managed by the parent via CSS) children stack instead. The shell passes a
+// `storageKey` per section pair, so each layout remembers its own ratio.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
@@ -13,6 +14,13 @@ interface Props {
   defaultRatio?: number
 }
 
+/** Ratio is stored as a 0–1 fraction under `aya.split.ratio.<layout>`. */
+function readRatio(key: string, fallback: number): number {
+  if (typeof localStorage === 'undefined') return fallback
+  const parsed = Number(localStorage.getItem(key))
+  return Number.isFinite(parsed) && parsed > 0 && parsed < 1 ? parsed : fallback
+}
+
 export function SplitPane({
   left,
   right,
@@ -22,11 +30,12 @@ export function SplitPane({
   defaultRatio = 0.46,
 }: Props) {
   const { t } = useI18n()
+  const ratioKey = `aya.split.ratio.${storageKey}`
   const containerRef = useRef<HTMLDivElement>(null)
   const [ratio, setRatio] = useState<number>(() => {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(storageKey) : null
-    const parsed = raw ? Number(raw) : NaN
-    return Number.isFinite(parsed) && parsed >= minRatio && parsed <= maxRatio ? parsed : defaultRatio
+    const stored = readRatio(ratioKey, defaultRatio)
+    // A stored ratio outside this layout's bounds is clamped, not discarded.
+    return Math.min(maxRatio, Math.max(minRatio, stored))
   })
   const dragging = useRef(false)
   const [isDragging, setIsDragging] = useState(false)
@@ -36,11 +45,23 @@ export function SplitPane({
     [minRatio, maxRatio],
   )
 
+  const persist = useCallback(
+    (value: number) => {
+      try {
+        localStorage.setItem(ratioKey, String(value))
+      } catch {
+        /* storage unavailable (private mode) — ratio stays in memory */
+      }
+    },
+    [ratioKey],
+  )
+
   const onPointerDown = (event: React.PointerEvent) => {
-    event.preventDefault()
+    // Keep the default so the grip receives focus and keyboard users continue.
+    if (event.pointerType === 'mouse') event.preventDefault()
     dragging.current = true
     setIsDragging(true)
-    ;(event.target as HTMLElement).setPointerCapture(event.pointerId)
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
     document.body.style.cursor = 'col-resize'
     document.body.style.userSelect = 'none'
   }
@@ -49,6 +70,7 @@ export function SplitPane({
     const move = (event: PointerEvent) => {
       if (!dragging.current || !containerRef.current) return
       const rect = containerRef.current.getBoundingClientRect()
+      if (rect.width === 0) return
       setRatio(clamp((event.clientX - rect.left) / rect.width))
     }
     const up = () => {
@@ -58,17 +80,19 @@ export function SplitPane({
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
       setRatio((value) => {
-        localStorage.setItem(storageKey, String(value))
+        persist(value)
         return value
       })
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
     return () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
     }
-  }, [clamp, storageKey])
+  }, [clamp, persist])
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     let next: number | null = null
@@ -79,7 +103,7 @@ export function SplitPane({
     if (next !== null) {
       event.preventDefault()
       setRatio(next)
-      localStorage.setItem(storageKey, String(next))
+      persist(next)
     }
   }
 
@@ -99,12 +123,17 @@ export function SplitPane({
         onPointerDown={onPointerDown}
         onKeyDown={onKeyDown}
         title={t('common:split.resize')}
+        aria-label={t('common:split.resize')}
         onDoubleClick={() => {
           setRatio(defaultRatio)
-          localStorage.setItem(storageKey, String(defaultRatio))
+          persist(defaultRatio)
         }}
       >
-        <span className="split-grip" />
+        <span className="split-grip" aria-hidden>
+          <i />
+          <i />
+          <i />
+        </span>
       </div>
       <div className="split-pane right" style={{ flexBasis: `${(1 - ratio) * 100}%` }}>
         {right}

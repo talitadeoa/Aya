@@ -20,9 +20,18 @@ import './Dashboard.css'
 
 const NAV_SECTIONS = new Set<string>(['overview', 'pending', 'projects', 'automations', 'usage', 'memory'])
 
-export function Dashboard() {
+interface DashboardProps {
+  /** Fix this instance to one pane (split view); falls back to `rightPane`. */
+  paneOverride?: string
+  /** Report in-pane navigation so a split side keeps its own destination. */
+  onNavigate?: (pane: string) => void
+}
+
+export function Dashboard(props: DashboardProps) {
+  const { paneOverride, onNavigate } = props
   const { t } = useI18n()
-  const pane = useApp((s) => s.rightPane)
+  const storePane = useApp((s) => s.rightPane)
+  const pane = paneOverride ?? storePane
   const setRightPane = useApp((s) => s.setRightPane)
   const goNav = useApp((s) => s.goNav)
   const reduceMotion = useReducedMotion()
@@ -44,8 +53,9 @@ export function Dashboard() {
       // Keep the dock in sync when jumping to a primary destination.
       if (NAV_SECTIONS.has(next)) goNav(next as NavSection)
       else setRightPane(next)
+      onNavigate?.(next)
     },
-    [goNav, setRightPane],
+    [goNav, setRightPane, onNavigate],
   )
 
   const openProject = useCallback(
@@ -53,15 +63,17 @@ export function Dashboard() {
       setFocusDreams(false)
       setFocusProject(projectId)
       setRightPane('projects')
+      onNavigate?.('projects')
     },
-    [setRightPane],
+    [setRightPane, onNavigate],
   )
 
   const openDreams = useCallback(() => {
     setFocusProject(null)
     setFocusDreams(true)
     setRightPane('memory')
-  }, [setRightPane])
+    onNavigate?.('memory')
+  }, [setRightPane, onNavigate])
 
   const consumeProjectFocus = useCallback(() => setFocusProject(null), [])
   const consumeDreamFocus = useCallback(() => setFocusDreams(false), [])
