@@ -27,5 +27,21 @@
   "translating": "翻译中…",
   "showTranslation": "查看原文",
   "interrupted": "回答已中断",
-  "resume": "从断点继续"
+  "voice.requesting": "正在请求麦克风…",
+  "voice.transcribing": "正在转写…",
+  "voice.stop": "停止聆听",
+  "voice.retry": "重试",
+  "voice.noReply": "这次没有回答。可以再说一次。",
+  "voice.notHeard": "没有听清。请再说一次。",
+  "voice.error.title": "语音不可用",
+  "voice.error.denied": "麦克风被阻止。请在浏览器权限中允许访问后重试。",
+  "voice.error.noDevice": "未找到麦克风。请连接后重试。",
+  "voice.error.insecure": "麦克风需要安全连接（HTTPS）或 localhost。",
+  "voice.error.busy": "麦克风正被其他应用占用。请关闭后重试。",
+  "voice.error.generic": "无法访问麦克风。请重试。",
+  "voice.error.stt": "无法转写音频。可以再说一次吗？",
+  "voice.error.network": "转写需要网络连接。请检查网络后重试。",
+  "voice.error.reply": "无法完成回答。请重试。",
+  "resume": "从断点继续",
+  "voice.error.promptTimeout": "麦克风没有响应。请检查浏览器和系统权限后重试。"
 }

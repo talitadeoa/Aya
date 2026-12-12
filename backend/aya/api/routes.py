@@ -778,6 +778,8 @@ def router(ctx) -> APIRouter:
         if upload is None:
             raise HTTPException(400, "file required")
         data = await upload.read()
+        if not data:
+            raise HTTPException(400, "empty audio")
         try:
             return await ctx.voice.stt(data, getattr(upload, "filename", "audio.webm") or "audio.webm")
         except Exception as exc:

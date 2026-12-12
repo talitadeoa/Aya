@@ -526,5 +526,8 @@
   "claude.advanced": "Advanced",
   "claude.bin": "Claude binary",
   "usage.kind.claude": "Claude Code",
-  "runs.state.interrupted": "Paused"
+  "runs.state.interrupted": "Paused",
+  "settings.localModel": "Local model",
+  "settings.localModelHint": "Bigger = more accurate and slower. small is the balance.",
+  "settings.voiceLocalReady": "Local voice: no key"
 }

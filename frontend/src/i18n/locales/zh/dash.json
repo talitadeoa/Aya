@@ -526,5 +526,8 @@
   "claude.advanced": "高级",
   "claude.bin": "Claude 可执行文件",
   "usage.kind.claude": "Claude Code",
-  "runs.state.interrupted": "已暂停"
+  "runs.state.interrupted": "已暂停",
+  "settings.localModel": "本地模型",
+  "settings.localModelHint": "越大越准确也越慢。small 是平衡点。",
+  "settings.voiceLocalReady": "本地语音：无需密钥"
 }

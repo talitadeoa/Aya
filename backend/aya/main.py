@@ -97,6 +97,12 @@ async def wire(ctx: AppContext) -> AppContext:
     ctx.backup = BackupService(ctx)
     ctx.runtime = AgentRuntime(ctx)
     ctx.scheduler = Scheduler(ctx)
+    # Load the local STT model in the background: the first utterance should
+    # not pay for a cold load, and nothing may block startup for it.
+    try:
+        ctx.voice.start_warmup()
+    except Exception:
+        log.exception("voice warmup could not start")
 
     await ctx.projects.load_cache()
     # Boot recovery: a process that stopped mid-run left tasks marked
