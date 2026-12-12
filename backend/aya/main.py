@@ -29,6 +29,7 @@ from .db import Database
 from .events import EventBus
 from .features.automations import AutomationService
 from .features.backup import BackupService
+from .features.claude_hosts import ClaudeHostService
 from .features.dreaming import DreamingService
 from .features.github import GitHubService
 from .features.integrations import IntegrationService
@@ -38,7 +39,7 @@ from .features.onboarding import OnboardingService
 from .features.proactivity import ProactivityService
 from .features.projects import ProjectService
 from .features.providers import ProviderService
-from .features.runs import RunService
+from .features.runs import RunService, TERMINAL
 from .features.scheduler import Scheduler
 from .features.selfedit import SelfEditService
 from .features.sessions import SessionService
@@ -92,6 +93,7 @@ async def wire(ctx: AppContext) -> AppContext:
     ctx.selfedit = SelfEditService(ctx)
     ctx.github = GitHubService(ctx)
     ctx.integrations = IntegrationService(ctx)
+    ctx.claude_hosts = ClaudeHostService(ctx)
     ctx.backup = BackupService(ctx)
     ctx.runtime = AgentRuntime(ctx)
     ctx.scheduler = Scheduler(ctx)
@@ -193,6 +195,9 @@ def build_app(config: Config | None = None) -> FastAPI:
         await ctx.scheduler.stop()
         await ctx.telegram.stop()
         await ctx.integrations.disconnect_all()
+        if ctx.claude_hosts is not None:
+            for host_id in ctx.claude_hosts.busy_hosts():
+                await ctx.claude_hosts.cancel(host_id)
         await ctx.db.close()
 
     app = FastAPI(title="Aya", version=__version__, lifespan=lifespan)

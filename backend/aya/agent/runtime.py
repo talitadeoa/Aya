@@ -24,6 +24,7 @@ from typing import Any
 from ..config import STEP_HARD_CAP
 from ..llm.providers import LLMResult
 from ..models import SessionCreate, Task, TaskRunStatus, now_iso
+from . import claude_tools as claude_tools_mod  # noqa: F401  (registers claude tools)
 from . import tools as tools_mod
 from .prompt import build_live_context, build_system_prompt
 

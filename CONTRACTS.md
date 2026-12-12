@@ -88,6 +88,25 @@ matching `api/*.py` module. `main.py` wires everything.
   `list_mcp_servers`, `connect_mcp_server`, `remove_mcp_server`. Servers are
   lazy: an enabled server's allow-listed tools reach the prompt cold and the
   client starts on first call. Changes publish `integration.updated`.
+- Claude Code hosts (`features/claude_hosts.py`): Aya drives Claude Code
+  headlessly. `GET/POST /claude/hosts`, `DELETE /claude/hosts/{id}`,
+  `POST /claude/hosts/{id}/check`, `POST /claude/run` `{session_id, prompt,
+  host?, cwd?, permission_mode?, allowed_tools?, model?, effort?,
+  max_budget_usd?, timeout_s?, claude_session_id?}` → `{run_id}`, `GET
+  /claude/runs?limit=`, `POST /claude/runs/{id}/cancel`. Agent tools:
+  `claude_list_hosts`, `claude_run`, `claude_status`, `claude_cancel`.
+  Hosts live in the `claude_hosts` settings key (installation state; the
+  built-in first host is this machine). Every execution is a `Run` with
+  `kind="claude"` and `ref_id=<host id>`, streaming `message.delta` +
+  `run.tool`, notifying on completion, and recording the CLI's reported cost
+  as a `usage_events` row (`provider='claude-code'`, `kind='claude'`). The
+  Claude Code `session_id` is kept as a hidden `system` message in the chat so
+  a follow-up resumes it. Transport is `local` (subprocess) or `ssh`
+  (`ssh -o BatchMode=yes <alias> 'cd <cwd> && claude ...'`); remote auth needs
+  `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`.
+  Invocation is `claude -p PROMPT --output-format stream-json --verbose`
+  (`--bg` cannot be combined with `-p`; `claude mcp serve` exposes tools, it
+  does not accept a prompt).
 - Self-edit: `GET /selfedit/status`, `POST /selfedit/{begin,validate,publish,rollback}`
   (see `AUTO_EDIT_CONTRACT.md`; agent tools: `self_edit_*`, file tools accept
   `workspace:"self"`; reserved project `p_self` points at `config.repo_root`)
