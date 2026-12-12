@@ -7,11 +7,6 @@
   "plan": "Plano",
   "tools": "Ferramentas",
   "empty.title": "Oi, {name}. O que vamos fazer hoje?",
-  "empty.subtitle": "Peça um projeto, uma tarefa, uma automação ou uma execução. A Aya altera o painel de verdade.",
-  "empty.suggest1": "Crie um projeto para meu gerador de música",
-  "empty.suggest2": "Adicione uma tarefa para implementar melodias procedurais",
-  "empty.suggest3": "Quais são minhas prioridades hoje?",
-  "empty.suggest4": "Monitore este repositório semanalmente",
   "voice.toggle": "Modo de voz",
   "voice.listening": "Ouvindo…",
   "voice.processing": "Processando…",
@@ -23,7 +18,6 @@
   "voice.noProviders": "Configure um provedor de voz em Configurações",
   "attach": "Anexar",
   "token.usage": "{tokens} tokens · {cost}",
-  "effort.label": "Esforço",
   "project.label": "Projeto",
   "project.none": "Sem projeto",
   "retry": "Tentar novamente",
@@ -32,5 +26,6 @@
   "translate": "Traduzir",
   "translating": "Traduzindo…",
   "showTranslation": "Ver original",
-  "interrupted": "Resposta interrompida"
+  "interrupted": "Resposta interrompida",
+  "resume": "Continuar de onde parei"
 }

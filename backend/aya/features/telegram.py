@@ -173,9 +173,20 @@ class TelegramService:
 
         session_id = await self._session_for(chat_id)
         try:
-            _run, queue = await self.ctx.runtime.start_chat_run(
-                session_id=session_id, text=text, effort="medium"
-            )
+            if text.strip().lower() in ("/resume", "continuar", "continue"):
+                # Continue the last interrupted turn from this chat, if any.
+                last = await self._last_interrupted(session_id)
+                if last is None:
+                    await self.send(chat_id, "Nada para retomar nesta conversa.")
+                    return
+                _run, queue = await self.ctx.runtime.start_chat_run(
+                    session_id=session_id, text="Continue de onde parou.",
+                    effort=last.effort, resume_run_id=last.id,
+                )
+            else:
+                _run, queue = await self.ctx.runtime.start_chat_run(
+                    session_id=session_id, text=text, effort="medium"
+                )
             answer = await self._collect(queue)
         except Exception as exc:
             log.exception("telegram agent turn failed")
@@ -202,6 +213,16 @@ class TelegramService:
             elif kind == "done" or (kind in ("run.completed",) and event["payload"].get("error")):
                 break
         return "".join(chunks)
+
+    async def _last_interrupted(self, session_id: str):
+        """The most recent interrupted run in this chat, if it is still the
+        latest run — resuming an old one would replay stale work."""
+        runs = await self.ctx.runs.list(limit=1)
+        for run in runs:
+            if run.session_id != session_id:
+                return None
+            return run if run.state == "interrupted" else None
+        return None
 
     async def _download(self, token: str, file_id: str) -> bytes:
         async with httpx.AsyncClient(timeout=60) as client:

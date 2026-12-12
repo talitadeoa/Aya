@@ -7,11 +7,6 @@
   "plan": "Plan",
   "tools": "Outils",
   "empty.title": "Salut, {name}. Qu'est-ce qu'on fait aujourd'hui ?",
-  "empty.subtitle": "Demandez un projet, une tâche, une automatisation ou une exécution. Aya modifie vraiment le tableau de bord.",
-  "empty.suggest1": "Crée un projet pour mon générateur de musique",
-  "empty.suggest2": "Ajoute une tâche pour implémenter des mélodies procédurales",
-  "empty.suggest3": "Quelles sont mes priorités aujourd'hui ?",
-  "empty.suggest4": "Surveille ce dépôt chaque semaine",
   "voice.toggle": "Mode vocal",
   "voice.listening": "Écoute…",
   "voice.processing": "Traitement…",
@@ -23,7 +18,6 @@
   "voice.noProviders": "Configurez un fournisseur vocal dans les Paramètres",
   "attach": "Joindre",
   "token.usage": "{tokens} tokens · {cost}",
-  "effort.label": "Effort",
   "project.label": "Projet",
   "project.none": "Sans projet",
   "retry": "Réessayer",
@@ -32,5 +26,6 @@
   "translate": "Traduire",
   "translating": "Traduction…",
   "showTranslation": "Voir l'original",
-  "interrupted": "Réponse interrompue"
+  "interrupted": "Réponse interrompue",
+  "resume": "Continuer où j'en étais"
 }

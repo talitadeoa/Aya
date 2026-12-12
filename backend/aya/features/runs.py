@@ -17,7 +17,12 @@ from ..models import Run, dumps, loads, map_run, new_id, now_iso
 
 log = logging.getLogger("aya.runs")
 
-TERMINAL = {"completed", "failed", "cancelled"}
+TERMINAL = frozenset({"completed", "failed", "cancelled", "interrupted"})
+TERMINAL_EFFORTS = {"low", "medium", "high", "xhigh"}
+
+# SQL fragment built from the single source above, so no module re-lists the
+# terminal states by hand.
+TERMINAL_SQL = "(" + ", ".join(f"'{state}'" for state in sorted(TERMINAL)) + ")"
 
 
 class RunService:
@@ -26,6 +31,10 @@ class RunService:
         self.bus = bus
         self._tasks: dict[str, asyncio.Task] = {}
         self._loops: dict[str, Any] = {}
+        self._task_ids: dict[str, str] = {}
+        # Run ids the user (or the watchdog) asked to stop. A cancel is sticky
+        # so a runner that swallows the interruption cannot report "completed".
+        self._cancelled: set[str] = set()
 
     async def get(self, run_id: str) -> Run | None:
         row = await self.db.fetchone("SELECT * FROM runs WHERE id=?", (run_id,))
@@ -34,7 +43,7 @@ class RunService:
     async def list(self, *, active_only: bool = False, limit: int = 50) -> list[Run]:
         sql = "SELECT * FROM runs"
         if active_only:
-            sql += " WHERE state NOT IN ('completed','failed','cancelled')"
+            sql += f" WHERE state NOT IN {TERMINAL_SQL}"
         sql += " ORDER BY created_at DESC LIMIT ?"
         return [map_run(r) for r in await self.db.fetchall(sql, (limit,))]
 
@@ -86,14 +95,25 @@ class RunService:
         handle = RunHandle(self, run)
         task = asyncio.create_task(self._supervise(handle, runner), name=f"run:{run.id}")
         self._tasks[run.id] = task
-        task.add_done_callback(lambda _t: (self._tasks.pop(run.id, None), self._loops.pop(run.id, None)))
+        task.add_done_callback(
+            lambda _t: (
+                self._tasks.pop(run.id, None),
+                self._loops.pop(run.id, None),
+                self._cancelled.discard(run.id),
+            )
+        )
         return run
 
     async def _supervise(self, handle: RunHandle, runner) -> None:
         try:
             await handle.set_state("executing")
             result = await runner(handle)
-            await handle.finish("completed", result=result)
+            # The runner may have swallowed a stop (e.g. a provider that ends
+            # its stream instead of raising). Honour the sticky cancel.
+            await handle.finish(
+                "cancelled" if self.was_cancelled(handle.run.id) else "completed",
+                result=result,
+            )
         except asyncio.CancelledError:
             await handle.finish("cancelled")
         except Exception as exc:
@@ -103,7 +123,72 @@ class RunService:
     def register_loop(self, run_id: str, loop) -> None:
         self._loops[run_id] = loop
 
+    async def set_effort(self, run_id: str, effort: str) -> bool:
+        """Change the effort of a live run; applied on the next model call.
+
+        Effort only governs how deeply the model reasons — it never changes the
+        step budget or any other brake, so this cannot shrink (or extend) the
+        work a run is allowed to do.
+        """
+        if effort not in TERMINAL_EFFORTS:
+            raise ValueError("invalid effort")
+        await self.db.execute(
+            "UPDATE runs SET effort=?, updated_at=? WHERE id=?", (effort, now_iso(), run_id)
+        )
+        row = await self.db.fetchone("SELECT ref_id, kind FROM runs WHERE id=?", (run_id,))
+        loop = self._loops.get(run_id)
+        if loop is not None:
+            # Keep the in-memory handle (which the loop reads) in sync too.
+            try:
+                loop.handle.run.effort = effort
+            except AttributeError:
+                pass
+        self.bus.publish(
+            "run.effort",
+            {"run_id": run_id, "effort": effort,
+             "task_id": row["ref_id"] if row and row["kind"] == "task" else None},
+        )
+        return loop is not None
+
+    def register_task(self, run_id: str, task_id: str) -> None:
+        """Remember which task a run belongs to, for the interrupt endpoint."""
+        self._task_ids[run_id] = task_id
+
+    def task_for(self, run_id: str) -> str | None:
+        return self._task_ids.get(run_id)
+
+    def live_run_ids(self) -> set[str]:
+        """Run ids actually executing in this process (in-memory asyncio task)."""
+        live: set[str] = set()
+        for run_id, task in self._tasks.items():
+            if task.done() or task.cancelled() or task.cancelling():
+                continue
+            live.add(run_id)
+        return live
+
+    def live_run_for_task(self, task_id: str) -> str | None:
+        for run_id, ref in self._task_ids.items():
+            if ref != task_id:
+                continue
+            loop = self._loops.get(run_id)
+            if loop is not None and getattr(loop, "_cancelled", False):
+                continue  # cancelled: the supervisor is finalising it
+            task = self._tasks.get(run_id)
+            if task is not None:
+                # `cancelling()` covers the window between cancel() and the
+                # task actually stopping — it is no longer a live executor.
+                if task.done() or task.cancelled() or task.cancelling():
+                    continue
+                return run_id
+            if loop is not None and not getattr(loop, "_finished", False):
+                return run_id
+        return None
+
     async def cancel(self, run_id: str) -> bool:
+        run = await self.get(run_id)
+        if run is not None and run.state in TERMINAL:
+            return False
+        self._cancelled.add(run_id)
         loop = self._loops.get(run_id)
         if loop is not None:
             loop.cancel()
@@ -118,7 +203,13 @@ class RunService:
             return True
         return False
 
+    def was_cancelled(self, run_id: str) -> bool:
+        return run_id in self._cancelled
+
     async def set_state(self, run_id: str, state: str, *, error: str | None = None) -> None:
+        if state in TERMINAL and self.was_cancelled(run_id):
+            # A cancelled run stays cancelled, whoever reports last.
+            state = "cancelled"
         await self.db.execute(
             "UPDATE runs SET state=?, error=COALESCE(?, error), updated_at=? WHERE id=?",
             (state, error, now_iso(), run_id),
@@ -165,6 +256,7 @@ class RunHandle:
         self.cancelled = False
         self.usage: dict[str, Any] = {}
         self.result_text: str | None = None
+        self.finished = False
 
     @property
     def id(self) -> str:
@@ -202,6 +294,17 @@ class RunHandle:
         return await self.svc.load_history(self.id)
 
     async def finish(self, state: str, *, result: str | None = None, error: str | None = None) -> None:
+        # A sticky cancel wins over any later terminal report: a stopped run
+        # must never be persisted (or announced) as "completed".
+        if state != "cancelled" and self.svc.was_cancelled(self.id):
+            state = "cancelled"
+        # The runner finalises an explicit verdict (cancelled, interrupted, or
+        # failed with no output); `_supervise` then reports a generic
+        # "completed" for every runner that returned. That late report must not
+        # heal a deliberate verdict back into a success.
+        if self.finished and state == "completed":
+            return
+        self.finished = True
         now = now_iso()
         await self.svc.db.execute(
             "UPDATE runs SET state=?, result=COALESCE(?, result), error=COALESCE(?, error),"

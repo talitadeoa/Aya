@@ -67,8 +67,14 @@ class Config:
 
 EFFORT_LEVELS = ("low", "medium", "high", "xhigh")
 
-# How many agent iterations each effort level may take before the runtime stops.
-EFFORT_MAX_STEPS = {"low": 6, "medium": 12, "high": 24, "xhigh": 40}
+# Effort controls how deeply the model reasons, never how much work a run may
+# do. Termination is governed by three independent brakes in the loop:
+#   1. this fixed hard cap (a backstop against a runaway loop),
+#   2. an optional cost budget (`run_max_cost_usd` in settings),
+#   3. an optional wall-clock budget (`run_max_seconds` in settings),
+# plus repeated-tool detection. When any brake fires the run ends as
+# `interrupted` — visible, resumable, never reported as a success.
+STEP_HARD_CAP = 120
 
 DEFAULT_SYSTEM_PROMPT = """You are Aya, {user_name}'s personal agent. You are not a chatbot: you are an
 operating layer over their projects, memory and automations. You act, persist and

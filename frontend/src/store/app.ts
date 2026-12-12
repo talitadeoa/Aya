@@ -106,6 +106,7 @@ interface AppState {
 
   sendChat: (text: string, opts?: { effort?: string; projectId?: string | null }) => Promise<void>
   stopRun: (runId: string) => Promise<void>
+  resumeRun: (runId: string, text?: string) => Promise<void>
 
   createProject: (body: Partial<Project> & { name: string }) => Promise<void>
   updateProject: (id: string, body: Partial<Project>) => Promise<void>
@@ -380,6 +381,23 @@ export const useApp = create<AppState>((set, get) => ({
     await api.runs.cancel(runId).catch(() => {})
   },
 
+  resumeRun: async (runId, text) => {
+    try {
+      await api.runs.resume(runId, text)
+      // On success drop the dead card; the new run announces itself over the
+      // socket as its own LiveRun. On failure (409: no longer interrupted)
+      // the card stays, so no resumable state is lost.
+      set((state) => {
+        if (!state.liveRuns[runId]) return state
+        const next = { ...state.liveRuns }
+        delete next[runId]
+        return { liveRuns: next }
+      })
+    } catch {
+      /* not resumable anymore; leave the card as-is */
+    }
+  },
+
   createProject: async (body) => {
     const project = await api.projects.create(body)
     set((state) => ({ projects: [project, ...state.projects] }))
@@ -624,10 +642,10 @@ export const useApp = create<AppState>((set, get) => ({
       }
       case 'run.completed': {
         const runId: string = payload.run_id
+        const status = (payload.status as LiveRun['state']) || 'completed'
         set((state) => {
           const live = state.liveRuns[runId]
           if (!live) return state
-          const status = (payload.status as LiveRun['state']) || 'completed'
           return {
             liveRuns: {
               ...state.liveRuns,
@@ -635,6 +653,11 @@ export const useApp = create<AppState>((set, get) => ({
             },
           }
         })
+        if (status === 'interrupted') {
+          // Keep the card: it carries the pause reason and the Resume button.
+          // It is only replaced when the user resumes (or dismisses) it.
+          break
+        }
         // Drop the finished run shortly after so the bubble swaps to the
         // persisted assistant message.
         window.setTimeout(() => {

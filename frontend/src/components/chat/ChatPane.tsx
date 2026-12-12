@@ -12,6 +12,7 @@ import {
   Heart,
   ListChecks,
   Loader2,
+  Play,
   Send,
   Sparkles,
   Square,
@@ -509,6 +510,7 @@ function MessageBubble({
 
 function LiveRunBubble({ run, reducedMotion }: { run: LiveRun; reducedMotion: boolean }) {
   const { t } = useI18n()
+  const resumeRun = useApp((s) => s.resumeRun)
   const [showThinking, setShowThinking] = useState(false)
   const plan = run.plan
   const stateLabel = run.error
@@ -603,6 +605,16 @@ function LiveRunBubble({ run, reducedMotion }: { run: LiveRun; reducedMotion: bo
           )
         )}
         {run.error && <p className="run-error">{run.error}</p>}
+        {run.state === 'interrupted' && (
+          <button
+            type="button"
+            className="run-resume"
+            onClick={() => void resumeRun(run.runId)}
+          >
+            <Play size={11} />
+            <span>{t('chat:resume')}</span>
+          </button>
+        )}
       </div>
     </article>
   )

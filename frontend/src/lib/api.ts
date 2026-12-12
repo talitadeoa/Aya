@@ -136,6 +136,12 @@ export const api = {
     list: (active = false) => get<Run[]>(`/runs${active ? '?active=true' : ''}`),
     get: (id: string) => get<Run>(`/runs/${id}`),
     cancel: (id: string) => post<{ cancelled: boolean }>(`/runs/${id}/cancel`),
+    /** Continue an interrupted run from where it stopped. Returns a NEW run. */
+    resume: (id: string, text?: string) =>
+      post<{ run_id: string; session_id: string | null; resumed_from: string }>(
+        `/runs/${id}/resume`,
+        text ? { text } : {},
+      ),
   },
 
   automations: {

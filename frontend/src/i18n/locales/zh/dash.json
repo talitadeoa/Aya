@@ -404,5 +404,6 @@
   "expand.boardSub": "按项目分组的进行中与待办任务。",
   "runs.state.done": "已完成",
   "runs.state.blocked": "已阻塞",
-  "runs.state.in_progress": "进行中"
+  "runs.state.in_progress": "进行中",
+  "runs.state.interrupted": "已暂停"
 }

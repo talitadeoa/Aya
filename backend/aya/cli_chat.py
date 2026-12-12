@@ -40,6 +40,7 @@ async def terminal_chat(ctx, *, session_ref: str | None, effort: str, project_id
         prefix = "you" if message.role == "user" else "aya"
         print(f"{CYAN if message.role == 'user' else MAGENTA}{prefix}:{RESET} {message.content[:400]}")
 
+    last_run_id: str | None = None
     while True:
         try:
             text = await asyncio.to_thread(input, f"{CYAN}you ▸ {RESET}")
@@ -51,9 +52,24 @@ async def terminal_chat(ctx, *, session_ref: str | None, effort: str, project_id
             continue
         if text in ("/quit", "/exit", ":q"):
             return
-        run, queue = await ctx.runtime.start_chat_run(
-            session_id=session_id, text=text, effort=effort, project_id=project_id
-        )
+        if text == "/resume":
+            # Continue the last interrupted run, if there is one.
+            if not last_run_id:
+                print(f"{DIM}nada para retomar{RESET}")
+                continue
+            run = await ctx.runs.get(last_run_id)
+            if run is None or run.state != "interrupted":
+                print(f"{DIM}o último run não está interrompido ({run.state if run else 'sumiu'}){RESET}")
+                continue
+            run, queue = await ctx.runtime.start_chat_run(
+                session_id=session_id, text="Continue de onde parou.",
+                effort=effort, project_id=project_id, resume_run_id=last_run_id,
+            )
+        else:
+            run, queue = await ctx.runtime.start_chat_run(
+                session_id=session_id, text=text, effort=effort, project_id=project_id
+            )
+        last_run_id = run.id
         print(f"{MAGENTA}aya ▸ {RESET}", end="", flush=True)
         print(f"{DIM}[{run.id}]{RESET}")
         try:
