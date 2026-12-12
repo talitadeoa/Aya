@@ -20,6 +20,9 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-asyncio>=0.24", "ruff>=0.7"]
+# Local voice: transcription with no key and no network, and the audio
+# decoding it needs (PyAV ships its own codecs). TTS uses macOS `say`.
+voice = ["faster-whisper>=1.1", "av<16", "numpy>=1.26"]
 
 [project.scripts]
 aya = "aya.main:cli"

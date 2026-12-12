@@ -16,6 +16,8 @@ from aya.main import build_context, wire
 @pytest.fixture(autouse=True)
 def _isolated_data(tmp_path, monkeypatch):
     monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
+    # Never download a speech model during a test run.
+    monkeypatch.setenv("AYA_SKIP_VOICE_WARMUP", "1")
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("AYA_SECRET_KEY", raising=False)
     yield

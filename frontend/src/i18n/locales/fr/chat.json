@@ -27,5 +27,21 @@
   "translating": "Traduction…",
   "showTranslation": "Voir l'original",
   "interrupted": "Réponse interrompue",
-  "resume": "Continuer où j'en étais"
+  "voice.requesting": "Demande du micro…",
+  "voice.transcribing": "Transcription…",
+  "voice.stop": "Arrêter l'écoute",
+  "voice.retry": "Réessayer",
+  "voice.noReply": "Pas de réponse cette fois. Vous pouvez reparler.",
+  "voice.notHeard": "Je n'ai rien entendu. Réessayez.",
+  "voice.error.title": "Voix indisponible",
+  "voice.error.denied": "Le micro est bloqué. Autorisez l'accès dans les permissions du navigateur et réessayez.",
+  "voice.error.noDevice": "Aucun micro détecté. Branchez-en un et réessayez.",
+  "voice.error.insecure": "Le micro exige une connexion sécurisée (HTTPS) ou localhost.",
+  "voice.error.busy": "Le micro est utilisé par une autre application. Fermez-la et réessayez.",
+  "voice.error.generic": "Je n'ai pas pu accéder au micro. Réessayez.",
+  "voice.error.stt": "Je n'ai pas pu transcrire l'audio. Pouvez-vous répéter ?",
+  "voice.error.network": "La transcription nécessite une connexion. Vérifiez le réseau et réessayez.",
+  "voice.error.reply": "Je n'ai pas pu terminer la réponse. Réessayez.",
+  "resume": "Continuer où j'en étais",
+  "voice.error.promptTimeout": "Le micro n'a pas répondu. Vérifiez les autorisations du navigateur et du système, puis réessayez."
 }

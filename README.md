@@ -26,7 +26,7 @@ Telegram ─┘         │
 # 1. backend
 cd backend
 python3.12 -m venv .venv
-./.venv/bin/pip install -e ".[dev]"
+./.venv/bin/pip install -e ".[dev,voice]"   # [voice] = STT local sem chave
 ./.venv/bin/aya serve            # http://127.0.0.1:8765
 
 # 2. frontend (dev)

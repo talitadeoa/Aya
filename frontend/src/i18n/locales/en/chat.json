@@ -27,5 +27,21 @@
   "translating": "Translating…",
   "showTranslation": "See original",
   "interrupted": "Response interrupted",
-  "resume": "Continue where I left off"
+  "voice.requesting": "Requesting microphone…",
+  "voice.transcribing": "Transcribing…",
+  "voice.stop": "Stop listening",
+  "voice.retry": "Try again",
+  "voice.noReply": "No answer this time. Feel free to speak again.",
+  "voice.notHeard": "I did not catch that. Try again.",
+  "voice.error.title": "Voice unavailable",
+  "voice.error.denied": "The microphone is blocked. Allow access in your browser permissions and try again.",
+  "voice.error.noDevice": "No microphone found. Connect one and try again.",
+  "voice.error.insecure": "The microphone needs a secure connection (HTTPS) or localhost.",
+  "voice.error.busy": "The microphone is in use by another app. Close it and try again.",
+  "voice.error.generic": "I could not access the microphone. Try again.",
+  "voice.error.stt": "I could not transcribe the audio. Could you repeat that?",
+  "voice.error.network": "Transcription needs a connection. Check your network and try again.",
+  "voice.error.reply": "I could not finish the response. Try again.",
+  "resume": "Continue where I left off",
+  "voice.error.promptTimeout": "The microphone did not answer. Check the browser and system permissions and try again."
 }

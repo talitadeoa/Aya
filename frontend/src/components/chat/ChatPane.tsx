@@ -189,11 +189,12 @@ export function ChatPane() {
   const send = useCallback(
     async (text?: string) => {
       const value = (text ?? draft).trim()
-      if (!value || streaming) return
+      if (!value || streaming) return null
       setDraft('')
       setPinned(true)
-      await sendChat(value, { effort, projectId })
+      const pending = await sendChat(value, { effort, projectId })
       window.setTimeout(() => scrollToBottom('smooth'), 60)
+      return pending
     },
     [draft, streaming, sendChat, effort, projectId, scrollToBottom],
   )
@@ -209,28 +210,42 @@ export function ChatPane() {
   }, [streaming, stopRun])
 
   // Voice: resolve the spoken utterance with the assistant reply text.
-  // The reply text is assembled from the run that the utterance created.
+  // The reply belongs to the run this utterance started — pinning to "the
+  // newest live run" could read a stale run that just finished, or a run from
+  // another conversation. Wait for a run on this session created after the
+  // send, then follow it to its end.
   const voiceSend = useCallback(
     async (text: string): Promise<string | null> => {
-      await send(text)
+      const sessionId = useApp.getState().activeSessionId
+      const sentAt = Date.now()
+      const pending = await send(text)
+      if (!pending) return null
       return new Promise<string | null>((resolve) => {
         const started = Date.now()
+        let matched: string | null = null
         const poll = () => {
           const state = useApp.getState()
-          const run = Object.values(state.liveRuns)
-            .filter((r) => r.kind === 'chat')
-            .sort((a, b) => b.startedAt - a.startedAt)[0]
-          if (!run && Date.now() - started > 1200) {
-            // The run finished and was swept from liveRuns; read the latest message.
-            const current = useApp.getState()
-            const sid = current.activeSessionId
-            const list = sid ? current.messages[sid] || [] : []
-            const last = [...list].reverse().find((m) => m.role === 'assistant')
-            resolve(last?.content ?? null)
-            return
-          }
+          const runs = Object.values(state.liveRuns).filter(
+            (run) => run.kind === 'chat' && (!sessionId || run.sessionId === sessionId),
+          )
+          // The first run that appears after the send is this turn's; keep
+          // following exactly that one (by id) until it finishes.
+          const run = matched
+            ? runs.find((candidate) => candidate.runId === matched)
+            : runs
+                .filter((candidate) => candidate.startedAt >= sentAt)
+                .sort((a, b) => b.startedAt - a.startedAt)[0]
+          if (run && !matched) matched = run.runId
           if (run && !isLive(run.state)) {
             resolve(run.text || null)
+            return
+          }
+          if (!run && matched) {
+            // Swept from liveRuns right after completing: read the persisted turn.
+            const current = useApp.getState()
+            const list = sessionId ? current.messages[sessionId] || [] : []
+            const last = [...list].reverse().find((m) => m.role === 'assistant')
+            resolve(last?.content ?? null)
             return
           }
           if (Date.now() - started > 180000) {

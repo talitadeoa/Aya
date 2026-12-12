@@ -268,6 +268,12 @@ export interface VoiceConfig {
   voice: string
   rate: number
   server_available: boolean
+  /** The server transcribes on-device (faster-whisper), no key needed. */
+  local_stt: boolean
+  /** The server speaks with macOS `say`, no key needed. */
+  local_tts: boolean
+  /** Which faster-whisper size the local STT runs. */
+  local_stt_model: string
   browser_fallback: boolean
 }
 
@@ -300,6 +306,7 @@ export interface SettingsState {
     voice: string
     language: string
     rate: number
+    stt_model: string
   }
   memory: { enabled: boolean; recall_limit: number; context_chars: number }
   telegram: { allowed_user_ids: number[]; reply_with_voice: boolean }

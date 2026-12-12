@@ -134,7 +134,8 @@ interface AppState {
   archiveSession: (id: string, archived: boolean) => Promise<void>
   deleteSession: (id: string) => Promise<void>
 
-  sendChat: (text: string, opts?: { effort?: string; projectId?: string | null }) => Promise<void>
+  /** Sends a chat turn; resolves with the pending run id that `run.started` will confirm. */
+  sendChat: (text: string, opts?: { effort?: string; projectId?: string | null }) => Promise<string | null>
   stopRun: (runId: string) => Promise<void>
   resumeRun: (runId: string, text?: string) => Promise<void>
 
@@ -416,7 +417,7 @@ export const useApp = create<AppState>((set, get) => ({
       const session = await get().createSession()
       sessionId = session?.id ?? null
     }
-    if (!sessionId) return
+    if (!sessionId) return null
     const runId = `pending_${Date.now()}`
     const nowIso = new Date().toISOString()
     const optimistic: Message = {
@@ -439,6 +440,7 @@ export const useApp = create<AppState>((set, get) => ({
       effort: opts?.effort ?? get().settings?.default_effort ?? 'medium',
       project_id: opts?.projectId ?? null,
     })
+    return runId
   },
 
   stopRun: async (runId) => {

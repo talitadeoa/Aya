@@ -858,10 +858,11 @@ function VoiceTab({
     }
   }, [])
 
-  const sttOptions = ['auto', 'openai', 'deepgram']
-  const ttsOptions = ['auto', 'openai', 'elevenlabs']
+  const sttOptions = ['auto', 'local', 'openai', 'deepgram']
+  const ttsOptions = ['auto', 'macos', 'openai', 'elevenlabs']
   const sttAvailable = voiceConfig?.stt_available ?? []
   const ttsAvailable = voiceConfig?.tts_available ?? []
+  const localModel = draft.voice.stt_model || voiceConfig?.local_stt_model || 'small'
 
   return (
     <>
@@ -890,6 +891,25 @@ function VoiceTab({
                 : t('dash:settings.noSttKey')}
             </span>
           </div>
+
+          {voiceConfig?.local_stt && (
+            <div className="field settings-field">
+              <label htmlFor="voice-model">{t('dash:settings.localModel')}</label>
+              <select
+                id="voice-model"
+                className="select"
+                value={localModel}
+                onChange={(event) => void commitVoice({ stt_model: event.target.value })}
+              >
+                {['tiny', 'base', 'small', 'medium', 'large-v3'].map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+              <span className="hint">{t('dash:settings.localModelHint')}</span>
+            </div>
+          )}
 
           <div className="field settings-field">
             <label htmlFor="voice-tts">{t('dash:settings.ttsProvider')}</label>
@@ -995,6 +1015,9 @@ function VoiceTab({
               ? t('dash:settings.voiceServerReady')
               : t('dash:settings.voiceServerMissing')}
           </span>
+          {voiceConfig?.local_stt && voiceConfig?.local_tts && (
+            <span className="chip success">{t('dash:settings.voiceLocalReady')}</span>
+          )}
           {voiceConfig?.browser_fallback && (
             <span className="chip">{t('dash:settings.browserFallback')}</span>
           )}

@@ -46,13 +46,16 @@ DEFAULTS: dict[str, Any] = {
     },
     "dreaming": {"enabled": True, "time": "02:02", "max_input_chars": 60000},
     "voice": {
-        "silence_end_s": 4.5,
-        "silence_exit_s": 15.0,
+        "silence_end_s": 2.2,
+        "silence_exit_s": 25.0,
         "stt_provider": "auto",
         "tts_provider": "auto",
         "voice": "",
         "language": "",
         "rate": 1.0,
+        # Local engine (faster-whisper): which model size to run. `small` is
+        # the default — fast enough on a laptop, accurate enough for pt-BR.
+        "stt_model": "small",
     },
     "memory": {"enabled": True, "recall_limit": 5, "context_chars": 24000},
     "telegram": {"allowed_user_ids": [], "reply_with_voice": True},

@@ -27,5 +27,21 @@
   "translating": "Traduzindo…",
   "showTranslation": "Ver original",
   "interrupted": "Resposta interrompida",
-  "resume": "Continuar de onde parei"
+  "voice.requesting": "Pedindo microfone…",
+  "voice.transcribing": "Transcrevendo…",
+  "voice.stop": "Parar de ouvir",
+  "voice.retry": "Tentar de novo",
+  "voice.noReply": "Sem resposta desta vez. Pode falar de novo.",
+  "voice.notHeard": "Não ouvi nada. Tente outra vez.",
+  "voice.error.title": "Voz indisponível",
+  "voice.error.denied": "O microfone foi bloqueado. Libere o acesso nas permissões do navegador e tente de novo.",
+  "voice.error.noDevice": "Nenhum microfone encontrado. Conecte um e tente de novo.",
+  "voice.error.insecure": "O microfone exige uma conexão segura (HTTPS) ou localhost.",
+  "voice.error.busy": "O microfone está em uso por outro aplicativo. Feche-o e tente de novo.",
+  "voice.error.generic": "Não consegui acessar o microfone. Tente de novo.",
+  "voice.error.stt": "Não consegui transcrever o áudio. Pode repetir?",
+  "voice.error.network": "A transcrição precisa de conexão. Verifique a rede e tente de novo.",
+  "voice.error.reply": "Não consegui concluir a resposta. Tente de novo.",
+  "resume": "Continuar de onde parei",
+  "voice.error.promptTimeout": "O microfone não respondeu. Verifique a permissão do navegador e do sistema e tente de novo."
 }

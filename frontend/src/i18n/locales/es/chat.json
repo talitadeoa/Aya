@@ -27,5 +27,21 @@
   "translating": "Traduciendo…",
   "showTranslation": "Ver original",
   "interrupted": "Respuesta interrumpida",
-  "resume": "Continuar donde lo dejé"
+  "voice.requesting": "Pidiendo micrófono…",
+  "voice.transcribing": "Transcribiendo…",
+  "voice.stop": "Dejar de escuchar",
+  "voice.retry": "Reintentar",
+  "voice.noReply": "Esta vez no hubo respuesta. Puedes volver a hablar.",
+  "voice.notHeard": "No oí nada. Inténtalo de nuevo.",
+  "voice.error.title": "Voz no disponible",
+  "voice.error.denied": "El micrófono está bloqueado. Permite el acceso en el navegador y vuelve a intentarlo.",
+  "voice.error.noDevice": "No se encontró ningún micrófono. Conecta uno y vuelve a intentarlo.",
+  "voice.error.insecure": "El micrófono requiere una conexión segura (HTTPS) o localhost.",
+  "voice.error.busy": "Otro programa está usando el micrófono. Ciérralo y vuelve a intentarlo.",
+  "voice.error.generic": "No pude acceder al micrófono. Vuelve a intentarlo.",
+  "voice.error.stt": "No pude transcribir el audio. ¿Puedes repetirlo?",
+  "voice.error.network": "La transcripción necesita conexión. Revisa la red y vuelve a intentarlo.",
+  "voice.error.reply": "No pude completar la respuesta. Vuelve a intentarlo.",
+  "resume": "Continuar donde lo dejé",
+  "voice.error.promptTimeout": "El micrófono no respondió. Revisa los permisos del navegador y del sistema e inténtalo de nuevo."
 }
