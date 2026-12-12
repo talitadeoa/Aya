@@ -1,11 +1,13 @@
 // Automations: deterministic specs first. Each card shows the trigger, the
 // action's determinism class, last/next run, and inline history.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
+  CalendarDays,
   Clock,
   History,
+  List,
   Loader2,
   Pencil,
   Play,
@@ -23,6 +25,8 @@ import { useApp } from '../../store/app'
 import { useI18n } from '../../i18n'
 import type { Automation, AutomationRun } from '../../lib/types'
 import { timeAgo } from './NotificationsPane'
+import { AutomationWeek } from './AutomationWeek'
+import { useConfirm } from '../ConfirmDialog'
 
 type ActionType = 'command' | 'script' | 'http' | 'llm'
 type AutoKind = Automation['kind']
@@ -69,12 +73,23 @@ function statusLabel(status: string, t: (key: string) => string): string {
   return KNOWN_RUN_STATUS.has(status) ? t(`dash:automations.status.${status}`) : status
 }
 
+type PaneView = 'week' | 'list'
+
 export function AutomationsPane() {
   const { t } = useI18n()
+  const { confirm, dialog } = useConfirm()
   const automations = useApp((s) => s.automations)
   const refreshAutomations = useApp((s) => s.refreshAutomations)
   const [showNew, setShowNew] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [view, setView] = useState<PaneView>('week')
+  // Set when the week popover asks to edit: the list view expands that card.
+  const [editTarget, setEditTarget] = useState<string | null>(null)
+
+  const openEdit = (auto: Automation) => {
+    setEditTarget(auto.id)
+    setView('list')
+  }
 
   const toggle = async (auto: Automation) => {
     setError(null)
@@ -99,7 +114,15 @@ export function AutomationsPane() {
   }
 
   const remove = async (auto: Automation) => {
-    if (!window.confirm(t('dash:automations.deleteConfirm', { name: auto.name }))) return
+    if (
+      !(await confirm({
+        title: t('dash:automations.deleteConfirm', { name: auto.name }),
+        confirmLabel: t('common:action.delete'),
+        danger: true,
+      }))
+    ) {
+      return
+    }
     setError(null)
     try {
       await api.automations.remove(auto.id)
@@ -111,20 +134,69 @@ export function AutomationsPane() {
 
   return (
     <div className="dash-pane automations-pane">
+      {dialog}
       <header className="pane-head">
         <div>
           <span className="pane-eyebrow">{t('dash:automations.eyebrow')}</span>
           <h2 className="pane-title">{t('dash:automations.title')}</h2>
           <p className="pane-sub">{t('dash:automations.subtitle')}</p>
         </div>
-        <div className="row">
-          <button className="btn sm ghost icon" onClick={() => void refreshAutomations()} title={t('common:action.refresh')}>
-            <RefreshCw size={13} />
-          </button>
-          <button className="btn sm primary" onClick={() => setShowNew((value) => !value)}>
-            {showNew ? <X size={13} /> : <Plus size={13} />}
-            {t('dash:automations.new')}
-          </button>
+        <div className="auto-pane-tools">
+          <div
+            className="segmented auto-view-toggle"
+            role="tablist"
+            aria-label={t('dash:automations.title')}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+              event.preventDefault()
+              const next: PaneView =
+                event.key === 'ArrowRight'
+                  ? view === 'week'
+                    ? 'list'
+                    : 'week'
+                  : view === 'list'
+                    ? 'week'
+                    : 'list'
+              setView(next)
+              document.getElementById(next === 'week' ? 'auto-tab-week' : 'auto-tab-list')?.focus()
+            }}
+          >
+            <button
+              type="button"
+              role="tab"
+              id="auto-tab-week"
+              aria-selected={view === 'week'}
+              aria-controls="auto-panel-week"
+              tabIndex={view === 'week' ? 0 : -1}
+              className={view === 'week' ? 'active' : ''}
+              onClick={() => setView('week')}
+            >
+              <CalendarDays size={12} aria-hidden />
+              {t('dash:automations.week.view')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="auto-tab-list"
+              aria-selected={view === 'list'}
+              aria-controls="auto-panel-list"
+              tabIndex={view === 'list' ? 0 : -1}
+              className={view === 'list' ? 'active' : ''}
+              onClick={() => setView('list')}
+            >
+              <List size={12} aria-hidden />
+              {t('dash:automations.list.view')}
+            </button>
+          </div>
+          <div className="row">
+            <button className="btn sm ghost icon" onClick={() => void refreshAutomations()} title={t('common:action.refresh')}>
+              <RefreshCw size={13} />
+            </button>
+            <button className="btn sm primary" onClick={() => setShowNew((value) => !value)}>
+              {showNew ? <X size={13} /> : <Plus size={13} />}
+              {t('dash:automations.new')}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -155,12 +227,23 @@ export function AutomationsPane() {
           <Workflow size={26} aria-hidden />
           <p>{t('dash:automations.empty')}</p>
         </div>
+      ) : view === 'week' ? (
+        <div id="auto-panel-week" role="tabpanel" aria-labelledby="auto-tab-week">
+          <AutomationWeek onEdit={openEdit} />
+        </div>
       ) : (
-        <div className="automation-list">
+        <div
+          id="auto-panel-list"
+          role="tabpanel"
+          aria-labelledby="auto-tab-list"
+          className="automation-list"
+        >
           {automations.map((auto) => (
             <AutomationCard
               key={auto.id}
               auto={auto}
+              openEdit={auto.id === editTarget}
+              onEditHandled={() => setEditTarget(null)}
               onToggle={() => toggle(auto)}
               onRun={() => runNow(auto)}
               onDelete={() => void remove(auto)}
@@ -177,12 +260,17 @@ export function AutomationsPane() {
 
 function AutomationCard({
   auto,
+  openEdit,
+  onEditHandled,
   onToggle,
   onRun,
   onDelete,
   onSaved,
 }: {
   auto: Automation
+  /** Opened from the week popover: expand this card's inline edit form. */
+  openEdit?: boolean
+  onEditHandled?: () => void
   onToggle: () => Promise<void>
   onRun: () => Promise<void>
   onDelete: () => void
@@ -196,6 +284,15 @@ function AutomationCard({
   const [historyError, setHistoryError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
   const [toggling, setToggling] = useState(false)
+  const cardRef = useRef<HTMLElement>(null)
+
+  // The week popover's "edit" hands us a one-shot request to open this card.
+  useEffect(() => {
+    if (!openEdit) return
+    setEditing(true)
+    onEditHandled?.()
+    cardRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+  }, [openEdit]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const enabled = Boolean(auto.enabled)
   const type = actionTypeOf(auto)
@@ -240,7 +337,7 @@ function AutomationCard({
   }
 
   return (
-    <article className={`automation-card${enabled ? '' : ' off'}`}>
+    <article ref={cardRef} className={`automation-card${enabled ? '' : ' off'}`}>
       <div className="auto-top">
         <button
           type="button"

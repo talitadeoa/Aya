@@ -47,7 +47,10 @@ matching `api/*.py` module. `main.py` wires everything.
   same row, so an edit in one screen is reflected in the others.
 - Runs: `GET /runs?active=1`, `GET /runs/{id}`, `POST /runs/{id}/cancel`
 - Automations: `GET/POST /automations`, `PATCH/DELETE /automations/{id}`,
-  `POST /automations/{id}/run`, `GET /automations/{id}/runs`
+  `POST /automations/{id}/run`, `GET /automations/{id}/runs`,
+  `GET /automations/{id}/occurrences?start=&end=` (cron firings inside the
+  window as ISO timestamps; `[]` for `watch` automations; capped at 500 per
+  request — ask for one week at a time)
 - Memory: `GET /memory/tree`, `GET /memory/file?path=`, `PUT /memory/file`,
   `DELETE /memory/file?path=`, `POST /memory/search` `{query, limit?}`,
   `GET /memory/dreams`, `POST /memory/dream`

@@ -51,6 +51,28 @@ def _cron_next(cron: str, base: datetime | None = None) -> str | None:
         return None
 
 
+def _cron_occurrences(cron: str, start: datetime, end: datetime, limit: int = 500) -> list[str]:
+    """Cron firings in [start, end] — the weekly view's source of truth.
+
+    Capped so a `* * * * *` expression over a long window cannot spin; the
+    caller is expected to ask for at most a couple of months."""
+    try:
+        itr = croniter(cron, start)
+    except (ValueError, KeyError) as exc:
+        log.warning("bad cron %s: %s", cron, exc)
+        return []
+    out: list[str] = []
+    try:
+        while len(out) < limit:
+            nxt = itr.get_next(datetime)
+            if nxt > end:
+                break
+            out.append(nxt.isoformat(timespec="seconds"))
+    except (ValueError, KeyError):
+        return out
+    return out
+
+
 class AutomationService:
     def __init__(self, ctx):
         self.ctx = ctx
@@ -119,6 +141,19 @@ class AutomationService:
             (auto_id, limit),
         )
         return [AutomationRun(**{k: r[k] for k in r.keys()}) for r in rows]
+
+    async def occurrences(self, auto_id: str, start: datetime, end: datetime) -> list[str]:
+        """Cron firings inside a window (empty for watch automations, which
+        react to change rather than to time)."""
+        auto = await self.get(auto_id)
+        if auto is None:
+            raise ValueError("automation not found")
+        if auto.kind not in ("schedule", "prompt"):
+            return []
+        cron = auto.trigger.get("cron")
+        if not isinstance(cron, str) or not cron.strip():
+            return []
+        return _cron_occurrences(cron, start, end)
 
     # ------------------------------------------------------------ execution
 
