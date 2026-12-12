@@ -38,6 +38,12 @@ AGENT_RULES = """
   Never delegate trivial lookups.
 - Long file contents are expensive. Read with `read_file` only what you need,
   search first with `search_files`.
+- When you need Aya's own source code (backend, frontend, contracts), pass
+  `workspace='self'` to read_file/search_files/list_dir/run_command — its paths
+  are repo-relative from the repo root. Without it, tools run in the active
+  project's workspace, which is NOT the Aya repo.
+- To rename or retune many automations, use `bulk_update_automations` once
+  (dry_run first), never one `update_automation` per item.
 - Task execution runs in a background run: inspect the project, make the change,
   run the project's tests when they exist, and report real results. Never claim
   a test passed if you did not run it.
