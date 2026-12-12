@@ -32,6 +32,10 @@ STOPWORDS = {
 }
 
 
+class MemoryDisabled(RuntimeError):
+    """Raised when a write is attempted while memory is switched off."""
+
+
 class MemoryNote(BaseModel):
     path: str
     title: str
@@ -123,6 +127,10 @@ class MemoryService:
         }
 
     async def write(self, rel: str, content: str, *, append: bool = False, title: str | None = None) -> dict:
+        if not self.enabled:
+            # Memory off: keep the agent from writing notes behind the user's
+            # back (activity log, dreams). The tool reports this clearly.
+            raise MemoryDisabled("memory is disabled in settings")
         path = self._abs(rel)
         path.parent.mkdir(parents=True, exist_ok=True)
         if append and path.exists():
@@ -188,6 +196,8 @@ class MemoryService:
     # ------------------------------------------------------------ index
 
     async def reindex(self) -> int:
+        if not self.enabled:
+            return 0
         count = 0
         await self.db.execute("DELETE FROM memory_fts_idx")
         await self.db.execute("DELETE FROM memory_fts")
@@ -259,9 +269,22 @@ class MemoryService:
             )
         return hits
 
+    # ------------------------------------------------------------ settings
+
+    @property
+    def cfg(self) -> dict:
+        return self.ctx.settings.get("memory", {}) or {}
+
+    @property
+    def enabled(self) -> bool:
+        """Master switch: when off, no memory is injected or written."""
+        return bool(self.cfg.get("enabled", True))
+
     async def context_for(self, query: str, *, project_id: str | None = None) -> str:
         """Compact memory block injected into the system prompt for a turn."""
-        hits = await self.search(query, limit=int(self.ctx.settings.get("memory", {}).get("recall_limit", 5)))
+        if not self.enabled:
+            return ""
+        hits = await self.search(query, limit=int(self.cfg.get("recall_limit", 5)))
         blocks = []
         char_budget = 6000
         used = 0
@@ -287,6 +310,8 @@ class MemoryService:
 
     async def log_activity(self, text: str) -> None:
         """Append one line to today's activity note (cheap, deterministic)."""
+        if not self.enabled:
+            return
         day = now_iso()[:10]
         rel = f"activity/{day}.md"
         line = f"- {now_iso()[11:16]} · {text.strip()[:300]}"

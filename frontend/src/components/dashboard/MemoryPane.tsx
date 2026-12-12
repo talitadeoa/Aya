@@ -23,6 +23,7 @@ import { api } from '../../lib/api'
 import { useApp } from '../../store/app'
 import { useI18n } from '../../i18n'
 import type { Dream, MemoryHit, MemoryNote } from '../../lib/types'
+import { useConfirm } from '../ConfirmDialog'
 
 type Tab = 'notes' | 'dreams'
 
@@ -332,6 +333,7 @@ function NoteViewer({
   onDeleted: () => void
 }) {
   const { t } = useI18n()
+  const { confirm, dialog } = useConfirm()
   const [content, setContent] = useState(note.content)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -361,7 +363,15 @@ function NoteViewer({
   }
 
   const remove = async () => {
-    if (!window.confirm(t('dash:memory.deleteConfirm'))) return
+    if (
+      !(await confirm({
+        title: t('dash:memory.deleteConfirm'),
+        confirmLabel: t('common:action.delete'),
+        danger: true,
+      }))
+    ) {
+      return
+    }
     try {
       await api.memory.remove(note.path)
       onDeleted()
@@ -372,6 +382,7 @@ function NoteViewer({
 
   return (
     <article className="note-viewer">
+      {dialog}
       <header className="note-head">
         <div className="note-heading">
           <span className="note-path">{note.path}</span>

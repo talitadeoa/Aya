@@ -480,6 +480,13 @@
   "expand.stopTask": "Stop task",
   "expand.stop": "Stop",
   "expand.liveNow": "running now",
+  "settings.memoryEnabled": "Use memory",
+  "settings.memoryEnabledHint": "When off, Aya neither reads nor writes the Second Brain.",
+  "settings.memoryOff": "Memory is off",
+  "settings.memoryOffHint": "Turn on “Use memory” to edit these limits.",
+  "settings.dreamingMemoryOff": "Dreams do not run while memory is off.",
+  "memory.disabled": "Memory is turned off in settings.",
+  "settings.memoryWhere": "Notes live in data/brain as Markdown — you can version them with git.",
   "expand.effortLive": "Change effort · applies to the next step",
   "expand.effortHint": "Effort for this run",
   "runs.state.interrupted": "Paused"

@@ -54,7 +54,7 @@ DEFAULTS: dict[str, Any] = {
         "language": "",
         "rate": 1.0,
     },
-    "memory": {"recall_limit": 5, "context_chars": 24000},
+    "memory": {"enabled": True, "recall_limit": 5, "context_chars": 24000},
     "telegram": {"allowed_user_ids": [], "reply_with_voice": True},
     "automations": {"tick_seconds": 30},
     "workspaces": {"default_dir": ""},

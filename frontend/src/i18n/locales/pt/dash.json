@@ -560,6 +560,13 @@
   "expand.stopTask": "Interromper tarefa",
   "expand.stop": "Parar",
   "expand.liveNow": "executando agora",
+  "settings.memoryEnabled": "Usar memória",
+  "settings.memoryEnabledHint": "Quando desligada, a Aya não lê nem escreve na Second Brain.",
+  "settings.memoryOff": "Memória desligada",
+  "settings.memoryOffHint": "Ligue “Usar memória” para editar estes limites.",
+  "settings.dreamingMemoryOff": "Os sonhos não rodam enquanto a memória estiver desligada.",
+  "memory.disabled": "A memória está desligada nas configurações.",
+  "settings.memoryWhere": "As notas ficam em data/brain, em Markdown — você pode versionar com git.",
   "expand.effortLive": "Trocar esforço · aplica no próximo passo",
   "expand.effortHint": "Esforço desta execução",
   "runs.state.interrupted": "Pausada"

@@ -480,6 +480,13 @@
   "expand.stopTask": "中止任务",
   "expand.stop": "停止",
   "expand.liveNow": "正在运行",
+  "settings.memoryEnabled": "启用记忆",
+  "settings.memoryEnabledHint": "关闭后，Aya 不读取也不写入 Second Brain。",
+  "settings.memoryOff": "记忆已关闭",
+  "settings.memoryOffHint": "开启「启用记忆」后可编辑这些限制。",
+  "settings.dreamingMemoryOff": "记忆关闭时不会运行梦境。",
+  "memory.disabled": "记忆已在设置中关闭。",
+  "settings.memoryWhere": "笔记以 Markdown 保存在 data/brain，可用 git 版本管理。",
   "expand.effortLive": "更改强度 · 从下一步生效",
   "expand.effortHint": "本次运行的强度",
   "runs.state.interrupted": "已暂停"

@@ -301,7 +301,7 @@ export interface SettingsState {
     language: string
     rate: number
   }
-  memory: { recall_limit: number; context_chars: number }
+  memory: { enabled: boolean; recall_limit: number; context_chars: number }
   telegram: { allowed_user_ids: number[]; reply_with_voice: boolean }
   automations: { tick_seconds: number }
   workspaces: { default_dir: string }
