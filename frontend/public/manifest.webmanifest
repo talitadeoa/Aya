@@ -1,0 +1,13 @@
+{
+  "name": "Aya",
+  "short_name": "Aya",
+  "description": "Aya — seu sistema operacional pessoal de inteligência e automação",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "icons": [
+    { "src": "/aya-icon.png", "sizes": "240x240", "type": "image/png", "purpose": "any" },
+    { "src": "/aya-icon.png", "sizes": "240x240", "type": "image/png", "purpose": "maskable" }
+  ]
+}

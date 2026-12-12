@@ -1,5 +1,7 @@
-// Identity mark: an avatar tile — rounded squircle with an iris/pupil, a highlight
-// mote and a soft halo. Gradient and ring use accent tokens only (no letterform).
+// Identity mark: the Aya avatar — in the app chrome it follows the theme
+// tokens (the accent gradient), and everywhere it stands alone (browser tab,
+// home screen, installed app) it uses the same artwork as `public/aya-icon.png`
+// so the icon never drifts between surfaces.
 
 export function Logo({ size = 26, withWordmark = true }: { size?: number; withWordmark?: boolean }) {
   return (
@@ -37,3 +39,7 @@ export function Logo({ size = 26, withWordmark = true }: { size?: number; withWo
     </span>
   )
 }
+
+/** The standalone app icon (browser tab, home screen, installed app):
+ *  `public/aya-icon.png`, the avatar artwork as a single source of truth. */
+export const APP_ICON = '/aya-icon.png'

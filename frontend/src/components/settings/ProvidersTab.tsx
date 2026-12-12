@@ -23,6 +23,7 @@ import {
 import type { Catalog, ModelOption, ProviderModels, SettingsPayload, SettingsState } from '../../lib/types'
 import { useI18n } from '../../i18n'
 import { api } from '../../lib/api'
+import { useConfirm } from '../ConfirmDialog'
 import { ModelMenu } from './ModelMenu'
 
 type SlotKey = 'main' | 'economical' | 'complex' | 'subagent' | 'classifier'
@@ -121,6 +122,7 @@ export function ProvidersTab({
   setField,
 }: Props) {
   const { t } = useI18n()
+  const { confirm, dialog } = useConfirm()
   const reduceMotion = useReducedMotion()
   const [editing, setEditing] = useState<string | null>(null)
   const [value, setValue] = useState('')
@@ -286,7 +288,15 @@ export function ProvidersTab({
 
   const removeProvider = async (provider: string) => {
     const label = catalog?.providers[provider]?.label ?? provider
-    if (!window.confirm(t('dash:settings.confirmRemoveProvider', { name: label }))) return
+    if (
+      !(await confirm({
+        title: t('dash:settings.confirmRemoveProvider', { name: label }),
+        confirmLabel: t('dash:settings.removeProvider'),
+        danger: true,
+      }))
+    ) {
+      return
+    }
     setBusyProvider(provider)
     setActionError(null)
     try {
@@ -316,6 +326,7 @@ export function ProvidersTab({
 
   return (
     <div className="providers-tab">
+      {dialog}
       <section className="settings-section">
         <div className="settings-section-head">
           <div className="settings-section-title-row">

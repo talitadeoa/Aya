@@ -23,6 +23,7 @@ import type { Effort, LiveRun, Message } from '../../lib/types'
 import { useI18n } from '../../i18n'
 import { useApp } from '../../store/app'
 import { Markdown } from './Markdown'
+import { resolveGreeting, useGreeting } from './greetings'
 import { VoiceMode } from './VoiceMode'
 import './ChatPane.css'
 
@@ -41,7 +42,6 @@ export function ChatPane() {
   const settings = useApp((s) => s.settings)
   const sendChat = useApp((s) => s.sendChat)
   const stopRun = useApp((s) => s.stopRun)
-  const selectSession = useApp((s) => s.selectSession)
   const focusMessageId = useApp((s) => s.focusMessageId)
   const setFocusMessage = useApp((s) => s.setFocusMessage)
 
@@ -268,12 +268,8 @@ export function ChatPane() {
   // ---------------------------------------------------------------- render
 
   const userName = settings?.user_name && settings.user_name !== 'there' ? settings.user_name : ''
-  const suggestions = [
-    t('chat:empty.suggest1'),
-    t('chat:empty.suggest2'),
-    t('chat:empty.suggest3'),
-    t('chat:empty.suggest4'),
-  ]
+  // Re-pick on every conversation switch (including a brand-new chat).
+  const greeting = useGreeting(lang, activeSessionId)
 
   return (
     <div className="chat">
@@ -284,15 +280,7 @@ export function ChatPane() {
               <div className="chat-empty-mark">
                 <Sparkles size={22} />
               </div>
-              <h2 className="display">{t('chat:empty.title', { name: userName || '…' })}</h2>
-              <p>{t('chat:empty.subtitle')}</p>
-              <div className="chat-suggestions">
-                {suggestions.map((suggestion) => (
-                  <button key={suggestion} className="chat-suggestion" onClick={() => void send(suggestion)}>
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
+              <h2 className="display">{resolveGreeting(greeting, userName)}</h2>
             </div>
           )}
 
@@ -339,7 +327,7 @@ export function ChatPane() {
 
       {!pinned && (
         <button className="chat-scroll-pill" onClick={() => scrollToBottom()}>
-          <ArrowDown size={14} /> {t('chat:empty.subtitle') ? '' : ''}
+          <ArrowDown size={14} />
         </button>
       )}
 
@@ -366,13 +354,15 @@ export function ChatPane() {
           />
           <div className="chat-composer-row">
             <div className="chat-composer-left">
-              <div className="menu-wrap">
+              <div className="menu-wrap" ref={effortRef}>
                 <button
                   className="composer-chip"
                   onClick={() => {
                     setEffortOpen((v) => !v)
                     setProjectOpen(false)
                   }}
+                  aria-haspopup="menu"
+                  aria-expanded={effortOpen}
                 >
                   <Sparkles size={12} />
                   {t(`common:effort.${effort}`)}
@@ -396,13 +386,15 @@ export function ChatPane() {
                   </div>
                 )}
               </div>
-              <div className="menu-wrap">
+              <div className="menu-wrap" ref={projectRef}>
                 <button
                   className="composer-chip"
                   onClick={() => {
                     setProjectOpen((v) => !v)
                     setEffortOpen(false)
                   }}
+                  aria-haspopup="menu"
+                  aria-expanded={projectOpen}
                 >
                   {activeProject ? activeProject.name : t('chat:project.none')}
                   <ChevronDown size={11} />
@@ -447,14 +439,6 @@ export function ChatPane() {
               )}
             </div>
           </div>
-        </div>
-        <div className="chat-meta">
-          <span>{t('chat:effort.label')}: {t(`common:effort.${effort}`)}</span>
-          {session && (
-            <button className="chat-meta-link" onClick={() => void selectSession(session.id)}>
-              {session.title}
-            </button>
-          )}
         </div>
       </div>
       {/* keep TS from flagging the unused imperative helper */}

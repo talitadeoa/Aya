@@ -372,6 +372,31 @@
   background: var(--danger-soft);
 }
 
+/* Resume an interrupted run: the card stays until the user acts on it. */
+.run-resume {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 12px;
+  font-size: var(--text-sm);
+  color: var(--text);
+  background: var(--bg-card-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+
+.run-resume:hover {
+  background: var(--bg-active);
+}
+
+.run-resume:focus-visible {
+  outline: 2px solid var(--accent-1);
+  outline-offset: 2px;
+}
+
 .chat-scroll-pill {
   position: absolute;
   bottom: 120px;
@@ -526,28 +551,6 @@
   border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
   box-shadow: none;
 }
-.chat-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 6px 0;
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-.chat-meta-link {
-  border: none;
-  background: none;
-  color: var(--text-muted);
-  font-size: 10.5px;
-  cursor: pointer;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.chat-meta-link:hover {
-  color: var(--text-secondary);
-}
 
 /* ---------------------------------------------------------------- voice */
 .voice {
@@ -579,6 +582,17 @@
 .voice-btn[data-state='speaking'] {
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 40%, transparent);
+  background: var(--danger-soft);
+}
+.voice-btn[data-state='requesting'],
+.voice-btn[data-state='transcribing'],
+.voice-btn[data-state='thinking'] {
+  color: var(--accent-text);
+  border-color: color-mix(in srgb, var(--accent-1) 40%, transparent);
+}
+.voice-btn[data-state='error'] {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
   background: var(--danger-soft);
 }
 .voice-ring {
@@ -634,24 +648,62 @@
   max-height: 64px;
   overflow-y: auto;
 }
+.voice-notice {
+  flex: 1;
+  color: var(--text-muted);
+  line-height: 1.45;
+  font-style: italic;
+}
+.voice-overlay[data-tone='error'] {
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+  background: color-mix(in srgb, var(--danger-soft) 55%, var(--bg-elevated));
+  align-items: flex-start;
+}
+.voice-overlay[data-tone='error'] .voice-state {
+  color: var(--danger);
+}
+.voice-error-msg {
+  flex: 1;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.voice-retry {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  background: transparent;
+  color: var(--danger);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.voice-retry:hover {
+  background: var(--danger-soft);
+}
 .voice-exit {
+  flex-shrink: 0;
   border: none;
   background: none;
   color: var(--text-muted);
   cursor: pointer;
   font-size: 11px;
 }
-.voice-error {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  right: 0;
-  max-width: 260px;
-  padding: 6px 9px;
-  border-radius: var(--radius-xs);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: 10.5px;
-  z-index: 12;
+.voice-exit:hover {
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-wave {
+    animation: none;
+  }
+  .voice-btn[data-state='listening'] .voice-ring {
+    transition: none;
+    transform: none;
+    opacity: calc(0.25 + var(--level, 0) * 0.55);
+  }
 }
 
 @media (max-width: 900px) {
@@ -666,9 +718,6 @@
   }
   .chat-composer-wrap {
     padding: 6px 10px calc(8px + env(safe-area-inset-bottom) * 0);
-  }
-  .chat-suggestions {
-    grid-template-columns: 1fr;
   }
   .chat-empty {
     margin-top: 10vh;
