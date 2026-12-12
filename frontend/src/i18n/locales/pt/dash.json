@@ -411,7 +411,7 @@
   "notifications.subtitle": "Avisos da Aya, automações e sonhos.",
   "notifications.markRead": "Marcar como lida",
   "notifications.footHint": "Clique em uma notificação para marcá-la como lida.",
-  "selfedit.title": "Aya editando a si mesma",
+  "selfedit.title": "Aya editando o próprio código",
   "selfedit.subtitle": "Checkpoints, validação e publicação de mudanças no próprio código — inclusive layout.",
   "selfedit.none": "Nenhuma auto-edição em andamento. Peça à Aya para mudar algo na interface.",
   "selfedit.pending": "pendente",

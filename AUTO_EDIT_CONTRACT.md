@@ -1,6 +1,6 @@
 # Aya — Contrato de Auto-Modificação
 
-Este documento permite à Aya **editar a si mesma** de forma segura — inclusive
+Este documento permite à Aya **editar o próprio código** de forma segura — inclusive
 layout/UI. Complementa `CONTRACTS.md`. **Protegido**: mudar este arquivo exige
 aprovação explícita do usuário.
 
@@ -8,7 +8,7 @@ aprovação explícita do usuário.
 
 1. **A própria Aya é um projeto.** O código-fonte vive no diretório do repositório
    (`AYA_REPO_ROOT`, padrão: raiz do projeto). Um projeto reservado `p_self`
-   ("Aya (si mesma)") aponta para ele — evoluir a interface é uma tarefa como
+   ("Aya") aponta para ele — evoluir a interface é uma tarefa como
    qualquer outra, com tarefas, execução e histórico.
 2. **Edição ≠ deploy.** Nada muda na instância em execução até rebuild + restart
    explícitos. Sem hot swap silencioso.
