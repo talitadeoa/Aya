@@ -270,31 +270,19 @@ async def test_loop_guard_stops_repeated_identical_tool_calls(ctx):
     assert "mesma chamada" in result.error
 
 
-def test_resume_routes_validate_state(tmp_path, monkeypatch):
+@pytest.mark.asyncio
+async def test_resume_routes_validate_state(app_client_ctx):
     """Only an interrupted run can be resumed; a live one is refused."""
-    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    from fastapi.testclient import TestClient
+    client, ctx = app_client_ctx
 
-    from aya.config import Config
-    from aya.main import build_app
+    missing = client.post("/api/runs/r_missing/resume", json={})
+    assert missing.status_code == 404
 
-    app = build_app(Config())
-    with TestClient(app) as client:
-        missing = client.post("/api/runs/r_missing/resume", json={})
-        assert missing.status_code == 404
-
-        ctx = app.state.ctx
-
-        async def seed():
-            run = await ctx.runs.create(kind="chat", session_id="s_none", effort="low")
-            await ctx.runs.set_state(run.id, "completed")
-            return run.id
-
-        run_id = asyncio.get_event_loop_policy().new_event_loop().run_until_complete(seed())
-        refused = client.post(f"/api/runs/{run_id}/resume", json={})
-        assert refused.status_code == 409
-        assert "interrupted" in refused.json()["detail"]
+    completed = await ctx.runs.create(kind="chat", session_id="s_none", effort="low")
+    await ctx.runs.set_state(completed.id, "completed")
+    refused = client.post(f"/api/runs/{completed.id}/resume", json={})
+    assert refused.status_code == 409
+    assert "interrupted" in refused.json()["detail"]
 
 
 @pytest.mark.asyncio

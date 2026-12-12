@@ -32,17 +32,7 @@ if __name__ == "__main__":
 '''
 
 
-@pytest.fixture
-async def ctx(tmp_path, monkeypatch):
-    monkeypatch.setenv("AYA_DATA_DIR", str(tmp_path / "data"))
-    from aya.config import Config
-    from aya.main import build_context, wire
-
-    context = build_context(Config())
-    await wire(context)
-    yield context
-    await context.integrations.disconnect_all()
-    await context.db.close()
+# `ctx` comes from conftest: it already disconnects MCP clients on teardown.
 
 
 @pytest.mark.asyncio

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
@@ -24,12 +25,25 @@ def _isolated_data(tmp_path, monkeypatch):
     yield
 
 
-@pytest.fixture
-async def ctx():
+@asynccontextmanager
+async def wired_ctx():
+    """A context wired against the current env (AYA_DATA_DIR/AYA_REPO_ROOT).
+
+    Teardown is the same for every caller: close MCP clients, then the DB.
+    """
     context = build_context(Config())
     await wire(context)
-    yield context
-    await context.db.close()
+    try:
+        yield context
+    finally:
+        await context.integrations.disconnect_all()
+        await context.db.close()
+
+
+@pytest.fixture
+async def ctx():
+    async with wired_ctx() as context:
+        yield context
 
 
 # --- HTTP / WS clients -------------------------------------------------------

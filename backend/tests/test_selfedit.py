@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from conftest import wired_ctx
 
 
 @pytest.fixture
@@ -18,14 +19,8 @@ async def fake_repo(tmp_path, monkeypatch):
     (root / "frontend" / "src").mkdir(parents=True)
     (root / "frontend" / "src" / "app.css").write_text(":root { --accent-1: #fff; }\n")
     monkeypatch.setenv("AYA_REPO_ROOT", str(root))
-
-    from aya.config import Config
-    from aya.main import build_context, wire
-
-    ctx = build_context(Config())
-    await wire(ctx)
-    yield ctx, root
-    await ctx.db.close()
+    async with wired_ctx() as ctx:
+        yield ctx, root
 
 
 @pytest.mark.asyncio
