@@ -82,10 +82,15 @@ interface AppState {
   theme: ThemeName
   /** Dashboard pane shown in the workspace (`pending | overview | projects | … | notifications`). */
   rightPane: string
-  /** Primary destination across dock + bottom bar. */
+  /** Primary destination shown outside split view (`chat` or a workspace pane). */
   navSection: NavSection
-  /** Desktop split view: pin chat left, workspace right. */
+  /** Desktop split view: two freely chosen sections side by side. */
   splitMode: boolean
+  /** Which section each side of the split shows; either can be `chat`. */
+  splitLeft: NavSection
+  splitRight: NavSection
+  /** A pane opened in a modal full screen (notifications / skills). */
+  overlayPane: string | null
   /** Dock sections the user hid in Settings (dock only — everything stays reachable). */
   dockHidden: NavSection[]
   settingsOpen: boolean
@@ -105,9 +110,15 @@ interface AppState {
   goNav: (section: NavSection) => void
   setSplitMode: (on: boolean) => void
   toggleSplitMode: () => void
+  /** Put `section` on one side of the split (`right` by default). */
+  setSplitSide: (side: 'left' | 'right', section: NavSection) => void
+  /** Swap both sides of the split view. */
+  swapSplitSides: () => void
   /** Dock customization: hide/show a section, persisted in settings. */
   toggleDockSection: (section: NavSection) => Promise<void>
   reloadDockPrefs: () => void
+  /** Open a pane that is not a dock destination (notifications, skills) in a sheet. */
+  openOverlayPane: (pane: string | null) => void
   /** Composer draft, kept in the store so switching panes/split never drops it. */
   chatDraft: string
   setChatDraft: (text: string) => void
@@ -187,6 +198,9 @@ export const useApp = create<AppState>((set, get) => ({
   rightPane: 'overview',
   navSection: 'chat',
   splitMode: false,
+  splitLeft: 'chat',
+  splitRight: 'overview',
+  overlayPane: null,
   dockHidden: [],
   settingsOpen: false,
   settingsTab: null,
@@ -294,16 +308,16 @@ export const useApp = create<AppState>((set, get) => ({
     void api.settings.patch({ theme }).catch(() => {})
   },
 
-  setRightPane: (pane) => set({ rightPane: pane }),
+  setRightPane: (pane) => set({ rightPane: pane, overlayPane: null }),
 
-  /** Navigate to a primary destination. Chat is its own pane, so its section
-      flag only decides which side owns the screen outside split view. */
+  /** Navigate to a primary destination (dock / bottom bar). */
   goNav: (section) => {
     if (section === 'chat') {
-      set({ navSection: 'chat', mobileTab: 'chat' })
+      set({ navSection: 'chat', mobileTab: 'chat', overlayPane: null })
       return
     }
-    set({ navSection: section, rightPane: section, mobileTab: 'dashboard' })
+    set({ navSection: section, rightPane: section, mobileTab: 'dashboard', overlayPane: null })
+    if (section === 'pending' || section === 'overview') void get().refreshTasks()
     if (section === 'projects') void get().refreshProjects()
     if (section === 'automations') void get().refreshAutomations()
     if (section === 'usage') void get().refreshUsage()
@@ -312,6 +326,11 @@ export const useApp = create<AppState>((set, get) => ({
 
   setSplitMode: (on) => set({ splitMode: on }),
   toggleSplitMode: () => set((state) => ({ splitMode: !state.splitMode })),
+
+  setSplitSide: (side, section) =>
+    set(side === 'left' ? { splitLeft: section } : { splitRight: section }),
+
+  swapSplitSides: () => set((state) => ({ splitLeft: state.splitRight, splitRight: state.splitLeft })),
 
   toggleDockSection: async (section) => {
     const current = get().dockHidden
@@ -325,6 +344,7 @@ export const useApp = create<AppState>((set, get) => ({
 
   reloadDockPrefs: () => set({ dockHidden: readDockHidden(get().settings) }),
 
+  openOverlayPane: (pane) => set({ overlayPane: pane }),
   setChatDraft: (text) => set({ chatDraft: text }),
 
   setSettingsOpen: (open) => set({ settingsOpen: open, settingsTab: open ? get().settingsTab : null }),

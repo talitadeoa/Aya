@@ -87,6 +87,9 @@
   "time.hours": "há {n} h",
   "time.days": "há {n} d",
   "split.resize": "Arraste para redimensionar (duplo clique para resetar)",
+  "split.swapSides": "Trocar lados",
+  "split.pickSection": "Escolher a seção deste lado",
+  "split.swapHint": "Já está do outro lado — escolher troca os lados",
   "boot.error": "Aya não conseguiu iniciar.",
   "boot.retry": "Tentar de novo"
 }

@@ -87,6 +87,9 @@
   "time.hours": "hace {n} h",
   "time.days": "hace {n} d",
   "split.resize": "Arrastra para redimensionar (doble clic para restablecer)",
+  "split.swapSides": "Intercambiar lados",
+  "split.pickSection": "Elegir la sección de este lado",
+  "split.swapHint": "Ya está en el otro lado — al elegir se intercambian los lados",
   "boot.error": "Aya no pudo iniciar.",
   "boot.retry": "Reintentar"
 }

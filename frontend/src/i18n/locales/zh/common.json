@@ -87,6 +87,9 @@
   "time.hours": "{n} 小时前",
   "time.days": "{n} 天前",
   "split.resize": "拖动调整宽度（双击重置）",
+  "split.swapSides": "交换两侧",
+  "split.pickSection": "选择此侧的分区",
+  "split.swapHint": "已在另一侧——选择后会交换两侧",
   "boot.error": "Aya 无法启动。",
   "boot.retry": "重试"
 }

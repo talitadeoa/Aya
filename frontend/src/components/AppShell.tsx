@@ -6,24 +6,18 @@ import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   Archive,
-  BarChart3,
+  ArrowLeftRight,
   Bell,
-  Brain,
   ChevronDown,
   Ellipsis,
-  FolderKanban,
-  LayoutDashboard,
-  ListTodo,
-  MessageCircle,
   Plus,
   Search,
   Settings as SettingsIcon,
   Sparkles,
-  Workflow,
-  X,
 } from 'lucide-react'
-import { useApp, type NavSection } from '../store/app'
+import { DOCK_SECTIONS, useApp, type NavSection } from '../store/app'
 import { SplitPane } from './SplitPane'
+import { SECTION_META, SplitPicker, applySplitPick, type SplitSide as SplitSideName } from './SplitPicker'
 import { Logo } from './Logo'
 import { SessionsSearch, isSearchShortcut } from './SessionsSearch'
 import { LANGUAGES, useI18n } from '../i18n'
@@ -32,35 +26,24 @@ interface ShellProps {
   header: React.ReactNode
   chat: React.ReactNode
   dashboard: React.ReactNode
+  /** A pane that may be opened full screen (notifications, skills). */
   overlays: React.ReactNode
+  /** Renders one workspace pane; both split sides share the single Dashboard. */
+  renderDashboard?: (pane: string, onNavigate: (pane: string) => void) => React.ReactNode
 }
 
 /* ------------------------------------------------------------------ chrome */
 
-/** Desktop destinations, in dock order. Chat leads: it's the front door. */
-const DOCK_ITEMS: Array<{ id: NavSection; labelKey: string; icon: typeof MessageCircle }> = [
-  { id: 'chat', labelKey: 'common:nav.chat', icon: MessageCircle },
-  { id: 'overview', labelKey: 'common:nav.pending', icon: ListTodo },
-  { id: 'projects', labelKey: 'common:nav.projects', icon: FolderKanban },
-  { id: 'automations', labelKey: 'common:nav.automations', icon: Workflow },
-  { id: 'usage', labelKey: 'common:nav.usage', icon: BarChart3 },
-  { id: 'memory', labelKey: 'common:nav.memory', icon: Brain },
-]
-
-/** Mobile keeps four fixed destinations; the rest live behind "Mais". */
-const MOBILE_ITEMS = DOCK_ITEMS.filter((item) =>
-  ['chat', 'overview', 'projects', 'automations'].includes(item.id),
-)
-const MOBILE_MORE = DOCK_ITEMS.filter((item) => ['usage', 'memory'].includes(item.id))
-
-/** Split view always pairs chat with a workspace view — never chat with chat. */
-function workspaceSection(section: NavSection): Exclude<NavSection, 'chat'> {
-  return section === 'chat' ? 'overview' : section
-}
+/** Desktop destinations, in dock order. Derived from the shared section map. */
+const DOCK_ITEMS: Array<{ id: NavSection; labelKey: string; icon: (typeof SECTION_META)[NavSection]['icon'] }> =
+  DOCK_SECTIONS.map((id) => ({ id, labelKey: SECTION_META[id].labelKey, icon: SECTION_META[id].icon }))
 
 const OPEN_TASK_STATES = new Set(['todo', 'in_progress', 'blocked'])
+/** Mobile bottom bar capacity: five sections fit; "Mais" only adds a slot when
+    something does not fit (so five chosen sections show five real icons). */
+const MAX_MOBILE_INLINE = 5
 
-export function AppShell({ header, chat, dashboard, overlays }: ShellProps) {
+export function AppShell({ header, chat, dashboard, overlays, renderDashboard }: ShellProps) {
   const isMobile = useMediaQuery('(max-width: 900px)')
   const splitMode = useApp((s) => s.splitMode)
   const reduceMotion = useReducedMotion()
@@ -86,13 +69,20 @@ export function AppShell({ header, chat, dashboard, overlays }: ShellProps) {
               exit={reduceMotion ? undefined : { opacity: 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.24, ease: 'easeOut' }}
             >
-              {isMobile ? <MobilePanes chat={chat} dashboard={dashboard} /> : <DesktopPanes split={split} chat={chat} dashboard={dashboard} />}
+              {isMobile ? (
+                <MobilePanes chat={chat} dashboard={dashboard} renderDashboard={renderDashboard} />
+              ) : (
+                <DesktopPanes
+                  split={split}
+                  chat={chat}
+                  dashboard={dashboard}
+                  renderDashboard={renderDashboard}
+                />
+              )}
             </motion.div>
           </AnimatePresence>
         </main>
       </div>
-
-      {!isMobile && <SplitToggle />}
 
       {isMobile && <MobileNav />}
 
@@ -102,27 +92,109 @@ export function AppShell({ header, chat, dashboard, overlays }: ShellProps) {
   )
 }
 
+type RenderDashboard = (pane: string, onNavigate: (pane: string) => void) => React.ReactNode
+
+/**
+ * One section's content: the chat, or the single Dashboard driven to a pane.
+ * `onNavigate` keeps deeper links inside that same side, so a pane is never
+ * mounted twice and the dock never jumps under the other side.
+ */
+function paneContent(
+  section: NavSection,
+  side: SplitSideName,
+  chat: React.ReactNode,
+  dashboard: React.ReactNode,
+  renderDashboard?: RenderDashboard,
+): React.ReactNode {
+  if (section === 'chat') return chat
+  if (renderDashboard) {
+    return renderDashboard(section, (pane) => {
+      // Only real destinations can own a side; sheet-only panes keep their
+      // overlay instead of replacing a split half.
+      if (!DOCK_SECTIONS.includes(pane as NavSection)) return
+      applySplitPick(side, pane as NavSection)
+    })
+  }
+  // No renderer injected (a bare shell): fall back to the pre-built dashboard.
+  return dashboard
+}
+
+/** Small glass strip above each split side: section picker + actions. */
+function SplitSideHeader({ side }: { side: SplitSideName }) {
+  const { t } = useI18n()
+  const splitLeft = useApp((s) => s.splitLeft)
+  const splitRight = useApp((s) => s.splitRight)
+  const splitMode = useApp((s) => s.splitMode)
+  const swapSplitSides = useApp((s) => s.swapSplitSides)
+  const section = side === 'left' ? splitLeft : splitRight
+
+  return (
+    <div className="split-header" data-side={side}>
+      <SplitPicker side={side} section={section} align={side === 'right' ? 'right' : 'left'} />
+      {side === 'right' && (
+        <>
+          <button
+            type="button"
+            className="split-head-btn"
+            onClick={swapSplitSides}
+            title={t('common:split.swapSides')}
+            aria-label={t('common:split.swapSides')}
+          >
+            <ArrowLeftRight size={14} aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="split-head-btn"
+            onClick={() => useApp.setState({ splitMode: !splitMode })}
+            title={t('common:header.splitExit')}
+            aria-label={t('common:header.splitExit')}
+          >
+            <CloseSplitGlyph />
+          </button>
+        </>
+      )}
+    </div>
+  )
+}
+
 function DesktopPanes({
   split,
   chat,
   dashboard,
+  renderDashboard,
 }: {
   split: boolean
   chat: React.ReactNode
   dashboard: React.ReactNode
+  renderDashboard?: RenderDashboard
 }) {
   const navSection = useApp((s) => s.navSection)
+  const splitLeft = useApp((s) => s.splitLeft)
+  const splitRight = useApp((s) => s.splitRight)
   const reduceMotion = useReducedMotion()
-  // Split: chat pinned left, the selected dock view right (draggable divider).
+  // Split: two freely chosen sections side by side (each may be the chat).
   // Single: whichever destination the dock last selected owns the screen.
   const single = navSection === 'chat' ? 'chat' : 'dashboard'
 
   if (split) {
+    const left = paneContent(splitLeft, 'left', chat, dashboard, renderDashboard)
+    const right = paneContent(splitRight, 'right', chat, dashboard, renderDashboard)
     return (
       <div className="desktop-stage">
         <SplitPane
-          left={<div className="pane-inner">{chat}</div>}
-          right={<div className="pane-inner">{dashboard}</div>}
+          storageKey={`aya.split.${splitLeft}.${splitRight}`}
+          left={
+            <div className="pane-inner split-side">
+              <SplitSideHeader side="left" />
+              <div className="split-side-body pane-inner">{left}</div>
+            </div>
+          }
+          right={
+            <div className="pane-inner split-side">
+              <SplitSideHeader side="right" />
+              <div className="split-side-body pane-inner">{right}</div>
+            </div>
+          }
         />
       </div>
     )
@@ -146,56 +218,86 @@ function DesktopPanes({
   )
 }
 
-function MobilePanes({ chat, dashboard }: { chat: React.ReactNode; dashboard: React.ReactNode }) {
+function MobilePanes({
+  chat,
+  dashboard,
+  renderDashboard,
+}: {
+  chat: React.ReactNode
+  dashboard: React.ReactNode
+  renderDashboard?: RenderDashboard
+}) {
   const mobileTab = useApp((s) => s.mobileTab)
+  const rightPane = useApp((s) => s.rightPane)
+  // Two mount points, one instance each; only the active tab displays.
+  const workspace =
+    renderDashboard?.(rightPane, (pane) => useApp.getState().setRightPane(pane)) ?? dashboard
   return (
     <div className="mobile-panes">
       <div className="mobile-pane" data-active={mobileTab === 'chat'}>
         <div className="pane-inner">{chat}</div>
       </div>
       <div className="mobile-pane" data-active={mobileTab === 'dashboard'}>
-        <div className="pane-inner">{dashboard}</div>
+        <div className="pane-inner">{workspace}</div>
       </div>
     </div>
   )
 }
 
-/** Left vertical dock — a liquid-glass capsule. */
+/** Left vertical dock — a liquid-glass capsule. Only visible sections show;
+    customization lives in Settings, so the dock itself has no editor UI. */
 function SideDock() {
   const { t } = useI18n()
   const navSection = useApp((s) => s.navSection)
   const goNav = useApp((s) => s.goNav)
+  const splitMode = useApp((s) => s.splitMode)
+  const setSplitSide = useApp((s) => s.setSplitSide)
+  const dockHidden = useApp((s) => s.dockHidden)
   const openTasks = useApp((s) => s.tasks.filter((task) => OPEN_TASK_STATES.has(task.status)).length)
   const activeRuns = useApp((s) => s.liveRuns)
   const running = Object.values(activeRuns).filter(
     (run) => run.state !== 'completed' && run.state !== 'failed' && run.state !== 'cancelled',
   ).length
-  const active = navSection === 'chat' ? 'chat' : workspaceSection(navSection)
+  const active = navSection
+  const visible = DOCK_ITEMS.filter((item) => !dockHidden.includes(item.id))
+
+  // Split view: the dock edits the right side; single view: it owns the screen.
+  const select = (section: NavSection) => {
+    if (splitMode) setSplitSide('right', section)
+    goNav(section)
+  }
+
+  // Nothing to dock and no live runs: collapse to no capsule at all. Settings
+  // (not the dock) is where sections are brought back. Navigation stays
+  // reachable from the header, split pickers and mobile "Mais".
+  if (visible.length === 0 && running === 0) return null
 
   return (
     <nav className="side-dock glass glass-sheen" aria-label={t('common:nav.main')} title={t('common:nav.dockHelp')}>
-      <div className="side-dock-items">
-        {DOCK_ITEMS.map((item) => {
-          const Icon = item.icon
-          const isActive = item.id === active
-          const badge = item.id === 'overview' ? openTasks : 0
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`glass-control glass-item side-dock-item${isActive ? ' active' : ''}`}
-              onClick={() => goNav(item.id)}
-              aria-current={isActive ? 'page' : undefined}
-              aria-label={t(item.labelKey)}
-            >
-              <Icon size={19} strokeWidth={1.9} aria-hidden />
-              {badge > 0 && <span className="side-dock-badge">{badge > 99 ? '99+' : badge}</span>}
-              {item.id === 'chat' && running > 0 && <span className="side-dock-live" aria-hidden />}
-              <span className="glass-tip">{t(item.labelKey)}</span>
-            </button>
-          )
-        })}
-      </div>
+      {visible.length > 0 && (
+        <div className="side-dock-items">
+          {visible.map((item) => {
+            const Icon = item.icon
+            const isActive = item.id === active
+            const badge = item.id === 'pending' ? openTasks : 0
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`glass-control glass-item side-dock-item${isActive ? ' active' : ''}`}
+                onClick={() => select(item.id)}
+                aria-current={isActive ? 'page' : undefined}
+                aria-label={t(item.labelKey)}
+              >
+                <Icon size={19} strokeWidth={1.9} aria-hidden />
+                {badge > 0 && <span className="side-dock-badge">{badge > 99 ? '99+' : badge}</span>}
+                {item.id === 'chat' && running > 0 && <span className="side-dock-live" aria-hidden />}
+                <span className="glass-tip">{t(item.labelKey)}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
       {running > 0 && (
         <div className="side-dock-foot">
           <span className="side-dock-running" title={t('dash:overview.activeRuns')}>
@@ -207,33 +309,16 @@ function SideDock() {
   )
 }
 
-/** Split-view shortcut: floats in the top-right corner, tucked just under the
-    header line. Kept out of the utility capsule so it reads as a mode switch. */
-function SplitToggle() {
-  const { t } = useI18n()
-  const splitMode = useApp((s) => s.splitMode)
-  const toggleSplitMode = useApp((s) => s.toggleSplitMode)
-  return (
-    <button
-      type="button"
-      className={`glass glass-control split-toggle${splitMode ? ' active' : ''}`}
-      onClick={toggleSplitMode}
-      aria-pressed={splitMode}
-      title={splitMode ? t('common:header.splitExit') : t('common:header.splitView')}
-      aria-label={splitMode ? t('common:header.splitExit') : t('common:header.splitView')}
-    >
-      <SplitGlyph size={17} active={splitMode} />
-    </button>
-  )
-}
-
 /** Bottom dock — the same glass capsule, floating over mobile content. */
 function MobileNav() {
   const { t } = useI18n()
   const navSection = useApp((s) => s.navSection)
   const mobileTab = useApp((s) => s.mobileTab)
   const goNav = useApp((s) => s.goNav)
-  const setMobileTab = useApp((s) => s.setMobileTab)
+  const dockHidden = useApp((s) => s.dockHidden)
+  const splitMode = useApp((s) => s.splitMode)
+  const splitRight = useApp((s) => s.splitRight)
+  const setSplitSide = useApp((s) => s.setSplitSide)
   const openTasks = useApp((s) => s.tasks.filter((task) => OPEN_TASK_STATES.has(task.status)).length)
   const [moreOpen, setMoreOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -247,7 +332,24 @@ function MobileNav() {
     return () => document.removeEventListener('mousedown', onDoc)
   }, [moreOpen])
 
-  const activeMore = navSection === 'usage' || navSection === 'memory'
+  const visible = DOCK_ITEMS.filter((item) => !dockHidden.includes(item.id))
+  // Compact bar: up to five inline items, in dock order, chat first when
+  // visible. With five chosen sections the bar is full and there is no "Mais"
+  // button — the fifth slot belongs to the section the user picked, never to
+  // an overflow control. "Mais" only appears when something is left over.
+  const ordered = [...visible].sort((a, b) => Number(b.id === 'chat') - Number(a.id === 'chat'))
+  const inline = ordered.slice(0, MAX_MOBILE_INLINE)
+  const inlineIds = new Set(inline.map((item) => item.id))
+  const inMore = ordered.filter((item) => !inlineIds.has(item.id))
+  const hasMore = inMore.length > 0
+  // Nothing visible: keep one way in — "Mais" opens the full list.
+  const moreList = visible.length === 0 ? DOCK_ITEMS : inMore
+  const activeMore = inMore.some((item) => item.id === navSection)
+  const navigate = (section: NavSection) => {
+    if (splitMode) setSplitSide('right', section)
+    goNav(section)
+    setMoreOpen(false)
+  }
 
   return (
     <div className="mobile-nav-wrap" ref={ref}>
@@ -262,18 +364,15 @@ function MobileNav() {
             exit={{ opacity: 0, y: 8, scale: 0.98 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
           >
-            {MOBILE_MORE.map((item) => {
+            {moreList.map((item) => {
               const Icon = item.icon
+              const isActive = navSection === item.id && (item.id === 'chat' ? mobileTab === 'chat' : mobileTab === 'dashboard')
               return (
                 <button
                   key={item.id}
                   role="menuitem"
-                  className={`mobile-more-item glass-control${navSection === item.id ? ' active' : ''}`}
-                  onClick={() => {
-                    setMobileTab('dashboard')
-                    goNav(item.id)
-                    setMoreOpen(false)
-                  }}
+                  className={`mobile-more-item glass-control${isActive ? ' active' : ''}`}
+                  onClick={() => navigate(item.id)}
                 >
                   <Icon size={17} aria-hidden />
                   <span>{t(item.labelKey)}</span>
@@ -285,9 +384,15 @@ function MobileNav() {
       </AnimatePresence>
 
       <nav className="mobile-nav glass glass-sheen" aria-label={t('common:nav.main')}>
-        {MOBILE_ITEMS.map((item) => {
+        {inline.map((item) => {
           const Icon = item.icon
-          const isActive = navSection === item.id || (mobileTab === 'chat' && item.id === 'chat')
+          // Inside the split the dock edits its right side, so a side that
+          // already shows this section is the active one there.
+          const isActive =
+            item.id === 'chat'
+              ? mobileTab === 'chat'
+              : mobileTab === 'dashboard' &&
+                (navSection === item.id || (splitMode && splitRight === item.id))
           return (
             <button
               key={item.id}
@@ -295,17 +400,15 @@ function MobileNav() {
               className={`glass-control mobile-nav-item${isActive ? ' active' : ''}`}
               onClick={() => {
                 setMoreOpen(false)
-                if (item.id === 'chat') {
-                  setMobileTab('chat')
-                  if (navSection === 'chat') return
-                }
+                if (item.id === 'chat' && navSection === 'chat' && mobileTab === 'chat') return
+                if (splitMode) setSplitSide('right', item.id)
                 goNav(item.id)
               }}
               aria-current={isActive ? 'page' : undefined}
             >
               <span className="mobile-nav-icon">
                 <Icon size={19} strokeWidth={1.9} aria-hidden />
-                {item.id === 'overview' && openTasks > 0 && (
+                {item.id === 'pending' && openTasks > 0 && (
                   <span className="mobile-nav-badge">{openTasks > 9 ? '9+' : openTasks}</span>
                 )}
               </span>
@@ -313,17 +416,21 @@ function MobileNav() {
             </button>
           )
         })}
+        {(hasMore || visible.length === 0) && (
         <button
           type="button"
-          className={`glass-control mobile-nav-item${activeMore ? ' active' : ''}`}
+          data-more="1"
+          className={`glass-control mobile-nav-item${activeMore && !moreOpen ? ' active' : ''}`}
           onClick={() => setMoreOpen((value) => !value)}
           aria-expanded={moreOpen}
+          aria-haspopup="menu"
         >
           <span className="mobile-nav-icon">
             <Ellipsis size={19} strokeWidth={1.9} aria-hidden />
           </span>
           <span className="mobile-nav-label">{t('common:nav.more')}</span>
         </button>
+        )}
       </nav>
     </div>
   )
@@ -351,6 +458,17 @@ export function SplitGlyph({ size = 18, active = false }: { size?: number; activ
         fill="color-mix(in srgb, var(--accent-2) 42%, transparent)"
         opacity={active ? 0.9 : 0.55}
       />
+    </svg>
+  )
+}
+
+/** Split-square glyph with a small close mark: leaves split view. */
+function CloseSplitGlyph() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" aria-hidden>
+      <rect x="2.6" y="3.6" width="14.8" height="12.8" rx="3.2" stroke="currentColor" strokeWidth="1.5" opacity="0.6" />
+      <path d="M10 4.6v10.8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.45" />
+      <path d="M13.1 7.1l3.4 3.4m0-3.4-3.4 3.4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
   )
 }
@@ -543,6 +661,18 @@ function HeaderTools() {
 
   return (
     <div className="header-tools glass glass-sheen">
+      {!useMediaQuery('(max-width: 900px)') && (
+      <button
+        type="button"
+        className={`glass-control tool-btn split-toggle${splitMode ? ' active' : ''}`}
+        onClick={toggleSplitMode}
+        aria-pressed={splitMode}
+        title={splitMode ? t('common:header.splitExit') : t('common:header.splitView')}
+        aria-label={splitMode ? t('common:header.splitExit') : t('common:header.splitView')}
+      >
+        <SplitGlyph size={16} active={splitMode} />
+      </button>
+      )}
       <div className="menu-wrap" ref={langRef}>
         <button
           className="glass-control tool-btn"
@@ -609,6 +739,9 @@ function HeaderTools() {
         onClick={() => {
           useApp.getState().setMobileTab('dashboard')
           setRightPane('notifications')
+          // In split view the dashboard is already showing two other panes;
+          // float notifications instead of silently replacing one of them.
+          if (useApp.getState().splitMode) useApp.getState().openOverlayPane('notifications')
         }}
       >
         <Bell size={16} />

@@ -64,6 +64,21 @@ export function ChatPane() {
   const scrollRef = useRef<HTMLDivElement>(null)
   const bottomRef = useRef<HTMLDivElement>(null)
   const voiceWaiterRef = useRef<((text: string) => void) | null>(null)
+  const effortRef = useRef<HTMLDivElement>(null)
+  const projectRef = useRef<HTMLDivElement>(null)
+
+  // Composer menus close on any pointer press outside them (mouse and touch).
+  // Clicking an option inside still selects it — this only handles "outside".
+  useEffect(() => {
+    if (!effortOpen && !projectOpen) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node
+      if (!effortRef.current?.contains(target)) setEffortOpen(false)
+      if (!projectRef.current?.contains(target)) setProjectOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [effortOpen, projectOpen])
 
   const session = sessions.find((entry) => entry.id === activeSessionId) ?? null
   const messages = activeSessionId ? messagesMap[activeSessionId] || [] : []
