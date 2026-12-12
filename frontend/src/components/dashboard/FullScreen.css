@@ -319,3 +319,165 @@
     max-width: 100%;
   }
 }
+
+/* ------------------------------------------------------------ live trace */
+/* While a task runs, the same signals the chat shows appear here: tool calls
+   as they happen, the thinking stream and the reply in place. */
+.thread-trace {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-card) 70%, transparent);
+}
+.thread-trace.history {
+  padding: 0;
+  background: none;
+  border: none;
+}
+.thread-trace.history > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+.thread-trace.history > summary::-webkit-details-marker {
+  display: none;
+}
+.thread-trace.history > summary:hover {
+  color: var(--text-secondary);
+}
+.thread-trace.history .thread-tools,
+.thread-trace.history .run-thinking-body {
+  margin-top: 6px;
+}
+.thread-trace-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.thread-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.thread-tool {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.thread-tool-icon {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-full);
+  background: var(--bg-active);
+  flex-shrink: 0;
+}
+.thread-tool.running .thread-tool-icon {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.thread-tool.ok .thread-tool-icon {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.thread-tool.error .thread-tool-icon {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.thread-tool-name {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread-thinking .run-thinking-toggle {
+  border: none;
+  background: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.thread-thinking .run-thinking-toggle:hover {
+  color: var(--text);
+}
+.thread-live-text {
+  width: 100%;
+}
+
+/* Effort picker in the live thread: same chip language as the composer, but
+   it reads as a control because it changes the running task. */
+.thread-effort {
+  display: inline-flex;
+}
+.thread-effort-btn {
+  height: 26px;
+  padding: 0 9px;
+  font-size: var(--text-xs);
+}
+.thread-effort-btn.busy {
+  opacity: 0.7;
+}
+.thread-effort-menu {
+  min-width: 230px;
+}
+.thread-effort-head {
+  padding: 7px 10px 5px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.thread-effort-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 10px;
+  line-height: 1.35;
+}
+.thread-effort-option .hint {
+  font-size: 10.5px;
+}
+.thread-effort-option.active {
+  background: var(--accent-soft);
+}
+.thread-effort-option.active .grow {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* The effort menu drops below the chip (the strip sits at the top of the
+   sheet, so opening upward would be clipped). */
+.thread-effort-menu {
+  top: calc(100% + 6px);
+  bottom: auto;
+  max-height: 300px;
+}

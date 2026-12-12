@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 
 from ..events import EventBus
 from ..models import (
@@ -19,8 +20,19 @@ from ..models import (
     new_id,
     now_iso,
 )
+from .runs import TERMINAL, TERMINAL_SQL
 
 log = logging.getLogger("aya.projects")
+
+
+def _parse_iso(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
 
 
 class ProjectService:
@@ -153,10 +165,12 @@ class ProjectService:
         now = now_iso()
         await self.db.execute(
             "INSERT INTO tasks(id,project_id,parent_id,title,description,status,priority,effort,"
-            "depends_on,milestone,position,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "depends_on,milestone,position,due_at,created_at,updated_at)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 tid, data.project_id, data.parent_id, data.title, data.description, data.status,
-                data.priority, data.effort, dumps(data.depends_on), data.milestone, position, now, now,
+                data.priority, data.effort, dumps(data.depends_on), data.milestone, position,
+                data.due_at, now, now,
             ),
         )
         task = await self.get_task(tid)
@@ -168,6 +182,12 @@ class ProjectService:
         fields = data.model_dump(exclude_none=True)
         if "depends_on" in fields:
             fields["depends_on"] = dumps(fields["depends_on"])
+        # `exclude_none` drops nulls (an omitted field), so the UI clears a
+        # deadline or detaches a task from its project by sending an empty
+        # string — translate those to SQL NULL.
+        for nullable in ("due_at", "project_id"):
+            if fields.get(nullable) == "":
+                fields[nullable] = None
         if fields:
             sets = ", ".join(f"{k}=?" for k in fields)
             await self.db.execute(
@@ -191,6 +211,9 @@ class ProjectService:
             "UPDATE tasks SET run_status=?, last_run_at=?, updated_at=? WHERE id=?",
             (state, now_iso(), now_iso(), task_id),
         )
+        # The write-through cache would otherwise serve the pre-update row
+        # (this is what made a re-started task look stuck in an old state).
+        self._tasks.pop(task_id, None)
         task = await self.get_task(task_id)
         if task and task.status == "todo":
             await self.update_task(task_id, TaskUpdate(status="in_progress"))
@@ -203,9 +226,101 @@ class ProjectService:
             "UPDATE tasks SET run_status=?, updated_at=? WHERE id=?",
             (state, now_iso(), task_id),
         )
+        self._tasks.pop(task_id, None)
         task = await self.get_task(task_id)
         if task is None:
             return
         if state == "done":
             await self.update_task(task_id, TaskUpdate(status="done"))
         self.bus.publish("task.updated", {**task.model_dump(), "run_id": run_id, "run_status": state})
+
+    async def interrupt_task_run(
+        self, task_id: str, *, run_id: str | None = None, reason: str = "interrupted"
+    ) -> Task | None:
+        """Stop tracking a live run for this task and leave it resumable.
+
+        A task must never stay stuck in `executing`: an interruption (user or
+        watchdog) records the lifecycle state (`in_progress` — partial output
+        possible, re-runnable) and clears the live marker, while the task's own
+        status keeps its progress. `reason` is published for the UI.
+        """
+        await self.db.execute(
+            "UPDATE tasks SET run_status='in_progress', updated_at=? WHERE id=?",
+            (now_iso(), task_id),
+        )
+        # The write-through cache may still hold the pre-interrupt row.
+        self._tasks.pop(task_id, None)
+        task = await self.get_task(task_id)
+        if task is None:
+            return None
+        self.bus.publish(
+            "task.updated",
+            {**task.model_dump(), "run_id": run_id, "run_status": "in_progress", "interrupted": reason},
+        )
+        return task
+
+    async def reconcile_stale_runs(
+        self, *, live_run_ids: set[str] | None = None, stale_after_s: int = 180
+    ) -> int:
+        """Finalise tasks whose run is no longer live (e.g. the process stopped
+        mid-run). Deterministic shared work, not LLM calls.
+
+        A `run_status='executing'` row is a leftover when its run is terminal,
+        or when the run claims a non-terminal state but no asyncio task owns it
+        in this process and it has not been updated for `stale_after_s` (the
+        age guard keeps a just-started run from being reclaimed during boot).
+        """
+        if not self._tasks:
+            await self.load_cache()
+        live = live_run_ids or set()
+        rows = await self.db.fetchall(
+            "SELECT t.id AS task_id, r.id AS run_id, r.state AS run_state,"
+            " r.updated_at AS run_updated"
+            " FROM tasks t LEFT JOIN runs r ON r.id = ("
+            "   SELECT id FROM runs WHERE kind='task' AND ref_id=t.id"
+            f"   AND state NOT IN {TERMINAL_SQL}"
+            "   ORDER BY created_at DESC LIMIT 1"
+            " ) WHERE t.run_status='executing'"
+        )
+        if not rows:
+            return 0
+        now = datetime.now(UTC)
+        fixed = 0
+        for row in rows:
+            state = row["run_state"]
+            run_id = row["run_id"]
+            if state is None or state in TERMINAL:
+                final: TaskRunStatus = {
+                    "completed": "done",
+                    "failed": "blocked",
+                }.get(state or "", "in_progress")
+            elif run_id in live:
+                continue  # genuinely executing right now
+            else:
+                # Non-terminal but nobody owns it: only reclaim once it is stale.
+                updated = _parse_iso(row["run_updated"])
+                if updated is not None and (now - updated).total_seconds() < stale_after_s:
+                    continue
+                final = "in_progress"
+            await self.db.execute(
+                "UPDATE tasks SET run_status=?, updated_at=? WHERE id=? AND run_status='executing'",
+                (final, now_iso(), row["task_id"]),
+            )
+            # The orphaned run record must stop claiming a live state too,
+            # otherwise `/runs?active=1` keeps showing a phantom execution.
+            if run_id and state is not None and state not in TERMINAL:
+                await self.db.execute(
+                    "UPDATE runs SET state='cancelled', updated_at=?, finished_at=?"
+                    f" WHERE id=? AND state NOT IN {TERMINAL_SQL}",
+                    (now_iso(), now_iso(), run_id),
+                )
+                self.bus.publish("run.state", {"run_id": run_id, "state": "cancelled", "reconciled": True})
+            self._tasks.pop(row["task_id"], None)
+            task = await self.get_task(row["task_id"])
+            if task:
+                self.bus.publish(
+                    "task.updated",
+                    {**task.model_dump(), "run_status": final, "reconciled": True},
+                )
+            fixed += 1
+        return fixed

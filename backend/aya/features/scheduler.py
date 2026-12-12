@@ -55,12 +55,29 @@ class Scheduler:
     async def _tick(self) -> None:
         now = datetime.now()
         await self.ctx.automations.tick()
+        if self.ctx.projects:
+            await self._reconcile_tasks()
         if self.ctx.proactivity:
             await self.ctx.proactivity.tick()
         if self.ctx.dreaming:
             await self._maybe_dream(now)
         if self.ctx.checkpoints:
             await self._maybe_checkpoint(now)
+
+    async def _reconcile_tasks(self) -> None:
+        """A task must never stay stuck in `executing` after its run is gone.
+
+        Covers a process that stopped mid-run (deploy, crash, laptop asleep) and
+        any run whose loop ended without finalising the task. Deterministic —
+        no model calls."""
+        try:
+            fixed = await self.ctx.projects.reconcile_stale_runs(
+                live_run_ids=self.ctx.runs.live_run_ids() if self.ctx.runs else set()
+            )
+            if fixed:
+                log.info("reconciled %s stale task run(s)", fixed)
+        except Exception:
+            log.exception("task reconciliation failed")
 
     async def _maybe_dream(self, now: datetime) -> None:
         cfg = self.ctx.settings.get("dreaming", {})

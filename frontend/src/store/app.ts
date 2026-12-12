@@ -563,6 +563,22 @@ export const useApp = create<AppState>((set, get) => ({
         }))
         break
       }
+      case 'run.effort': {
+        // Effort changed mid-run (task or chat): keep the live card in sync.
+        const runId: string = payload.run_id
+        set((state) => {
+          const live = state.liveRuns[runId]
+          if (!live) return state
+          return {
+            liveRuns: {
+              ...state.liveRuns,
+              [runId]: { ...live, effort: (payload.effort as LiveRun['effort']) || live.effort },
+            },
+          }
+        })
+        if (payload.task_id) void get().refreshTasks()
+        break
+      }
       case 'run.state': {
         const runId: string = payload.run_id
         set((state) => {

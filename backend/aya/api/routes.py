@@ -231,6 +231,11 @@ def router(ctx) -> APIRouter:
     async def all_tasks(project_id: str | None = None, status: str | None = None):
         return [t.model_dump() for t in await ctx.projects.tasks(project_id, status=status)]
 
+    @r.post("/tasks")
+    async def create_standalone_task(data: TaskCreate):
+        """Tasks that belong to no project (the kanban's own "+ nova tarefa")."""
+        return (await ctx.projects.create_task(data)).model_dump()
+
     @r.patch("/tasks/{task_id}")
     async def update_task(task_id: str, data: TaskUpdate):
         t = await ctx.projects.update_task(task_id, data)
@@ -248,11 +253,126 @@ def router(ctx) -> APIRouter:
         task = await ctx.projects.get_task(task_id)
         if task is None:
             raise HTTPException(404, "task not found")
+        live = ctx.runs.live_run_for_task(task_id)
+        if live is not None:
+            # One executor per task; the UI shows the live run and can stop it.
+            raise HTTPException(409, {"error": "task is already running", "run_id": live})
         effort = payload.get("effort") or task.effort
         if effort not in ("low", "medium", "high", "xhigh"):
             raise HTTPException(400, "invalid effort")
         run = await ctx.runtime.start_task_run(task, effort)
         return {"run_id": run.id, "state": run.state, "thread_session_id": run.session_id}
+
+    @r.post("/tasks/{task_id}/interrupt")
+    async def interrupt_task(task_id: str):
+        """Stop a live task run and clear its `executing` marker.
+
+        Works even when the run loop is blocked inside a provider call: the run
+        is cancelled by id, the task is finalised as `in_progress` (resumable),
+        and the change is published so every screen stops showing "running".
+        """
+        task = await ctx.projects.get_task(task_id)
+        if task is None:
+            raise HTTPException(404, "task not found")
+        run_id = ctx.runs.live_run_for_task(task_id)
+        cancelled = False
+        if run_id:
+            cancelled = await ctx.runs.cancel(run_id)
+        # Always clear the marker: a stale `executing` from a crashed process
+        # must not survive an explicit user interrupt.
+        await ctx.projects.interrupt_task_run(task_id, run_id=run_id, reason="user")
+        fresh = await ctx.projects.get_task(task_id)
+        return {
+            "ok": True,
+            "cancelled": cancelled,
+            "run_id": run_id,
+            "run_status": fresh.run_status if fresh else None,
+        }
+
+    @r.post("/tasks/{task_id}/effort")
+    async def change_task_effort(task_id: str, payload: dict = Body(...)):
+        """Change the effort of a task, on the fly when it is executing.
+
+        The agent loop reads the effort per step, so a live run switches on its
+        next model call. The task row and the run row are updated together, so
+        a later manual run starts with the same effort.
+        """
+        task = await ctx.projects.get_task(task_id)
+        if task is None:
+            raise HTTPException(404, "task not found")
+        effort = str(payload.get("effort") or "").strip()
+        if effort not in ("low", "medium", "high", "xhigh"):
+            raise HTTPException(400, "invalid effort")
+        live = ctx.runs.live_run_for_task(task_id)
+        # Persist on the task itself (the run uses it if started later).
+        await ctx.projects.update_task(task_id, TaskUpdate(effort=effort))
+        applied = False
+        if live:
+            applied = await ctx.runs.set_effort(live, effort)
+        fresh = await ctx.projects.get_task(task_id)
+        return {
+            "ok": True,
+            "effort": effort,
+            "run_id": live,
+            "applied": applied,
+            "run_status": fresh.run_status if fresh else None,
+        }
+
+    @r.get("/tasks/{task_id}/trace")
+    async def task_trace(task_id: str, limit: int = 400):
+        """The live run trace for a task: plan, tool calls and reasoning.
+
+        Built from `run_messages` (the persisted model history) so it survives
+        reloads, plus the run row; empty when the task never ran.
+        """
+        task = await ctx.projects.get_task(task_id)
+        if task is None:
+            raise HTTPException(404, "task not found")
+        runs = await ctx.runs.for_ref("task", task_id, limit=1)
+        run = runs[0] if runs else None
+        if run is None:
+            return {"task_id": task_id, "run": None, "steps": [], "tools": [], "thinking": "", "text": ""}
+        history = await ctx.runs.load_history(run.id)
+        steps: list[dict] = []
+        tools: list[dict] = []
+        thinking: list[str] = []
+        text: list[str] = []
+        for turn in history:
+            content = turn.get("content")
+            # Synthetic turns (live context, tool results, the steering system
+            # note) are not the immutable reply of a run; never surface them.
+            if isinstance(content, str) and _is_synthetic_turn(content):
+                continue
+            if isinstance(content, str):
+                if turn.get("role") == "assistant":
+                    text.append(content)
+                elif turn.get("role") == "user":
+                    steps.append({"role": "user", "text": content[:2000]})
+                continue
+            if not isinstance(content, list):
+                continue
+            for block in content:
+                if not isinstance(block, dict):
+                    continue
+                btype = block.get("type")
+                if btype == "thinking" and block.get("thinking"):
+                    thinking.append(block["thinking"])
+                elif btype == "tool_use":
+                    tools.append({"name": block.get("name"), "input": block.get("input", {})})
+                elif btype == "tool_result":
+                    if tools:
+                        tools[-1]["result"] = str(block.get("content"))[:1200]
+                        tools[-1]["error"] = bool(block.get("is_error"))
+                elif btype == "text" and block.get("text"):
+                    text.append(block["text"])
+        return {
+            "task_id": task_id,
+            "run": run.model_dump(),
+            "steps": steps,
+            "tools": tools[-limit:],
+            "thinking": "\n\n".join(thinking)[-8000:],
+            "text": "\n\n".join(text)[-8000:],
+        }
 
     @r.get("/tasks/{task_id}/thread")
     async def task_thread(task_id: str):
@@ -795,6 +915,19 @@ def router(ctx) -> APIRouter:
         return ctx.subagents.list()
 
     return r
+
+
+def _is_synthetic_turn(content: str) -> bool:
+    """Prompt scaffolding injected as a user turn: not part of the reply."""
+    head = content.lstrip()[:80].lower()
+    return head.startswith(
+        (
+            "live state (",
+            "you are steering task execution",
+            "you are executing a concrete task",
+            "## task execution protocol",
+        )
+    )
 
 
 def _sse(event: dict[str, Any]) -> str:

@@ -67,6 +67,7 @@ import type {
   SubagentInfo,
   Task,
   TaskThread,
+  TaskTrace,
   TelegramStatus,
   UsageSummary,
   VoiceConfig,
@@ -127,6 +128,19 @@ export const api = {
         `/tasks/${id}/run`,
         effort ? { effort } : {},
       ),
+    /** Stops a live run and clears the task's `executing` marker. */
+    interrupt: (id: string) =>
+      post<{ ok: boolean; cancelled: boolean; run_id: string | null; run_status: string | null }>(
+        `/tasks/${id}/interrupt`,
+      ),
+    /** Change effort, including on a live run (applies on its next step). */
+    setEffort: (id: string, effort: string) =>
+      post<{ ok: boolean; effort: string; run_id: string | null; applied: boolean; run_status: string | null }>(
+        `/tasks/${id}/effort`,
+        { effort },
+      ),
+    /** Persisted trace of the latest run: plan, tool calls and reasoning. */
+    trace: (id: string) => get<TaskTrace>(`/tasks/${id}/trace`),
     thread: (id: string) => get<TaskThread>(`/tasks/${id}/thread`),
     message: (id: string, text: string, effort?: string) =>
       post<{ run_id: string; session_id: string }>(`/tasks/${id}/message`, { text, effort }),

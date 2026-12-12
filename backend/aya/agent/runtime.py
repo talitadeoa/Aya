@@ -290,6 +290,7 @@ class AgentLoop:
         if not final_text and self.last_result and self.last_result.text:
             final_text.append(self.last_result.text)
         self.handle.usage = {**self.usage_totals, "cost_usd": round(self.cost_total, 8)}
+        self._finished = True
         return LoopResult(
             text="\n\n".join(t for t in final_text if t).strip(),
             result=self.last_result,
@@ -557,31 +558,62 @@ class AgentRuntime:
             )
             ctx.bus.publish("run.state", {"run_id": run.id, "state": "planning", "task_id": task.id})
             result = await loop.run(None)
-            # Final task lifecycle state (see models.TaskRunStatus).
-            state: TaskRunStatus = "done" if not result.error else "blocked"
-            if result.error and result.text:
+            # Final task lifecycle state (see models.TaskRunStatus). An
+            # interruption is not a failure: the task keeps its progress and
+            # can be resumed (run_status stays `in_progress`).
+            if result.stop_reason in ("cancelled", "interrupted"):
+                state: TaskRunStatus = "in_progress"
+            elif not result.error:
+                state = "done"
+            elif result.text:
                 state = "in_progress"
+            else:
+                state = "blocked"
             await ctx.projects.complete_task_run(task.id, state=state, run_id=run.id)
             if result.text:
                 await ctx.sessions.add_message(
                     thread_id, "assistant", result.text, run_id=run.id,
                     meta={"task_id": task.id, "tools": result.tool_calls, "steps": result.steps},
                 )
-            await ctx.notifications.create(
-                title=f"Tarefa concluída: {task.title}" if state == "done" else f"Tarefa com pendências: {task.title}",
-                body=(result.text or result.error or "")[:280],
-                level="success" if state == "done" else "warning",
-                source="task",
-            )
-            await handle.finish(
-                "failed" if result.error and not result.text else "completed",
-                result=result.text or None, error=result.error,
-            )
+            if result.stop_reason in ("cancelled", "interrupted"):
+                await ctx.notifications.create(
+                    title=f"Tarefa interrompida: {task.title}",
+                    body="O progresso foi preservado. Abra a tarefa para retomar ou orientar a Aya.",
+                    level="info",
+                    source="task",
+                )
+            else:
+                await ctx.notifications.create(
+                    title=f"Tarefa concluída: {task.title}" if state == "done" else f"Tarefa com pendências: {task.title}",
+                    body=(result.text or result.error or "")[:280],
+                    level="success" if state == "done" else "warning",
+                    source="task",
+                )
+            # An interruption is finalised with its own state *before* the
+            # supervisor would report `completed`: a stopped run must never
+            # look like it finished on its own.
+            if result.stop_reason == "cancelled":
+                final_state = "cancelled"
+            elif result.stop_reason == "interrupted":
+                final_state = "interrupted"
+            else:
+                final_state = "failed" if result.error and not result.text else "completed"
+            await handle.finish(final_state, result=result.text or None, error=result.error)
+            if final_state in ("cancelled", "interrupted"):
+                await ctx.runs.set_state(run.id, final_state)
             return result.text
 
         task_obj = asyncio.create_task(ctx.runs._supervise(handle, runner), name=f"task:{run.id}")
         ctx.runs._tasks[run.id] = task_obj
-        task_obj.add_done_callback(lambda _t: ctx.runs._tasks.pop(run.id, None))
+
+        def _cleanup(_t) -> None:
+            # Both registries must forget the run, otherwise `live_run_for_task`
+            # keeps reporting a finished run and a re-run gets a phantom 409.
+            ctx.runs._tasks.pop(run.id, None)
+            ctx.runs._loops.pop(run.id, None)
+
+        task_obj.add_done_callback(_cleanup)
+        ctx.runs.register_task(run.id, task.id)
         ctx.bus.publish(
             "task.updated",
             {"id": task.id, "run_id": run.id, "run_status": "executing", "thread_session_id": thread_id},

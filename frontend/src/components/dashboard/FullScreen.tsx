@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowLeft,
+  Brain,
   ChevronDown,
   Clock3,
   Loader2,
@@ -15,14 +16,17 @@ import {
   Send,
   Sparkles,
   Square,
+  Wrench,
   X,
 } from 'lucide-react'
 import { api } from '../../lib/api'
-import type { Task, TaskThread } from '../../lib/types'
+import type { Effort, Task, TaskThread, TaskTrace } from '../../lib/types'
 import { useApp } from '../../store/app'
 import { useI18n } from '../../i18n'
 import { Markdown } from '../chat/Markdown'
 import './FullScreen.css'
+
+const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh']
 
 /** A dashboard card that expands into a full view when its title is clicked. */
 export function ExpandCard({
@@ -123,15 +127,28 @@ export function FullScreenSheet({
   )
 }
 
-/** Task-as-conversation: opens a task's execution thread with live status. */
+/** Task-as-conversation: opens a task's execution thread with live status.
+ *
+ *  While a run is live the panel shows the same reasoning the agent is doing:
+ *  the plan, each tool call as it happens (with input/output), the thinking
+ *  stream and the reply — plus a real Stop button. Stopping is always
+ *  available, so a task can never stay stuck in "executing": the backend
+ *  cancels the run, finalises the lifecycle marker and the UI reloads. */
 export function TaskThreadView({ task, onClose }: { task: Task; onClose: () => void }) {
   const { t } = useI18n()
   const [thread, setThread] = useState<TaskThread | null>(null)
+  const [trace, setTrace] = useState<TaskTrace | null>(null)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [stopping, setStopping] = useState(false)
+  const [effortBusy, setEffortBusy] = useState(false)
+  const [effortOpen, setEffortOpen] = useState(false)
+  const effortRef = useRef<HTMLDivElement>(null)
   const [error, setError] = useState<string | null>(null)
+  const [showThinking, setShowThinking] = useState(false)
   const scrollRef = useRef<HTMLDivElement>(null)
   const liveRuns = useApp((s) => s.liveRuns)
+  const refreshTasks = useApp((s) => s.refreshTasks)
   const live = useMemo(() => {
     if (!thread?.session_id) return null
     return (
@@ -143,27 +160,95 @@ export function TaskThreadView({ task, onClose }: { task: Task; onClose: () => v
 
   const load = useCallback(async () => {
     try {
-      setThread(await api.tasks.thread(task.id))
+      const [next, nextTrace] = await Promise.all([
+        api.tasks.thread(task.id),
+        api.tasks.trace(task.id).catch(() => null),
+      ])
+      setThread(next)
+      if (nextTrace) setTrace(nextTrace)
       setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
   }, [task.id])
 
+  // If the row says a run is in flight but this client never saw it start
+  // (opened later, another tab, a websocket gap), ask the runs API once.
+  // A stale marker is finalised by the server-side reconciler, then the poll
+  // above stops and the Stop button disappears.
+  useEffect(() => {
+    if (task.run_status !== 'executing' || live) return
+    let cancelled = false
+    void api.runs
+      .list(true)
+      .then((runs) => {
+        if (cancelled) return
+        const mine = runs.find((run) => run.kind === 'task' && run.ref_id === task.id)
+        if (!mine) {
+          // Nothing is actually running: refresh so the marker clears visually.
+          void refreshTasks()
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [task.run_status, task.id, live, refreshTasks])
+
   useEffect(() => {
     void load()
   }, [load])
 
-  // Re-poll after a run finishes so the thread reflects the final message.
+  // Re-poll after a run finishes so the thread reflects the final message,
+  // and keep the persisted trace in sync while it runs.
   useEffect(() => {
     if (live && live.state !== 'completed' && live.state !== 'failed' && live.state !== 'cancelled') return
     const timer = window.setTimeout(() => void load(), 400)
     return () => window.clearTimeout(timer)
   }, [live?.state, live?.runId, load])
 
+  // Poll while anything says the task is executing — including a run started
+  // in another tab (or before this page loaded), where no liveRuns entry
+  // exists yet. The persisted trace is what fills the panel then.
+  const busyHint = Boolean(live) || task.run_status === 'executing'
+  useEffect(() => {
+    if (!busyHint) return
+    const timer = window.setInterval(() => void load(), 2500)
+    return () => window.clearInterval(timer)
+  }, [busyHint, live?.runId, load])
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
-  }, [thread?.messages.length, live?.text.length])
+  }, [thread?.messages.length, live?.text.length, live?.tools.length])
+
+  useEffect(() => {
+    if (!effortOpen) return
+    const onPointer = (event: PointerEvent) => {
+      if (!effortRef.current?.contains(event.target as Node)) setEffortOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointer)
+    return () => document.removeEventListener('pointerdown', onPointer)
+  }, [effortOpen])
+
+  /** Effort can change while the task executes: the backend applies it on the
+      run's next step (and persists it for a later run). */
+  const changeEffort = async (next: Effort) => {
+    if (effortBusy || next === currentEffort) {
+      setEffortOpen(false)
+      return
+    }
+    setEffortBusy(true)
+    setEffortOpen(false)
+    setError(null)
+    try {
+      await api.tasks.setEffort(task.id, next)
+      await Promise.all([refreshTasks(), load()])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setEffortBusy(false)
+    }
+  }
 
   const send = async () => {
     const text = draft.trim()
@@ -189,19 +274,88 @@ export function TaskThreadView({ task, onClose }: { task: Task; onClose: () => v
     }
   }
 
-  const running = Boolean(live && ['queued', 'planning', 'executing', 'validating'].includes(live.state))
+  /** Stop from any screen: cancels the live run *and* clears the marker. */
+  const stop = async () => {
+    if (stopping) return
+    setStopping(true)
+    setError(null)
+    try {
+      await api.tasks.interrupt(task.id)
+      await refreshTasks()
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setStopping(false)
+    }
+  }
+
+  // The task row is the freshest truth for "is anything running" (the thread
+  // reloads it every 2.5s); the liveRuns entry only enriches the view. Using
+  // the row first avoids a stale "done" label when a run started in another tab.
+  const liveState = live?.state
+  const taskExecuting = task.run_status === 'executing'
+  const running = taskExecuting || Boolean(live && ['queued', 'planning', 'executing', 'validating'].includes(live.state))
+  const canStop = running
+  const tools = live?.tools ?? []
+  const traceLive = running && !live
+  // The persisted trace is a fallback only for THIS live run. An older run's
+  // tools must never look like the steps of the execution in progress.
+  const traceRun = trace?.run ?? null
+  const traceIsCurrent = Boolean(
+    traceRun && !['completed', 'failed', 'cancelled'].includes(traceRun.state),
+  )
+  const fallbackTools =
+    traceLive && traceIsCurrent && trace
+      ? trace.tools.map((tool, index) => ({
+          id: `trace-${index}`,
+          runId: traceRun!.id,
+          tool: tool.name,
+          status: (tool.error ? 'error' : 'ok') as 'ok' | 'error',
+          at: 0,
+        }))
+      : []
+  const currentEffort: Effort = (live?.effort || task.effort) as Effort
+  const effortLocked = effortBusy
+  const visibleTools = tools.length > 0 ? tools : fallbackTools
+  // While a run is in flight, partial text arrives through the stream; the
+  // persisted text of the *previous* run must not masquerade as this reply.
+  const liveText = live?.text
+  const liveThinking = live?.thinking ?? (traceLive && traceIsCurrent ? trace?.thinking : undefined)
+
+  // The sheet subtitle: the live state when a run is going, otherwise the
+  // task's own status plus its lifecycle marker — collapsed when both say the
+  // same thing (e.g. "Em andamento · Em andamento").
+  const taskStatusLabel = t(`dash:tasks.status.${task.status}`)
+  let subtitle = taskStatusLabel
+  if (canStop) {
+    subtitle = `${t('dash:expand.liveNow')} · ${t('dash:tasks.status.in_progress')}`
+  } else if (task.run_status === 'executing' || task.run_status === 'in_progress') {
+    // A run that is going (or was just interrupted) owns the label: the task's
+    // own status can still say "done" from an earlier successful run, and
+    // "Concluída · Em andamento" reads as a contradiction.
+    subtitle = t('dash:tasks.status.in_progress')
+  } else if (task.run_status) {
+    const runLabel = t(`dash:runs.state.${task.run_status}`)
+    subtitle = taskStatusLabel === runLabel ? taskStatusLabel : `${taskStatusLabel} · ${runLabel}`
+  }
 
   return (
     <FullScreenSheet
       title={task.title}
-      subtitle={`${t(`dash:tasks.status.${task.status}`)}${
-        task.run_status ? ` · ${t(`dash:runs.state.${task.run_status}`)}` : ''
-      }`}
+      subtitle={subtitle}
       onClose={onClose}
       actions={
-        <button className="btn sm" onClick={() => void runNow()} disabled={running}>
-          {running ? <Loader2 size={13} className="spin" /> : <Play size={13} />} {t('dash:tasks.run')}
-        </button>
+        canStop ? (
+          <button className="btn sm danger" onClick={() => void stop()} disabled={stopping}>
+            {stopping ? <Loader2 size={13} className="spin" /> : <Square size={12} fill="currentColor" />}
+            {t('dash:expand.stopTask')}
+          </button>
+        ) : (
+          <button className="btn sm" onClick={() => void runNow()} disabled={running}>
+            <Play size={13} /> {t('dash:tasks.run')}
+          </button>
+        )
       }
     >
       <div className="thread-view">
@@ -214,15 +368,53 @@ export function TaskThreadView({ task, onClose }: { task: Task; onClose: () => v
                 ? t(`dash:runs.state.${task.run_status}`)
                 : t('dash:expand.notRun')}
           </span>
-          {live?.tools?.length ? (
+          <div className="menu-wrap thread-effort" ref={effortRef}>
+            <button
+              type="button"
+              className={`composer-chip thread-effort-btn${effortBusy ? ' busy' : ''}`}
+              onClick={() => setEffortOpen((value) => !value)}
+              disabled={effortLocked}
+              aria-haspopup="menu"
+              aria-expanded={effortOpen}
+              title={
+                running ? t('dash:expand.effortLive') : t('dash:expand.effortHint')
+              }
+            >
+              {effortBusy ? <Loader2 size={11} className="spin" /> : <Sparkles size={11} aria-hidden />}
+              {t(`common:effort.${currentEffort}`)}
+              <ChevronDown size={10} aria-hidden />
+            </button>
+            {effortOpen && (
+              <div className="menu thread-effort-menu" role="menu">
+                <div className="thread-effort-head">
+                  {running ? t('dash:expand.effortLive') : t('dash:tasks.effortLabel')}
+                </div>
+                {EFFORTS.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={level === currentEffort}
+                    className={`menu-option thread-effort-option${level === currentEffort ? ' active' : ''}`}
+                    onClick={() => void changeEffort(level)}
+                  >
+                    <span className="grow">{t(`common:effort.${level}`)}</span>
+                    <span className="hint">{t(`common:effort.${level}.hint`)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {live?.model && <span className="chip mono-chip">{live.model}</span>}
+          {visibleTools.length > 0 && (
             <span className="hint">
-              {t('dash:expand.liveStats', { tools: live.tools.length, chars: live.text.length })}
+              {t('dash:expand.liveStats', { tools: visibleTools.length, chars: liveText?.length ?? 0 })}
             </span>
-          ) : null}
+          )}
         </div>
 
         <div className="thread-scroll scroll" ref={scrollRef}>
-          {!thread?.messages.length && (
+          {!thread?.messages.length && !running && (
             <div className="empty">
               <MessageSquare size={22} />
               {t('dash:expand.emptyThread')}
@@ -239,18 +431,99 @@ export function TaskThreadView({ task, onClose }: { task: Task; onClose: () => v
               </article>
             )
           })}
-          {live && (live.text || live.thinking) && (
+
+          {/* Live reasoning: plan, tool activity and thinking, in place. */}
+          {(running || visibleTools.length > 0) && (
+            <section className="thread-trace" aria-label={t('dash:expand.trace')}>
+              <header className="thread-trace-head">
+                <Brain size={13} aria-hidden />
+                <span>{t('dash:expand.trace')}</span>
+                {running && <span className="dot pulse" aria-hidden />}
+              </header>
+              {visibleTools.length === 0 && running && (
+                <div className="run-waiting">
+                  <span className="typing"><i /><i /><i /></span> {t('dash:expand.executing')}
+                </div>
+              )}
+              {visibleTools.length > 0 && (
+                <ul className="thread-tools">
+                  {visibleTools.map((tool) => (
+                    <li key={tool.id} className={`thread-tool ${tool.status}`}>
+                      <span className="thread-tool-icon" aria-hidden>
+                        {tool.status === 'running' ? (
+                          <Loader2 size={10} className="spin" />
+                        ) : tool.status === 'ok' ? (
+                          <Wrench size={10} />
+                        ) : (
+                          '✕'
+                        )}
+                      </span>
+                      <span className="thread-tool-name">{tool.tool}</span>
+                      {tool.status === 'running' && <span className="hint">{t('common:tool.running')}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {liveThinking && (
+                <div className="thread-thinking">
+                  <button
+                    type="button"
+                    className="run-thinking-toggle"
+                    onClick={() => setShowThinking((value) => !value)}
+                    aria-expanded={showThinking}
+                  >
+                    {t('chat:thinking')}
+                    <ChevronDown size={11} className={showThinking ? 'flip' : ''} />
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {showThinking && (
+                      <motion.pre
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: 'auto', opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        className="run-thinking-body"
+                      >
+                        {liveThinking}
+                      </motion.pre>
+                    )}
+                  </AnimatePresence>
+                </div>
+              )}
+              {liveText && (
+                <div className="thread-bubble thread-live-text">
+                  <Markdown content={liveText} />
+                  <span className="stream-cursor" />
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Persisted trace from the last run (survives reloads). */}
+          {!running && trace?.run && trace.tools.length > 0 && (
+            <details className="thread-trace history">
+              <summary>
+                <Brain size={12} aria-hidden /> {t('dash:expand.traceLast', { n: trace.tools.length })}
+              </summary>
+              <ul className="thread-tools">
+                {trace.tools.map((tool, index) => (
+                  <li key={`${tool.name}-${index}`} className={`thread-tool ${tool.error ? 'error' : 'ok'}`}>
+                    <span className="thread-tool-icon" aria-hidden>
+                      {tool.error ? '✕' : <Wrench size={10} />}
+                    </span>
+                    <span className="thread-tool-name">{tool.name}</span>
+                  </li>
+                ))}
+              </ul>
+              {trace.thinking && <pre className="run-thinking-body">{trace.thinking}</pre>}
+            </details>
+          )}
+
+          {live && !running && live.text && (
             <article className="thread-msg aya">
               <div className="thread-bubble">
                 <Markdown content={live.text} />
-                <span className="stream-cursor" />
               </div>
             </article>
-          )}
-          {running && !live?.text && (
-            <div className="run-waiting">
-              <span className="typing"><i /><i /><i /></span> {t('dash:expand.executing')}
-            </div>
           )}
         </div>
 
@@ -279,7 +552,9 @@ export function TaskThreadView({ task, onClose }: { task: Task; onClose: () => v
   )
 }
 
-/** Expanded pending view: every open task, grouped by project and status. */
+/** Expanded pending view: every open task, grouped by project and status.
+ *  The overview's pending tile now navigates to the kanban (`goNav('pending')`);
+ *  this sheet stays available as a compact grouped alternative. */
 export function PendingFullView({ onClose, onOpenTask }: { onClose: () => void; onOpenTask: (task: Task) => void }) {
   const { t } = useI18n()
   const tasks = useApp((s) => s.tasks)
@@ -311,7 +586,7 @@ export function PendingFullView({ onClose, onOpenTask }: { onClose: () => void; 
   }
 
   return (
-    <FullScreenSheet title={t('dash:overview.pending')} subtitle={t('dash:expand.pendingSub')} onClose={onClose}>
+    <FullScreenSheet title={t('dash:pending.title')} subtitle={t('dash:expand.pendingSub')} onClose={onClose}>
       <div className="fs-filter-row">
         {(['all', 'ready', 'running', 'approval'] as const).map((key) => (
           <button

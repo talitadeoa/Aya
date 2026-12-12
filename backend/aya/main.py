@@ -97,6 +97,12 @@ async def wire(ctx: AppContext) -> AppContext:
     ctx.scheduler = Scheduler(ctx)
 
     await ctx.projects.load_cache()
+    # Boot recovery: a process that stopped mid-run left tasks marked
+    # `executing`; finalise them before anything renders.
+    try:
+        await ctx.projects.reconcile_stale_runs(live_run_ids=ctx.runs.live_run_ids(), stale_after_s=60)
+    except Exception:
+        log.exception("task reconciliation on boot failed")
     await _ensure_self_project(ctx)
     await ctx.providers.bootstrap()
     await ctx.memory.reindex()

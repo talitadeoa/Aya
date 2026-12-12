@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   depends_on TEXT NOT NULL DEFAULT '[]',
   milestone TEXT,
   position INTEGER NOT NULL DEFAULT 0,
+  due_at TEXT,
   run_status TEXT,
   last_run_at TEXT,
   created_at TEXT NOT NULL,
@@ -290,6 +291,7 @@ class Database:
             "messages": {"translated": "TEXT", "lang": "TEXT"},
             "projects": {"color": "TEXT"},
             "automations": {"next_run_at": "TEXT"},
+            "tasks": {"due_at": "TEXT"},
         }
         for table, cols in wanted.items():
             async with self.conn.execute(f"PRAGMA table_info({table})") as cur:
