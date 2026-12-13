@@ -79,7 +79,14 @@ matching `api/*.py` module. `main.py` wires everything.
   (`MemoryDisabled`). Settings tab "Memória" owns the toggle and the limits.
 - Voice: `GET /voice/config`, `POST /voice/stt` (multipart `file`),
   `POST /voice/tts` `{text, voice?}` → audio stream
-- Telegram: `GET /telegram/status`, `POST /telegram/start`, `POST /telegram/stop`
+- Telegram: `GET /telegram/status`, `POST /telegram/start`, `POST /telegram/stop`,
+  `POST /telegram/detect` `{timeout_s?}` (espera a próxima mensagem ao bot e
+  devolve o status). `status()` traz `seen[]` com quem já escreveu ao bot
+  (`user_id`, `username`, `name`, `chat_type`, `authorized`), para o painel
+  autorizar em um clique sem o usuário procurar o id numérico; `detect` empresta
+  o poller quando o bot está rodando e, quando não está, drena o backlog e faz
+  long-poll ele mesmo. Quem não está autorizado recebe o próprio id na recusa
+  (no máximo uma vez a cada 5 min).
 - Task threads: `GET /tasks/{id}/thread`, `POST /tasks/{id}/message`
 - Translate: `POST /translate` `{text, target}` → `{translation}`
 - Integrations: `GET/POST /integrations`, `GET /integrations/presets`,

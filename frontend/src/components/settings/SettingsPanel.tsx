@@ -39,6 +39,7 @@ import type {
   SettingsState,
   Skill,
   SubagentInfo,
+  TelegramSender,
   TelegramStatus,
   VoiceConfig,
 } from '../../lib/types'
@@ -143,6 +144,8 @@ export function SettingsPanel() {
   const [telegram, setTelegram] = useState<TelegramStatus | null>(null)
   const [telegramBusy, setTelegramBusy] = useState(false)
   const [telegramError, setTelegramError] = useState<string | null>(null)
+  const [telegramDetecting, setTelegramDetecting] = useState(false)
+  const [telegramNotice, setTelegramNotice] = useState<string | null>(null)
 
   const panelRef = useRef<HTMLDivElement>(null)
   const saveTimer = useRef<number | null>(null)
@@ -352,9 +355,13 @@ export function SettingsPanel() {
     async (kind: 'start' | 'stop') => {
       setTelegramBusy(true)
       setTelegramError(null)
+      setTelegramNotice(null)
       try {
         const status = kind === 'start' ? await api.telegram.start() : await api.telegram.stop()
         setTelegram(status)
+        if (kind === 'start' && status.seen.length === 0) {
+          setTelegramNotice(tRef.current('dash:settings.telegramNothingSeenYet'))
+        }
       } catch (error) {
         setTelegramError(errorText(error))
       } finally {
@@ -365,6 +372,74 @@ export function SettingsPanel() {
       }
     },
     [refreshTelegram],
+  )
+
+  const telegramDetect = useCallback(async () => {
+    setTelegramDetecting(true)
+    setTelegramError(null)
+    setTelegramNotice(null)
+    try {
+      const before = new Set((telegram?.seen ?? []).map((entry) => entry.user_id))
+      const status = await api.telegram.detect(25)
+      setTelegram(status)
+      const fresh = status.seen.filter(
+        (entry) => !entry.authorized && !before.has(entry.user_id),
+      )
+      if (fresh.length > 0 && draft) {
+        // A new person just messaged the bot: authorize them without the user
+        // having to copy the id out of Telegram by hand.
+        const known = status.allowed_user_ids.map((value) => Number(value))
+        const merged = Array.from(new Set([...known, ...fresh.map((entry) => Number(entry.user_id))]))
+        const next = { ...draft.telegram, allowed_user_ids: merged }
+        setField('telegram', next)
+        const ok = await save({ telegram: next })
+        setTelegramNotice(
+          ok
+            ? tRef.current('dash:settings.telegramAutoAuthorized', { name: fresh[0].name || fresh[0].user_id })
+            : tRef.current('dash:settings.telegramAutoAuthorizeFailed'),
+        )
+      } else if (status.seen.length > 0) {
+        setTelegramNotice(tRef.current('dash:settings.telegramNoNewSenders'))
+      } else {
+        setTelegramNotice(tRef.current('dash:settings.telegramDetectTimeout'))
+      }
+    } catch (error) {
+      setTelegramError(errorText(error))
+    } finally {
+      await refreshTelegram()
+      setTelegramDetecting(false)
+    }
+  }, [draft, save, refreshTelegram, setField, telegram])
+
+  const telegramAuthorize = useCallback(
+    async (user: TelegramSender) => {
+      if (!draft) return
+      const id = Number(user.user_id)
+      const known = draft.telegram.allowed_user_ids.map((value) => Number(value))
+      if (known.includes(id)) return
+      const next = { ...draft.telegram, allowed_user_ids: [...known, id] }
+      setField('telegram', next)
+      await save({ telegram: next })
+      await refreshTelegram()
+    },
+    [draft, save, refreshTelegram, setField],
+  )
+
+  const telegramRevoke = useCallback(
+    async (user: TelegramSender) => {
+      if (!draft) return
+      const id = Number(user.user_id)
+      const next = {
+        ...draft.telegram,
+        allowed_user_ids: draft.telegram.allowed_user_ids
+          .map((value) => Number(value))
+          .filter((value) => value !== id),
+      }
+      setField('telegram', next)
+      await save({ telegram: next })
+      await refreshTelegram()
+    },
+    [draft, save, refreshTelegram, setField],
   )
 
   // ------------------------------------------------------------ transitions
@@ -545,12 +620,17 @@ export function SettingsPanel() {
                       secrets={payload?.secrets ?? {}}
                       status={telegram}
                       busy={telegramBusy}
+                      detecting={telegramDetecting}
                       error={telegramError}
+                      notice={telegramNotice}
                       saving={saving}
                       onSave={save}
                       onSetSecret={secretSet}
                       onRemoveSecret={secretRemove}
                       onTelegram={telegramAction}
+                      onDetect={telegramDetect}
+                      onAuthorize={telegramAuthorize}
+                      onRevoke={telegramRevoke}
                       setField={setField}
                     />
                   )}
@@ -1211,31 +1291,43 @@ function TelegramTab({
   secrets,
   status,
   busy,
+  detecting,
   error,
+  notice,
   saving,
   onSave,
   onSetSecret,
   onRemoveSecret,
   onTelegram,
+  onDetect,
+  onAuthorize,
+  onRevoke,
   setField,
 }: {
   draft: SettingsState
   secrets: SettingsPayload['secrets']
   status: TelegramStatus | null
   busy: boolean
+  detecting: boolean
   error: string | null
+  notice: string | null
   saving: boolean
   onSave: (patch: Record<string, unknown>) => Promise<boolean>
   onSetSecret: (name: string, value: string) => Promise<boolean>
   onRemoveSecret: (name: string) => Promise<void>
   onTelegram: (kind: 'start' | 'stop') => Promise<void>
+  onDetect: () => Promise<void>
+  onAuthorize: (user: TelegramSender) => Promise<void>
+  onRevoke: (user: TelegramSender) => Promise<void>
   setField: <K extends keyof SettingsState>(key: K, value: SettingsState[K]) => void
 }) {
   const { t } = useI18n()
   const tokenSet = Boolean(secrets.TELEGRAM_BOT_TOKEN?.set)
   const [token, setToken] = useState('')
   const [ids, setIds] = useState(draft.telegram.allowed_user_ids.join(', '))
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const [editingToken, setEditingToken] = useState(false)
+  const [copied, setCopied] = useState<string | null>(null)
 
   useEffect(() => {
     setIds(draft.telegram.allowed_user_ids.join(', '))
@@ -1258,7 +1350,22 @@ function TelegramTab({
     }
   }
 
+  const copy = (value: string) => {
+    void navigator.clipboard?.writeText(value).then(
+      () => {
+        setCopied(value)
+        window.setTimeout(() => setCopied(null), 1600)
+      },
+      () => {},
+    )
+  }
+
   const running = status?.running ?? false
+  const allowed = new Set(draft.telegram.allowed_user_ids.map((value) => String(value)))
+  const seen = status?.seen ?? []
+  const detected = seen.filter((entry) => !allowed.has(entry.user_id))
+  const authorized = seen.filter((entry) => allowed.has(entry.user_id))
+  const step = !tokenSet ? 1 : !running ? 2 : allowed.size === 0 ? 3 : 4
 
   return (
     <>
@@ -1273,6 +1380,9 @@ function TelegramTab({
               : t('dash:settings.telegramStopped')}
           </span>
           {!status?.configured && <span className="chip warning">{t('dash:settings.keyMissing')}</span>}
+          {running && allowed.size === 0 && (
+            <span className="chip warning">{t('dash:settings.telegramNoAllowedYet')}</span>
+          )}
           <div className="settings-telegram-buttons">
             <button
               className="btn sm primary"
@@ -1292,84 +1402,233 @@ function TelegramTab({
             <AlertTriangle size={13} /> {error}
           </div>
         )}
-
-        <div className="settings-key">
-          <div className="settings-key-main">
-            <div className="settings-key-title">
-              <KeyRound size={14} />
-              <span>{t('dash:settings.telegramToken')}</span>
-              <code>TELEGRAM_BOT_TOKEN</code>
-              <span className={`chip ${tokenSet ? 'success' : 'warning'}`}>
-                {tokenSet ? t('dash:settings.keySet') : t('dash:settings.keyMissing')}
-              </span>
-            </div>
-            <span className="hint">{t('dash:settings.telegramTokenHint')}</span>
+        {notice && !error && (
+          <div className="settings-inline-note" role="status">
+            <Check size={13} /> {notice}
           </div>
-          {editingToken ? (
-            <div className="settings-key-edit">
-              <div className="settings-key-input">
-                <input
-                  className="input"
-                  type="password"
-                  value={token}
-                  autoFocus
-                  autoComplete="off"
-                  spellCheck={false}
-                  placeholder={t('dash:settings.keyPlaceholder')}
-                  onChange={(event) => setToken(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') void saveToken()
-                    if (event.key === 'Escape') {
-                      event.stopPropagation()
-                      setEditingToken(false)
-                    }
-                  }}
-                />
-              </div>
-              <button className="btn sm primary" disabled={!token.trim() || saving} onClick={() => void saveToken()}>
-                {saving ? <span className="spinner" /> : <Check size={13} />} {t('common:action.save')}
-              </button>
-              <button className="btn sm ghost" onClick={() => setEditingToken(false)}>
-                {t('common:action.cancel')}
-              </button>
-            </div>
-          ) : (
-            <div className="settings-key-actions">
-              <button className="btn sm" onClick={() => setEditingToken(true)}>
-                {tokenSet ? t('dash:settings.updateKey') : t('dash:settings.setKey')}
-              </button>
-              {tokenSet && (
+        )}
+
+        <ol className="settings-telegram-steps">
+          <li className={step > 1 ? 'done' : step === 1 ? 'current' : ''}>
+            <span className="settings-telegram-step">
+              <span className="settings-telegram-step-num">{step > 1 ? <Check size={11} /> : 1}</span>
+              <span className="settings-telegram-step-text">
+                <strong>{t('dash:settings.telegramStepToken')}</strong>
+                <span className="hint">{t('dash:settings.telegramStepTokenHint')}</span>
+              </span>
+            </span>
+          </li>
+          <li className={step > 2 ? 'done' : step === 2 ? 'current' : ''}>
+            <span className="settings-telegram-step">
+              <span className="settings-telegram-step-num">{step > 2 ? <Check size={11} /> : 2}</span>
+              <span className="settings-telegram-step-text">
+                <strong>{t('dash:settings.telegramStepStart')}</strong>
+                <span className="hint">{t('dash:settings.telegramStepStartHint')}</span>
+              </span>
+            </span>
+          </li>
+          <li className={step > 3 ? 'done' : step === 3 ? 'current' : ''}>
+            <span className="settings-telegram-step">
+              <span className="settings-telegram-step-num">{step > 3 ? <Check size={11} /> : 3}</span>
+              <span className="settings-telegram-step-text">
+                <strong>{t('dash:settings.telegramStepDetect')}</strong>
+                <span className="hint">{t('dash:settings.telegramStepDetectHint')}</span>
+              </span>
+            </span>
+          </li>
+        </ol>
+      </Section>
+
+      <Section title={t('dash:settings.telegramAccess')} hint={t('dash:settings.telegramAccessHint')}>
+        <div className="settings-telegram-detect">
+          <button
+            className="btn sm primary"
+            disabled={detecting || !tokenSet}
+            onClick={() => void onDetect()}
+          >
+            {detecting ? <span className="spinner" /> : <User size={13} />}
+            {detecting ? t('dash:settings.telegramDetecting') : t('dash:settings.telegramDetect')}
+          </button>
+          <span className="hint">
+            {detecting
+              ? t('dash:settings.telegramDetectingHint')
+              : allowed.size === 0
+                ? t('dash:settings.telegramNoAllowedHint')
+                : t('dash:settings.telegramAllowedHint', { n: allowed.size })}
+          </span>
+        </div>
+
+        {detected.length > 0 && (
+          <div className="settings-telegram-senders">
+            <span className="settings-telegram-senders-label">{t('dash:settings.telegramDetected')}</span>
+            {detected.map((entry) => (
+              <div key={entry.user_id} className="settings-telegram-sender">
+                <span className="settings-telegram-sender-main">
+                  <strong>{entry.name || entry.username || t('dash:settings.telegramUnknownSender')}</strong>
+                  {entry.username && <span className="settings-telegram-handle">@{entry.username}</span>}
+                  <code>{entry.user_id}</code>
+                  {entry.chat_type && entry.chat_type !== 'private' && (
+                    <span className="chip warning">
+                      {entry.chat_type === 'group'
+                        ? t('dash:settings.telegramGroup')
+                        : t('dash:settings.telegramChannel')}
+                    </span>
+                  )}
+                  <button
+                    className="settings-telegram-copy"
+                    onClick={() => copy(entry.user_id)}
+                    aria-label={t('dash:settings.telegramCopyId')}
+                    title={t('dash:settings.telegramCopyId')}
+                  >
+                    {copied === entry.user_id ? <Check size={12} /> : t('dash:settings.telegramCopy')}
+                  </button>
+                </span>
                 <button
-                  className="btn sm ghost settings-danger"
+                  className="btn sm primary"
                   disabled={saving}
-                  onClick={() => void onRemoveSecret('TELEGRAM_BOT_TOKEN')}
+                  onClick={() => void onAuthorize(entry)}
                 >
-                  <Trash2 size={12} /> {t('dash:settings.removeKey')}
+                  {t('dash:settings.telegramAuthorize')}
                 </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {allowed.size > 0 && (
+          <div className="settings-telegram-senders">
+            <span className="settings-telegram-senders-label">{t('dash:settings.telegramAuthorized')}</span>
+            {draft.telegram.allowed_user_ids.map((value) => {
+              const known = seen.find((entry) => entry.user_id === String(value))
+              return (
+                <div key={String(value)} className="settings-telegram-sender">
+                  <span className="settings-telegram-sender-main">
+                    <User size={13} />
+                    <strong>
+                      {known?.name || known?.username || t('dash:settings.telegramUnknownSender')}
+                    </strong>
+                    {known?.username && <span className="settings-telegram-handle">@{known.username}</span>}
+                    <code>{String(value)}</code>
+                  </span>
+                  <button
+                    className="btn sm ghost settings-danger"
+                    disabled={saving}
+                    onClick={() =>
+                      void onRevoke(
+                        known ?? {
+                          user_id: String(value),
+                          username: '',
+                          name: '',
+                          chat_id: '',
+                          chat_type: '',
+                          chat_title: '',
+                          seen_at: '',
+                          authorized: true,
+                        },
+                      )
+                    }
+                  >
+                    <Trash2 size={12} /> {t('dash:settings.telegramRevoke')}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
+        {detected.length === 0 && allowed.size === 0 && !detecting && (
+          <p className="hint">{t('dash:settings.telegramEmpty')}</p>
+        )}
+
+        {authorized.length > 0 && (
+          <p className="hint">{t('dash:settings.telegramSeenToast')}</p>
+        )}
+
+        <button className="settings-telegram-disclosure" onClick={() => setShowAdvanced((v) => !v)}>
+          {showAdvanced ? t('dash:settings.telegramAdvancedHide') : t('dash:settings.telegramAdvanced')}
+        </button>
+
+        {showAdvanced && (
+          <>
+            <div className="settings-key">
+              <div className="settings-key-main">
+                <div className="settings-key-title">
+                  <KeyRound size={14} />
+                  <span>{t('dash:settings.telegramToken')}</span>
+                  <code>TELEGRAM_BOT_TOKEN</code>
+                  <span className={`chip ${tokenSet ? 'success' : 'warning'}`}>
+                    {tokenSet ? t('dash:settings.keySet') : t('dash:settings.keyMissing')}
+                  </span>
+                </div>
+                <span className="hint">{t('dash:settings.telegramTokenHint')}</span>
+              </div>
+              {editingToken ? (
+                <div className="settings-key-edit">
+                  <div className="settings-key-input">
+                    <input
+                      className="input"
+                      type="password"
+                      value={token}
+                      autoFocus
+                      autoComplete="off"
+                      spellCheck={false}
+                      placeholder={t('dash:settings.keyPlaceholder')}
+                      onChange={(event) => setToken(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void saveToken()
+                        if (event.key === 'Escape') {
+                          event.stopPropagation()
+                          setEditingToken(false)
+                        }
+                      }}
+                    />
+                  </div>
+                  <button className="btn sm primary" disabled={!token.trim() || saving} onClick={() => void saveToken()}>
+                    {saving ? <span className="spinner" /> : <Check size={13} />} {t('common:action.save')}
+                  </button>
+                  <button className="btn sm ghost" onClick={() => setEditingToken(false)}>
+                    {t('common:action.cancel')}
+                  </button>
+                </div>
+              ) : (
+                <div className="settings-key-actions">
+                  <button className="btn sm" onClick={() => setEditingToken(true)}>
+                    {tokenSet ? t('dash:settings.updateKey') : t('dash:settings.setKey')}
+                  </button>
+                  {tokenSet && (
+                    <button
+                      className="btn sm ghost settings-danger"
+                      disabled={saving}
+                      onClick={() => void onRemoveSecret('TELEGRAM_BOT_TOKEN')}
+                    >
+                      <Trash2 size={12} /> {t('dash:settings.removeKey')}
+                    </button>
+                  )}
+                </div>
               )}
             </div>
-          )}
-        </div>
 
-        <div className="field settings-field">
-          <label htmlFor="telegram-users">{t('dash:settings.telegramUsers')}</label>
-          <input
-            id="telegram-users"
-            className="input"
-            inputMode="numeric"
-            value={ids}
-            placeholder="123456789, 987654321"
-            onChange={(event) => setIds(event.target.value)}
-            onBlur={saveIds}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault()
-                ;(event.target as HTMLInputElement).blur()
-              }
-            }}
-          />
-          <span className="hint">{t('dash:settings.telegramUsersHint')}</span>
-        </div>
+            <div className="field settings-field">
+              <label htmlFor="telegram-users">{t('dash:settings.telegramUsers')}</label>
+              <input
+                id="telegram-users"
+                className="input"
+                inputMode="numeric"
+                value={ids}
+                placeholder="123456789, 987654321"
+                onChange={(event) => setIds(event.target.value)}
+                onBlur={saveIds}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    ;(event.target as HTMLInputElement).blur()
+                  }
+                }}
+              />
+              <span className="hint">{t('dash:settings.telegramUsersHint')}</span>
+            </div>
+          </>
+        )}
 
         <Toggle
           label={t('dash:settings.telegramVoice')}
@@ -1379,6 +1638,8 @@ function TelegramTab({
             void onSave({ telegram: { ...draft.telegram, reply_with_voice } })
           }}
         />
+
+        <p className="hint">{t('dash:settings.telegramRefusalHint')}</p>
       </Section>
     </>
   )

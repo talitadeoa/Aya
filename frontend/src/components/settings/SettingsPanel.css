@@ -684,6 +684,173 @@
   gap: 6px;
   margin-left: auto;
 }
+.settings-inline-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border-radius: var(--radius-xs);
+  background: var(--success-soft);
+  border: 1px solid color-mix(in srgb, var(--success) 22%, transparent);
+  color: var(--success);
+  font-size: var(--text-xs);
+  word-break: break-word;
+}
+
+/* Numbered setup path: token → start → detect. Only the current step is loud. */
+.settings-telegram-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-telegram-steps li {
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  transition: background var(--duration-base) var(--ease-out);
+}
+.settings-telegram-steps li.current {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+.settings-telegram-steps li.current strong {
+  color: var(--text);
+}
+.settings-telegram-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 7px 9px;
+}
+.settings-telegram-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  margin-top: 1px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.settings-telegram-steps li.current .settings-telegram-step-num {
+  border-color: color-mix(in srgb, var(--accent-1) 40%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.settings-telegram-steps li.done .settings-telegram-step-num {
+  border-color: color-mix(in srgb, var(--success) 30%, transparent);
+  background: var(--success-soft);
+  color: var(--success);
+}
+.settings-telegram-step-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.settings-telegram-step-text strong {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* Sender detection list. */
+.settings-telegram-detect {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.settings-telegram-detect .hint {
+  flex: 1;
+  min-width: 180px;
+}
+.settings-telegram-senders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.settings-telegram-senders-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.settings-telegram-sender {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+}
+.settings-telegram-sender-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  flex: 1;
+  min-width: 180px;
+  font-size: var(--text-sm);
+}
+.settings-telegram-sender-main svg {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.settings-telegram-sender-main strong {
+  font-weight: 600;
+}
+.settings-telegram-handle {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.settings-telegram-sender-main code {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  padding: 0 5px;
+  line-height: 17px;
+}
+.settings-telegram-copy {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  cursor: pointer;
+  padding: 0 3px;
+  display: inline-flex;
+  align-items: center;
+}
+.settings-telegram-copy:hover {
+  color: var(--text);
+}
+.settings-telegram-disclosure {
+  align-self: flex-start;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+.settings-telegram-disclosure:hover {
+  color: var(--text);
+}
 
 /* ------------------------------------------------------------ skills */
 

@@ -273,6 +273,7 @@ export const api = {
     status: () => get<TelegramStatus>('/telegram/status'),
     start: () => post<TelegramStatus>('/telegram/start'),
     stop: () => post<TelegramStatus>('/telegram/stop'),
+    detect: (timeout_s?: number) => post<TelegramStatus>('/telegram/detect', { timeout_s }),
   },
 
   translate: (text: string, target: string) =>

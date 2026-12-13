@@ -814,6 +814,15 @@ def router(ctx) -> APIRouter:
         await ctx.telegram.stop()
         return await ctx.telegram.status()
 
+    @r.post("/telegram/detect")
+    async def telegram_detect(payload: dict = Body(default={})):
+        """Wait for the next message to the bot, so the panel can learn who is
+        talking to it without the user having to find a numeric id by hand."""
+        try:
+            return await ctx.telegram.detect(timeout_s=float(payload.get("timeout_s") or 25))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+
     # ------------------------------------------------------------ translate
 
     @r.post("/translate")
