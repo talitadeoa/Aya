@@ -134,14 +134,23 @@ async def api_defs_async(mode: str, tctx: ToolContext | None = None) -> list[dic
     integrations = getattr(tctx.ctx, "integrations", None)
     if integrations is None:
         return defs
+    # Two saved servers may share a name (the same agenda added twice, say), and
+    # they then publish identical `mcp__<server>__<tool>` names. Providers reject
+    # a tool list with repeated function names (opendesign answers 400
+    # upstream_error), which used to break every chat turn. First definition wins.
+    seen = {d["name"] for d in defs}
     try:
         for tool_info in await integrations.tools_for_prompt():
+            name = tool_info["qualified"]
+            if name in seen:
+                continue
+            seen.add(name)
             schema = tool_info["input_schema"]
             if not isinstance(schema, dict) or schema.get("type") != "object":
                 schema = {"type": "object", "properties": {}}
             defs.append(
                 {
-                    "name": tool_info["qualified"],
+                    "name": name,
                     "description": tool_info["description"],
                     "input_schema": schema,
                 }

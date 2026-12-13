@@ -135,6 +135,32 @@ async def test_cold_server_tools_visible_and_connected_on_use(ctx, tmp_path):
     assert ctx.integrations.is_connected(server.id)
 
 
+async def test_prompt_tools_have_no_duplicate_names(ctx, tmp_path):
+    """Two servers with the same name must not repeat `mcp__<server>__<tool>`.
+
+    Duplicate function names make providers reject the whole request (opendesign
+    answers 400 upstream_error), which used to fail every chat turn.
+    """
+    from aya.agent import tools as agent_tools
+
+    script = tmp_path / "demo_server.py"
+    script.write_text(SERVER_SCRIPT)
+    for _ in range(2):
+        await ctx.integrations.upsert(
+            {"name": "dup", "transport": "stdio", "command": sys.executable,
+             "args": [str(script)], "allow_tools": ["add", "echo"], "connect": False}
+        )
+
+    prompt_tools = await ctx.integrations.tools_for_prompt()
+    qualified = [t["qualified"] for t in prompt_tools]
+    assert "mcp__dup__add" in qualified
+    assert len(qualified) != len(set(qualified))  # the source of the bug
+
+    defs = await agent_tools.api_defs_async("chat", agent_tools.ToolContext(ctx=ctx))
+    names = [d["name"] for d in defs]
+    assert len(names) == len(set(names))
+
+
 async def test_integration_event_published_on_change(ctx):
     """The UI reconciles from `integration.updated` (no manual refresh)."""
     seen: list[dict] = []

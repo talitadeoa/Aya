@@ -252,6 +252,24 @@ class AutomationService:
             )
         return f"{resp.status_code}\n{resp.text[:4000]}"
 
+    async def _push_telegram(self, action: dict, *, title: str, body: str, level: str) -> bool:
+        """Mirror an automation notification into Telegram.
+
+        Automations run outside the proactivity gate, so the broadcast happens
+        here. Opt out per automation with `"telegram": false`; a Telegram
+        failure is logged and never fails the run."""
+        if not action.get("telegram", True):
+            return False
+        telegram = getattr(self.ctx, "telegram", None)
+        if telegram is None:
+            return False
+        try:
+            await telegram.broadcast(title=title, body=body, level=level)
+            return True
+        except Exception:
+            log.warning("automation %s: telegram push failed", action.get("type"), exc_info=True)
+            return False
+
     async def action_llm(self, action: dict, context: str) -> str:
         prompt = action.get("prompt") or action.get("task") or "Resume the latest activity."
         if context:
@@ -259,20 +277,26 @@ class AutomationService:
         effort = action.get("effort", "low")
         text = await self.ctx.runtime.run_sync_prompt(prompt=prompt, effort=effort)
         if action.get("notify_if_signal", False) and text:
+            title = action.get("notify_title") or "Automação com resultado"
+            level = action.get("notify_level", "info")
             await self.ctx.notifications.create(
-                title=action.get("notify_title") or "Automação com resultado",
-                body=text[:400], source="automation", level="info",
+                title=title, body=text[:400], source="automation", level=level,
             )
+            await self._push_telegram(action, title=title, body=text[:400], level=level)
         return text[:8000]
 
     async def action_notify(self, action: dict, context: str) -> str:
+        title = action.get("title") or "Automação"
+        body = action.get("body", context)[:400]
+        level = action.get("level", "info")
         note = await self.ctx.notifications.create(
-            title=action.get("title") or "Automação",
-            body=action.get("body", context)[:400],
-            level=action.get("level", "info"),
+            title=title,
+            body=body,
+            level=level,
             source="automation",
         )
-        return f"notified {note.id}"
+        pushed = await self._push_telegram(action, title=title, body=body, level=level)
+        return f"notified {note.id}" + (" · telegram" if pushed else "")
 
     async def action_mcp(self, action: dict, context: str) -> str:
         """Call one MCP tool deterministically (no model, no tokens).
