@@ -24,6 +24,7 @@ import { api } from '../../lib/api'
 import { useApp } from '../../store/app'
 import { useI18n } from '../../i18n'
 import type { LiveRun, Notification, Task } from '../../lib/types'
+import { AyaGreetingAvatar } from '../chat/AyaGreetingAvatar'
 import { timeAgo } from './NotificationsPane'
 import { TaskEditor, dueTime, formatDue, isDueOverdue } from './TaskEditor'
 
@@ -182,11 +183,14 @@ export function OverviewPane({ onOpenProject, onOpenDreams, onExpandPending, onE
   return (
     <div className="dash-pane overview-pane">
       <header className="overview-head">
-        <span className="pane-eyebrow">{dateLabel}</span>
-        <h1 className="overview-greeting display">
-          {name ? t('dash:overview.greeting', { name }) : t('dash:overview.greetingAnon')}
-        </h1>
-        <p className="overview-sub">{t('dash:overview.subtitle')}</p>
+        <div className="overview-head-copy">
+          <span className="pane-eyebrow">{dateLabel}</span>
+          <h1 className="overview-greeting display">
+            {name ? t('dash:overview.greeting', { name }) : t('dash:overview.greetingAnon')}
+          </h1>
+          <p className="overview-sub">{t('dash:overview.subtitle')}</p>
+        </div>
+        <AyaGreetingAvatar />
       </header>
 
       <section className="stat-grid" aria-label={t('dash:overview.statsAria')}>

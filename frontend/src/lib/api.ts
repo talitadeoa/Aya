@@ -247,6 +247,8 @@ export const api = {
     list: (unread = false) => get<Notification[]>(`/notifications${unread ? '?unread=true' : ''}`),
     read: (id: string) => post<{ ok: boolean }>(`/notifications/${id}/read`),
     readAll: () => post<{ ok: boolean }>('/notifications/read-all'),
+    chat: (id: string) =>
+      post<{ session_id: string; session: Session }>(`/notifications/${id}/chat`),
   },
 
   voice: {

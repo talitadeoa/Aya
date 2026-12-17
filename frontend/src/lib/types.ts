@@ -201,6 +201,7 @@ export interface Notification {
   level: 'info' | 'success' | 'warning' | 'error'
   source: string
   read: number
+  session_id?: string | null
   created_at: string
 }
 

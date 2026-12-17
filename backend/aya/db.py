@@ -153,6 +153,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   level TEXT NOT NULL DEFAULT 'info',
   source TEXT NOT NULL DEFAULT 'aya',
   read INTEGER NOT NULL DEFAULT 0,
+  session_id TEXT,
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(read, created_at);
@@ -292,6 +293,7 @@ class Database:
             "projects": {"color": "TEXT"},
             "automations": {"next_run_at": "TEXT"},
             "tasks": {"due_at": "TEXT"},
+            "notifications": {"session_id": "TEXT"},
         }
         for table, cols in wanted.items():
             async with self.conn.execute(f"PRAGMA table_info({table})") as cur:

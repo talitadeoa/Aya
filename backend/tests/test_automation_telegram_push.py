@@ -73,6 +73,69 @@ async def test_telegram_failure_never_fails_the_run(ctx, monkeypatch):
     assert [n.title for n in await ctx.notifications.list()] == ["x"]
 
 
+async def test_notify_tool_also_mirrors_into_telegram(ctx, monkeypatch):
+    from aya.agent import tools as tools_mod
+    from aya.agent.tools import ToolContext
+
+    sent: list[tuple[str, str, str]] = []
+
+    async def fake_broadcast(self, *, title, body, level="info"):
+        sent.append((title, body, level))
+
+    monkeypatch.setattr(type(ctx.telegram), "broadcast", fake_broadcast)
+
+    result = await tools_mod.execute(
+        "notify",
+        {"title": "Vagas júnior", "body": "3 vagas novas", "level": "info"},
+        ToolContext(ctx=ctx, automation_id="a_test"),
+    )
+
+    assert result[1] is False
+    assert sent == [("Vagas júnior", "3 vagas novas", "info")]
+    notes = await ctx.notifications.list()
+    assert [n.source for n in notes] == ["automation"]
+
+
+async def test_notify_tool_respects_automation_telegram_opt_out(ctx, monkeypatch):
+    from aya.agent import tools as tools_mod
+    from aya.agent.tools import ToolContext
+
+    sent: list[str] = []
+
+    async def fake_broadcast(self, *, title, body, level="info"):
+        sent.append(title)
+
+    monkeypatch.setattr(type(ctx.telegram), "broadcast", fake_broadcast)
+
+    await tools_mod.execute(
+        "notify",
+        {"title": "Só no app", "body": "x"},
+        ToolContext(ctx=ctx, automation_id="a_test", telegram_enabled=False),
+    )
+
+    assert sent == []
+    assert [n.title for n in await ctx.notifications.list()] == ["Só no app"]
+
+
+async def test_notify_tool_telegram_failure_never_fails_the_tool(ctx, monkeypatch):
+    from aya.agent import tools as tools_mod
+    from aya.agent.tools import ToolContext
+
+    async def boom(self, *, title, body, level="info"):
+        raise RuntimeError("telegram down")
+
+    monkeypatch.setattr(type(ctx.telegram), "broadcast", boom)
+
+    ok, error = await tools_mod.execute(
+        "notify",
+        {"title": "x", "body": "y"},
+        ToolContext(ctx=ctx),
+    )
+
+    assert error is False
+    assert [n.title for n in await ctx.notifications.list()] == ["x"]
+
+
 async def test_llm_signal_also_mirrors_into_telegram(ctx, monkeypatch):
     from conftest import use_mock
 

@@ -39,7 +39,7 @@ log = logging.getLogger("aya.automations")
 # Adding an action kind = register one function (no branching in the engine).
 ACTION_HANDLERS: dict[str, ActionHandler] = {}
 
-ActionHandler = "Callable[[AutomationService, dict, str], Awaitable[str]]"
+ActionHandler = "Callable[..., Awaitable[str]]"
 
 
 def _cron_next(cron: str, base: datetime | None = None) -> str | None:
@@ -212,23 +212,29 @@ class AutomationService:
             changed, summary = await self._check_watch(auto)
             if not changed:
                 return f"no change · {summary}"
-            return await self._run_action(kind, action, context=summary)
+            return await self._run_action(kind, action, context=summary, auto=auto)
 
-        return await self._run_action(kind, action, context="")
+        return await self._run_action(kind, action, context="", auto=auto)
 
-    async def _run_action(self, kind: str, action: dict, *, context: str = "") -> str:
+    async def _run_action(
+        self, kind: str, action: dict, *, context: str = "", auto: Automation | None = None
+    ) -> str:
         handler = ACTION_HANDLERS.get(kind)
         if handler is None:
             raise ValueError(f"unknown action type: {kind}")
-        return await handler(self, action, context)
+        return await handler(self, action, context, auto=auto)
 
-    async def action_command(self, action: dict, context: str) -> str:
+    async def action_command(
+        self, action: dict, context: str, *, auto: Automation | None = None
+    ) -> str:
         command = action.get("command")
         if not command:
             raise ValueError("automation action needs `command`")
         return await self._shell(command, action.get("cwd"), int(action.get("timeout_s", 120)))
 
-    async def action_script(self, action: dict, context: str) -> str:
+    async def action_script(
+        self, action: dict, context: str, *, auto: Automation | None = None
+    ) -> str:
         source = action.get("source")
         if not source:
             raise ValueError("script action needs `source`")
@@ -240,7 +246,9 @@ class AutomationService:
             cmd = f"python3 {script}" if language == "python" else f"bash {script}"
             return await self._shell(cmd, action.get("cwd"), int(action.get("timeout_s", 300)))
 
-    async def action_http(self, action: dict, context: str) -> str:
+    async def action_http(
+        self, action: dict, context: str, *, auto: Automation | None = None
+    ) -> str:
         url = action.get("url")
         if not url:
             raise ValueError("http action needs `url`")
@@ -270,24 +278,35 @@ class AutomationService:
             log.warning("automation %s: telegram push failed", action.get("type"), exc_info=True)
             return False
 
-    async def action_llm(self, action: dict, context: str) -> str:
+    async def action_llm(
+        self, action: dict, context: str, *, auto: Automation | None = None
+    ) -> str:
         prompt = action.get("prompt") or action.get("task") or "Resume the latest activity."
         if context:
             prompt = f"{prompt}\n\nContext:\n{context}"
         effort = action.get("effort", "low")
-        text = await self.ctx.runtime.run_sync_prompt(prompt=prompt, effort=effort)
+        text = await self.ctx.runtime.run_sync_prompt(
+            prompt=prompt,
+            effort=effort,
+            automation=auto,
+            telegram_enabled=bool(action.get("telegram", True)),
+        )
         if action.get("notify_if_signal", False) and text:
             title = action.get("notify_title") or "Automação com resultado"
             level = action.get("notify_level", "info")
+            body = text[:8000]
             await self.ctx.notifications.create(
-                title=title, body=text[:400], source="automation", level=level,
+                title=title, body=body, source="automation", level=level,
             )
-            await self._push_telegram(action, title=title, body=text[:400], level=level)
+            await self._push_telegram(action, title=title, body=body, level=level)
         return text[:8000]
 
-    async def action_notify(self, action: dict, context: str) -> str:
+    async def action_notify(
+        self, action: dict, context: str, *, auto: Automation | None = None
+    ) -> str:
         title = action.get("title") or "Automação"
-        body = action.get("body", context)[:400]
+        raw_body = action.get("body", context)
+        body = (raw_body if isinstance(raw_body, str) else str(raw_body or ""))[:8000]
         level = action.get("level", "info")
         note = await self.ctx.notifications.create(
             title=title,
@@ -298,7 +317,9 @@ class AutomationService:
         pushed = await self._push_telegram(action, title=title, body=body, level=level)
         return f"notified {note.id}" + (" · telegram" if pushed else "")
 
-    async def action_mcp(self, action: dict, context: str) -> str:
+    async def action_mcp(
+        self, action: dict, context: str, *, auto: Automation | None = None
+    ) -> str:
         """Call one MCP tool deterministically (no model, no tokens).
 
         `action = {"type": "mcp", "server": "github", "tool": "search_repositories",

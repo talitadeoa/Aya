@@ -1,0 +1,97 @@
+/* Seasonal garland fixed along the very top of the page. */
+
+.holiday-lights {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 64px;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Header controls stay above the garland; the garland stays above the
+   header's glass background so the bulbs remain visible. */
+.header > :not(.holiday-lights) {
+  position: relative;
+  z-index: 1;
+}
+
+.holiday-lights svg {
+  display: block;
+  width: 100%;
+  height: 64px;
+  overflow: visible;
+}
+
+.holiday-wire {
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent-1) 45%, #2c1a3d);
+  stroke-width: 2;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+
+.holiday-anchor {
+  position: absolute;
+  top: 4px;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #3b254f;
+  border: 1px solid color-mix(in srgb, var(--accent-1) 55%, #fff);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
+.holiday-bulb {
+  position: absolute;
+  width: 7px;
+  height: 11px;
+  transform-origin: 50% 0;
+  border-radius: 50% 50% 46% 46%;
+  background: var(--bulb-color, #ffd166);
+  box-shadow:
+    0 0 7px var(--bulb-color, #ffd166),
+    0 0 16px color-mix(in srgb, var(--bulb-color, #ffd166) 60%, transparent);
+  animation: holiday-bulb-blink 1.15s ease-in-out infinite;
+}
+
+.holiday-bulb::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: #3b254f;
+}
+
+@keyframes holiday-bulb-blink {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.88);
+    filter: brightness(0.8);
+  }
+  42%,
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+    filter: brightness(1.25);
+  }
+}
+
+@media (max-width: 640px) {
+  .holiday-bulb:nth-child(odd) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holiday-bulb {
+    animation: none;
+  }
+}

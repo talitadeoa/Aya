@@ -133,7 +133,9 @@ async def start_run(ctx, *, prompt: str, session_id: str, **options) -> Any:
             level = "warning"
             headline = f"Claude Code falhou: {title}"
         try:
-            await ctx.notifications.create(title=headline, body=note, level=level, source="claude")
+            await ctx.notifications.create(
+                title=headline, body=note, level=level, source="claude", session_id=session_id
+            )
         except Exception:
             log.exception("claude completion notification failed")
 

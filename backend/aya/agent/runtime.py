@@ -23,7 +23,7 @@ from typing import Any
 
 from ..config import STEP_HARD_CAP
 from ..llm.providers import LLMResult
-from ..models import SessionCreate, Task, TaskRunStatus, now_iso
+from ..models import Automation, SessionCreate, Task, TaskRunStatus, now_iso
 from . import claude_tools as claude_tools_mod  # noqa: F401  (registers claude tools)
 from . import tools as tools_mod
 from .prompt import build_live_context, build_system_prompt
@@ -582,6 +582,7 @@ class AgentRuntime:
                     body="O progresso foi preservado. Abra a tarefa para retomar ou orientar a Aya.",
                     level="info",
                     source="task",
+                    session_id=thread_id,
                 )
             else:
                 await ctx.notifications.create(
@@ -589,6 +590,7 @@ class AgentRuntime:
                     body=(result.text or result.error or "")[:280],
                     level="success" if state == "done" else "warning",
                     source="task",
+                    session_id=thread_id,
                 )
             # An interruption is finalised with its own state *before* the
             # supervisor would report `completed`: a stopped run must never
@@ -621,16 +623,53 @@ class AgentRuntime:
         )
         return run
 
-    async def run_sync_prompt(self, *, prompt: str, effort: str = "low", mode: str = "automation") -> str:
-        """One-shot agent call without a persisted run (automation 'llm' actions)."""
-        run = await self.ctx.runs.create(kind="automation", effort=effort)
-        handle = _TaskHandle(self.ctx, run)
-        system = await build_system_prompt(ctx=self.ctx, effort=effort, mode=mode)
-        loop = AgentLoop(ctx=self.ctx, handle=handle, system=system, mode=mode,
-                         tool_ctx=tools_mod.ToolContext(ctx=self.ctx, run_id=run.id, effort=effort))
-        result = await loop.run(prompt)
-        await self.ctx.runs.set_result(run.id, result=result.text, usage={
-            **loop.usage_totals, "cost_usd": round(loop.cost_total, 8)})
+    async def run_sync_prompt(
+        self,
+        *,
+        prompt: str,
+        effort: str = "low",
+        mode: str = "automation",
+        automation: Automation | None = None,
+        telegram_enabled: bool = True,
+    ) -> str:
+        """Persisted one-shot agent call for automation 'llm' actions.
+
+        Automations do not open chat sessions on their own: the result goes to
+        the notification centre (and Telegram) and only becomes a chat when the
+        user clicks "Virar chat" on the notification."""
+        ctx = self.ctx
+        run = await ctx.runs.create(
+            kind="automation",
+            ref_id=automation.id if automation is not None else None,
+            effort=effort,
+            model=ctx.router.model_string(effort),
+        )
+        handle = _TaskHandle(ctx, run)
+        system = await build_system_prompt(ctx=ctx, effort=effort, mode=mode)
+        loop = AgentLoop(
+            ctx=ctx,
+            handle=handle,
+            system=system,
+            mode=mode,
+            tool_ctx=tools_mod.ToolContext(
+                ctx=ctx,
+                run_id=run.id,
+                automation_id=automation.id if automation is not None else None,
+                telegram_enabled=telegram_enabled,
+                effort=effort,
+            ),
+        )
+        try:
+            result = await loop.run(prompt)
+        except Exception as exc:
+            await handle.finish("failed", error=str(exc))
+            raise
+        failed = bool(result.error) and not result.text
+        await handle.finish(
+            "failed" if failed else "completed",
+            result=result.text or None,
+            error=result.error if failed else None,
+        )
         return result.text
 
 

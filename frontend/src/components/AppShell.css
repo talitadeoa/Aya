@@ -82,6 +82,13 @@
   align-items: center;
   gap: 8px;
 }
+.logo-avatar {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 30%;
+  object-fit: cover;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--accent-1) 22%, transparent);
+}
 .logo-word {
   font-family: var(--font-display);
   font-size: 21px;

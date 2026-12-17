@@ -9,6 +9,7 @@ import { Dashboard } from './components/dashboard/Dashboard'
 import { SettingsPanel } from './components/settings/SettingsPanel'
 import { Onboarding } from './components/onboarding/Onboarding'
 import { Logo } from './components/Logo'
+import { HolidaySnow } from './components/chat/HolidaySnow'
 
 /** Boot failure screen; lives inside the provider so it follows the language. */
 function BootError({ detail, onRetry }: { detail: string; onRetry: () => void }) {
@@ -82,6 +83,7 @@ export default function App() {
         }
         renderDashboard={(pane) => <Dashboard paneOverride={pane} />}
       />
+      <HolidaySnow />
     </I18nProvider>
   )
 }
