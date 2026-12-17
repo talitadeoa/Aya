@@ -154,6 +154,7 @@ interface AppState {
 
   markNotificationRead: (id: string) => Promise<void>
   markAllNotificationsRead: () => Promise<void>
+  openNotificationChat: (id: string) => Promise<void>
   refreshTasks: () => Promise<void>
   refreshProjects: () => Promise<void>
 
@@ -536,6 +537,27 @@ export const useApp = create<AppState>((set, get) => ({
     set((state) => ({ notifications: state.notifications.map((n) => ({ ...n, read: 1 })) }))
   },
 
+  openNotificationChat: async (id) => {
+    const { session } = await api.notifications.chat(id)
+    set((state) => {
+      const next: Partial<AppState> = {
+        sessions: [session, ...state.sessions.filter((s) => s.id !== session.id)],
+        notifications: state.notifications.map((n) =>
+          n.id === id ? { ...n, read: 1, session_id: session.id } : n,
+        ),
+        overlayPane: null,
+        mobileTab: 'chat',
+      }
+      // In split view the chat must own a side; otherwise the dock jump
+      // (`navSection: 'chat'`) is enough.
+      if (state.splitMode && state.splitLeft !== 'chat' && state.splitRight !== 'chat') {
+        next.splitRight = 'chat'
+      }
+      return next
+    })
+    await get().selectSession(session.id)
+  },
+
   refreshTasks: async () => {
     const tasks = await api.tasks.list().catch(() => [])
     set({ tasks })
@@ -854,7 +876,13 @@ export const useApp = create<AppState>((set, get) => ({
         } else {
           set((state) => ({
             notifications: state.notifications.map((n) =>
-              n.id === payload.id ? { ...n, read: payload.read ?? 1 } : n,
+              n.id === payload.id
+                ? {
+                    ...n,
+                    ...(payload.read !== undefined ? { read: payload.read } : {}),
+                    ...(payload.session_id !== undefined ? { session_id: payload.session_id } : {}),
+                  }
+                : n,
             ),
           }))
         }

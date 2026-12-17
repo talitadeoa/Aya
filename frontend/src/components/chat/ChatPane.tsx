@@ -22,6 +22,8 @@ import { api } from '../../lib/api'
 import type { Effort, LiveRun, Message } from '../../lib/types'
 import { useI18n } from '../../i18n'
 import { useApp } from '../../store/app'
+import { AVATAR_ICON } from '../Logo'
+import { AyaGreetingAvatar } from './AyaGreetingAvatar'
 import { Markdown } from './Markdown'
 import { resolveGreeting, useGreeting } from './greetings'
 import { VoiceMode } from './VoiceMode'
@@ -277,9 +279,7 @@ export function ChatPane() {
         <div className="chat-thread">
           {messages.length === 0 && !streaming && (
             <div className="chat-empty">
-              <div className="chat-empty-mark">
-                <Sparkles size={22} />
-              </div>
+              <AyaGreetingAvatar />
               <h2 className="display">{resolveGreeting(greeting, userName)}</h2>
             </div>
           )}
@@ -477,7 +477,11 @@ function MessageBubble({
       id={`msg-${message.id}`}
       className={`msg ${isUser ? 'user' : 'aya'}${flash ? ' msg-flash' : ''}`}
     >
-      {!isUser && <div className="msg-avatar"><Sparkles size={13} /></div>}
+      {!isUser && (
+        <div className="msg-avatar">
+          <img src={AVATAR_ICON} alt="" draggable={false} />
+        </div>
+      )}
       <div className="msg-content">
         <div className="msg-body">
           {isUser ? <p className="msg-user-text">{message.content}</p> : <Markdown content={message.content} />}
@@ -538,7 +542,12 @@ function LiveRunBubble({ run, reducedMotion }: { run: LiveRun; reducedMotion: bo
   return (
     <article className="msg aya live">
       <div className="msg-avatar">
-        <Sparkles size={13} className={reducedMotion ? '' : 'breathe'} />
+        <img
+          src={AVATAR_ICON}
+          alt=""
+          draggable={false}
+          className={reducedMotion ? '' : 'breathe'}
+        />
       </div>
       <div className="msg-content">
         {run.tools.length > 0 && (

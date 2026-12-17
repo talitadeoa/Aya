@@ -5,6 +5,13 @@ ids. Voice notes in → transcribed with the same STT service → agent turn →
 reply (by voice when the user sent voice and `reply_with_voice` is on).
 Each Telegram chat maps to a session titled `telegram:<chat_id>` so context is
 shared with web/CLI through the same session store and Second Brain.
+
+Pairing: every sender the bot sees is remembered (`seen` in `status()`), so the
+Settings panel can show "this person messaged the bot, authorize them" instead
+of asking the user to dig a numeric id out of the Telegram app. `detect()`
+waits for the next incoming message (borrowing the poller when it is running,
+or long-polling itself when it is not). An unauthorized sender gets their own
+id back in the refusal, so pairing also works from the phone alone.
 """
 
 from __future__ import annotations
@@ -13,14 +20,33 @@ import asyncio
 import contextlib
 import logging
 import re
+import time
 
 import httpx
 
-from ..models import SessionCreate, dumps
+from ..models import SessionCreate, dumps, now_iso
 
 log = logging.getLogger("aya.telegram")
 
 API = "https://api.telegram.org/bot{token}/{method}"
+
+# Detect() waits this long by default for a message to arrive.
+DETECT_TIMEOUT_S = 25.0
+# How many recent senders are remembered for the Settings panel.
+SEEN_MAX = 12
+SEEN_TTL_S = 24 * 3600
+# An unauthorized sender is told their id at most once per window, so an open
+# bot cannot be used to spam replies.
+NOTICE_INTERVAL_S = 300.0
+
+# Aya fala só português (ver AGENTS.md): a recusa é escrita direto, sem tabela
+# de idiomas. Ela carrega o id de quem escreveu, então a autorização pode ser
+# feita pelo próprio painel ou copiando o número da resposta.
+_REFUSAL = (
+    "Acesso não autorizado. Seu id do Telegram é {user_id} — "
+    "autorize-o em Aya → Configurações → Telegram."
+)
+_REFUSAL_NON_PRIVATE = " Este é um grupo: autorize seu id e fale com o bot no privado."
 
 
 class TelegramService:
@@ -30,38 +56,47 @@ class TelegramService:
         self._background: set[asyncio.Task] = set()
         self._offset = 0
         self._stopped = True
+        # Pairing state: user id -> what we saw of them, with a monotonic `_ts`
+        # so detect() can tell new messages from old ones.
+        self._seen: dict[str, dict] = {}
+        self._noticed: dict[str, float] = {}
+        # Telegram allows one getUpdates consumer per bot; this serialises the
+        # poller and an on-demand detect() call.
+        self._lock = asyncio.Lock()
+
+    # ------------------------------------------------------------ state
+
+    @property
+    def running(self) -> bool:
+        return bool(self._task and not self._task.done())
+
+    def _allowed(self) -> set[str]:
+        raw = self.ctx.settings.get("telegram", {}).get("allowed_user_ids", []) or []
+        return {str(x) for x in raw}
 
     async def status(self) -> dict:
         token = await self.ctx.vault.get("TELEGRAM_BOT_TOKEN")
-        me = None
-        if token:
-            try:
-                async with httpx.AsyncClient(timeout=15) as client:
-                    resp = await client.get(API.format(token=token, method="getMe"))
-                if resp.status_code == 200:
-                    me = resp.json().get("result", {})
-            except httpx.HTTPError:
-                me = None
+        me = await self._me(token) if token else None
         return {
             "configured": bool(token),
-            "running": bool(self._task and not self._task.done()),
+            "running": self.running,
             "bot": (me or {}).get("username"),
             "allowed_user_ids": self.ctx.settings.get("telegram", {}).get("allowed_user_ids", []),
+            "seen": self._senders(),
         }
+
+    # ------------------------------------------------------------ lifecycle
 
     async def start(self) -> dict:
         token = await self.ctx.vault.get("TELEGRAM_BOT_TOKEN")
         if not token:
             raise ValueError("TELEGRAM_BOT_TOKEN is not configured")
-        if self._task and not self._task.done():
+        if self.running:
             return await self.status()
-        me = None
-        async with httpx.AsyncClient(timeout=15) as client:
-            resp = await client.get(API.format(token=token, method="getMe"))
-        if resp.status_code != 200:
-            raise ValueError(f"Telegram rejected the token: {resp.text[:120]}")
-        me = resp.json().get("result", {})
-        if not self.ctx.settings.get("telegram", {}).get("allowed_user_ids"):
+        me = await self._me(token)
+        if me is None:
+            raise ValueError("Telegram rejected the token. Check it with @BotFather and paste it again.")
+        if not self._allowed():
             log.warning("telegram running with an empty allow-list; the first sender will be refused")
         self._stopped = False
         self._task = asyncio.create_task(self._poll(token), name="aya:telegram")
@@ -76,6 +111,87 @@ class TelegramService:
                 await self._task
             self._task = None
         self.ctx.bus.publish("telegram.status", {"running": False})
+
+    # ------------------------------------------------------------ pairing
+
+    async def detect(self, timeout_s: float = DETECT_TIMEOUT_S) -> dict:
+        """Wait for the next message to the bot and return the refreshed status.
+
+        When the bot is running the poller is the only getUpdates consumer, so
+        we just watch the senders it records. When it is not, we drain any
+        backlog and long-poll ourselves; the offset keeps the next start from
+        replaying messages consumed here.
+        """
+        token = await self.ctx.vault.get("TELEGRAM_BOT_TOKEN")
+        if not token:
+            raise ValueError("TELEGRAM_BOT_TOKEN is not configured")
+        timeout_s = max(0.0, min(float(timeout_s), 60.0))
+        deadline = time.monotonic() + timeout_s
+        started = time.monotonic()
+
+        if self.running:
+            while not self._fresh_since(started) and time.monotonic() < deadline:
+                await asyncio.sleep(0.4)
+            return await self.status()
+
+        async with httpx.AsyncClient(timeout=max(20.0, timeout_s + 15)) as client:
+            # Drop the backlog: an old message should not be replayed as if it
+            # had just arrived.
+            await self._drain(client, token)
+            while time.monotonic() < deadline:
+                remaining = deadline - time.monotonic()
+                updates = await self._updates(client, token, timeout=min(20.0, remaining))
+                for update in updates:
+                    message = update.get("message")
+                    if message:
+                        self._record(message)
+                if self._fresh_since(started):
+                    break
+        return await self.status()
+
+    def _fresh_since(self, started: float) -> bool:
+        return any(entry["_ts"] >= started for entry in self._seen.values())
+
+    def _record(self, message: dict) -> None:
+        sender = message.get("from") or {}
+        user_id = str(sender.get("id") or "")
+        if not user_id:
+            return
+        chat = message.get("chat") or {}
+        now = time.monotonic()
+        self._seen[user_id] = {
+            "user_id": user_id,
+            "username": sender.get("username") or "",
+            "name": " ".join(
+                part for part in (sender.get("first_name"), sender.get("last_name")) if part
+            ),
+            "chat_id": str(chat.get("id") or ""),
+            "chat_type": chat.get("type") or "",
+            "chat_title": chat.get("title") or "",
+            "seen_at": now_iso(),
+            "_ts": now,
+        }
+        self._prune()
+
+    def _prune(self) -> None:
+        cutoff = time.monotonic() - SEEN_TTL_S
+        for user_id in [key for key, entry in self._seen.items() if entry["_ts"] < cutoff]:
+            self._seen.pop(user_id, None)
+        if len(self._seen) > SEEN_MAX:
+            oldest = sorted(self._seen, key=lambda key: self._seen[key]["_ts"])
+            for user_id in oldest[: len(self._seen) - SEEN_MAX]:
+                self._seen.pop(user_id, None)
+
+    def _senders(self) -> list[dict]:
+        allowed = self._allowed()
+        out = []
+        for entry in sorted(self._seen.values(), key=lambda item: item["_ts"], reverse=True):
+            row = {key: value for key, value in entry.items() if not key.startswith("_")}
+            row["authorized"] = entry["user_id"] in allowed
+            out.append(row)
+        return out
+
+    # ------------------------------------------------------------ messaging
 
     async def send(self, chat_id: int | str, text: str) -> None:
         token = await self.ctx.vault.get("TELEGRAM_BOT_TOKEN")
@@ -109,14 +225,10 @@ class TelegramService:
         token = await self.ctx.vault.get("TELEGRAM_BOT_TOKEN")
         if not token:
             return
-        targets = await self._chat_ids()
+        targets = sorted(self._allowed())
         icon = {"info": "💭", "success": "✓", "warning": "⚠", "error": "✕"}.get(level, "•")
         for chat_id in targets[:5]:
             await self.send(chat_id, f"{icon} *{title}*\n{body}")
-
-    async def _chat_ids(self) -> list[str]:
-        allowed = self.ctx.settings.get("telegram", {}).get("allowed_user_ids", [])
-        return [str(x) for x in allowed]
 
     # ------------------------------------------------------------ polling
 
@@ -125,17 +237,11 @@ class TelegramService:
         async with httpx.AsyncClient(timeout=70) as client:
             while not self._stopped:
                 try:
-                    resp = await client.get(
-                        API.format(token=token, method="getUpdates"),
-                        params={"offset": self._offset, "timeout": 50, "allowed_updates": dumps(["message"])},
-                    )
-                    if resp.status_code != 200:
-                        await asyncio.sleep(5)
-                        continue
-                    for update in resp.json().get("result", []):
-                        self._offset = max(self._offset, int(update["update_id"]) + 1)
+                    updates = await self._updates(client, token, timeout=50.0)
+                    for update in updates:
                         message = update.get("message")
                         if message:
+                            self._record(message)
                             task = asyncio.create_task(self._handle(token, message))
                             self._background.add(task)
                             task.add_done_callback(self._background.discard)
@@ -148,10 +254,10 @@ class TelegramService:
     async def _handle(self, token: str, message: dict) -> None:
         chat_id = message["chat"]["id"]
         user_id = str((message.get("from") or {}).get("id", ""))
-        allowed = {str(x) for x in self.ctx.settings.get("telegram", {}).get("allowed_user_ids", [])}
-        if not allowed or user_id not in allowed:
-            await self.send(chat_id, "Acesso não autorizado. Adicione seu id em Configurações → Telegram.")
-            log.warning("telegram: refused user %s (allowed: %s)", user_id, sorted(allowed))
+        self._record(message)
+        if not self._allowed() or user_id not in self._allowed():
+            log.warning("telegram: refused user %s (allowed: %s)", user_id, sorted(self._allowed()))
+            await self._refuse(chat_id, user_id, message)
             return
 
         text = message.get("text") or ""
@@ -202,6 +308,77 @@ class TelegramService:
         if not sent_voice:
             footer = f"\n\n{transcript_note}" if transcript_note else ""
             await self.send(chat_id, reply + footer)
+
+    async def _refuse(self, chat_id: int, user_id: str, message: dict) -> None:
+        """Tell an unknown sender their own id (rate-limited), so pairing works
+        from the phone: message the bot, receive the id, add it in Settings."""
+        now = time.monotonic()
+        if now - self._noticed.get(user_id, 0.0) < NOTICE_INTERVAL_S:
+            return
+        self._noticed[user_id] = now
+        text = _REFUSAL.format(user_id=user_id)
+        if (message.get("chat") or {}).get("type") not in (None, "private"):
+            text += _REFUSAL_NON_PRIVATE
+        await self.send(chat_id, text)
+
+    # ------------------------------------------------------------ Telegram API
+
+    async def _api(
+        self, client: httpx.AsyncClient, token: str, method: str, params: dict | None = None
+    ) -> dict:
+        resp = await client.get(API.format(token=token, method=method), params=params or {})
+        if resp.status_code == 200:
+            return resp.json()
+        detail = ""
+        with contextlib.suppress(ValueError):
+            detail = str(resp.json().get("description") or "")
+        if resp.status_code in (401, 404):
+            raise ValueError("Telegram rejected the bot token. Check it with @BotFather and paste it again.")
+        if resp.status_code == 409:
+            raise ValueError(
+                "Telegram refused long polling (another bot instance or a webhook is using this token): "
+                + (detail or "conflict")
+            )
+        raise ValueError(f"Telegram API error {resp.status_code}: {detail or 'unknown error'}")
+
+    async def _me(self, token: str) -> dict | None:
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                return (await self._api(client, token, "getMe")).get("result") or None
+        except (httpx.HTTPError, ValueError):
+            return None
+
+    async def _updates(self, client: httpx.AsyncClient, token: str, *, timeout: float) -> list[dict]:
+        """One getUpdates call; advances `_offset` and serialises consumers."""
+        async with self._lock:
+            body = await self._api(
+                client,
+                token,
+                "getUpdates",
+                {
+                    "offset": self._offset,
+                    "timeout": max(0, int(timeout)),
+                    "allowed_updates": dumps(["message"]),
+                },
+            )
+        updates = body.get("result") or []
+        for update in updates:
+            self._offset = max(self._offset, int(update["update_id"]) + 1)
+        return updates
+
+    async def _drain(self, client: httpx.AsyncClient, token: str) -> None:
+        """Acknowledge updates already waiting so detection only sees new ones."""
+        async with self._lock:
+            body = await self._api(client, token, "getUpdates", {"offset": -1, "timeout": 0})
+            updates = body.get("result") or []
+            if updates:
+                self._offset = max(self._offset, max(int(u["update_id"]) for u in updates) + 1)
+                await self._api(
+                    client,
+                    token,
+                    "getUpdates",
+                    {"offset": self._offset, "timeout": 0},
+                )
 
     async def _collect(self, queue: asyncio.Queue) -> str:
         chunks: list[str] = []

@@ -1,9 +1,24 @@
-// Notifications list: level-tinted icons, unread emphasis, mark-read on click.
+// Notifications list: level-tinted icons, unread emphasis, mark-read on click
+// and expandable full text (long digests are clamped in the preview).
 
+import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertTriangle, ArrowLeft, Bell, BellRing, Check, CheckCheck, Info, XCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Bell,
+  BellRing,
+  Check,
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
+  Info,
+  MessageSquare,
+  XCircle,
+} from 'lucide-react'
 import { useApp } from '../../store/app'
 import { useI18n } from '../../i18n'
+import { Markdown } from '../chat/Markdown'
 import type { Notification } from '../../lib/types'
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string
@@ -42,7 +57,27 @@ export function NotificationsPane({ onBack }: { onBack?: () => void }) {
   const notifications = useApp((s) => s.notifications)
   const markRead = useApp((s) => s.markNotificationRead)
   const markAllRead = useApp((s) => s.markAllNotificationsRead)
+  const openNotificationChat = useApp((s) => s.openNotificationChat)
   const unread = notifications.filter((note) => !note.read).length
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const [openingId, setOpeningId] = useState<string | null>(null)
+
+  const openChat = async (id: string) => {
+    setOpeningId(id)
+    try {
+      await openNotificationChat(id)
+    } finally {
+      setOpeningId(null)
+    }
+  }
+
+  const toggleExpanded = (id: string) =>
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
 
   return (
     <div className="dash-pane notifications-pane">
@@ -77,43 +112,80 @@ export function NotificationsPane({ onBack }: { onBack?: () => void }) {
       ) : (
         <ul className="notification-list">
           <AnimatePresence initial={false}>
-            {notifications.map((note) => (
-              <motion.li
-                key={note.id}
-                layout
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className={`notification-row${note.read ? '' : ' unread'} level-${note.level}`}
-              >
-                <button
-                  type="button"
-                  className="notification-btn"
-                  onClick={() => {
-                    if (!note.read) void markRead(note.id).catch(() => {})
-                  }}
-                  aria-label={note.read ? note.title : t('dash:notifications.markRead')}
+            {notifications.map((note) => {
+              const isOpen = expanded.has(note.id)
+              return (
+                <motion.li
+                  key={note.id}
+                  layout
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className={`notification-row${note.read ? '' : ' unread'} level-${note.level}${isOpen ? ' expanded' : ''}`}
                 >
-                  <span className="notification-icon">
-                    <LevelIcon level={note.level} />
-                  </span>
-                  <span className="notification-main">
-                    <span className="notification-top">
-                      <span className="notification-title">{note.title}</span>
-                      {!note.read && <span className="unread-pip" aria-hidden />}
+                  <button
+                    type="button"
+                    className="notification-btn"
+                    onClick={() => {
+                      if (!note.read) void markRead(note.id).catch(() => {})
+                      if (note.body) toggleExpanded(note.id)
+                    }}
+                    aria-label={note.read ? note.title : t('dash:notifications.markRead')}
+                    aria-expanded={note.body ? isOpen : undefined}
+                  >
+                    <span className="notification-icon">
+                      <LevelIcon level={note.level} />
                     </span>
-                    {note.body && <span className="notification-body">{note.body}</span>}
-                    <span className="notification-meta">
-                      <span className="notification-source">{note.source}</span>
-                      <span>{timeAgo(note.created_at, t)}</span>
-                      {note.source === 'proactive' && (
-                        <span className="chip accent">{t('dash:notifications.proactive')}</span>
+                    <span className="notification-main">
+                      <span className="notification-top">
+                        <span className="notification-title">{note.title}</span>
+                        {!note.read && <span className="unread-pip" aria-hidden />}
+                      </span>
+                      {note.body && !isOpen && (
+                        <span className="notification-body">{note.body}</span>
                       )}
+                      <span className="notification-meta">
+                        <span className="notification-source">{note.source}</span>
+                        <span>{timeAgo(note.created_at, t)}</span>
+                        {note.source === 'proactive' && (
+                          <span className="chip accent">{t('dash:notifications.proactive')}</span>
+                        )}
+                        {note.body && (
+                          <span className="notification-toggle">
+                            {isOpen
+                              ? t('dash:notifications.collapse')
+                              : t('dash:notifications.expand')}
+                            {isOpen ? (
+                              <ChevronUp size={12} aria-hidden />
+                            ) : (
+                              <ChevronDown size={12} aria-hidden />
+                            )}
+                          </span>
+                        )}
+                      </span>
                     </span>
-                  </span>
-                </button>
-              </motion.li>
-            ))}
+                  </button>
+                  {isOpen && note.body && (
+                    <div className="notification-full">
+                      <Markdown content={note.body} />
+                    </div>
+                  )}
+                  <div className="notification-actions">
+                    <button
+                      type="button"
+                      className="notification-chat-btn"
+                      disabled={openingId === note.id}
+                      onClick={() => void openChat(note.id).catch(() => {})}
+                    >
+                      <MessageSquare size={12} aria-hidden />
+                      {note.session_id
+                        ? t('dash:notifications.openChat')
+                        : t('dash:notifications.turnIntoChat')}
+                    </button>
+                  </div>
+                </motion.li>
+              )
+            })}
           </AnimatePresence>
         </ul>
       )}

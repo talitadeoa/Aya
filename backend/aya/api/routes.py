@@ -765,6 +765,32 @@ def router(ctx) -> APIRouter:
         await ctx.notifications.mark_all_read()
         return {"ok": True}
 
+    @r.post("/notifications/{notification_id}/chat")
+    async def notification_to_chat(notification_id: str):
+        """Open the session behind a notification, or turn the notice into one.
+
+        Notifications without a backing chat (deterministic `notify` actions,
+        proactive cards, old records) become a new session whose first Aya
+        message is the notification body, linked back to the card."""
+        note = await ctx.notifications.get(notification_id)
+        if note is None:
+            raise HTTPException(404, "notification not found")
+        session = await ctx.sessions.get(note.session_id) if note.session_id else None
+        if session is None:
+            title = (note.title or "Notificação").strip()[:200] or "Notificação"
+            session = await ctx.sessions.create(SessionCreate(title=title))
+            await ctx.sessions.add_message(
+                session.id,
+                "assistant",
+                note.body or note.title,
+                meta={"kind": "notification", "notification_id": note.id, "source": note.source},
+            )
+            await ctx.notifications.link_session(note.id, session.id)
+        if not note.read:
+            await ctx.notifications.mark_read(note.id)
+        fresh = await ctx.sessions.get(session.id)
+        return {"session_id": session.id, "session": (fresh or session).model_dump()}
+
     # ------------------------------------------------------------ voice
 
     @r.get("/voice/config")
@@ -813,6 +839,15 @@ def router(ctx) -> APIRouter:
     async def telegram_stop():
         await ctx.telegram.stop()
         return await ctx.telegram.status()
+
+    @r.post("/telegram/detect")
+    async def telegram_detect(payload: dict = Body(default={})):
+        """Wait for the next message to the bot, so the panel can learn who is
+        talking to it without the user having to find a numeric id by hand."""
+        try:
+            return await ctx.telegram.detect(timeout_s=float(payload.get("timeout_s") or 25))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from exc
 
     # ------------------------------------------------------------ translate
 

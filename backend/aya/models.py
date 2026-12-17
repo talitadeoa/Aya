@@ -302,6 +302,7 @@ class Notification(BaseModel):
     level: Literal["info", "success", "warning", "error"] = "info"
     source: str = "aya"
     read: int = 0
+    session_id: str | None = None
     created_at: str
 
 

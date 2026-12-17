@@ -31,8 +31,12 @@ class ToolContext:
     session_id: str | None = None
     run_id: str | None = None
     project_id: str | None = None
+    automation_id: str | None = None
     effort: str = "medium"
     agent_name: str = "aya"
+    # Automation specs can opt out with `"telegram": false`; mirrors the action
+    # paths (`notify`, `llm` with notify_if_signal) for tool-issued notices.
+    telegram_enabled: bool = True
     emit: Callable[[str, dict], Any] | None = None
 
     def workspace(self, project_id: str | None = None) -> Path:
@@ -134,14 +138,23 @@ async def api_defs_async(mode: str, tctx: ToolContext | None = None) -> list[dic
     integrations = getattr(tctx.ctx, "integrations", None)
     if integrations is None:
         return defs
+    # Two saved servers may share a name (the same agenda added twice, say), and
+    # they then publish identical `mcp__<server>__<tool>` names. Providers reject
+    # a tool list with repeated function names (opendesign answers 400
+    # upstream_error), which used to break every chat turn. First definition wins.
+    seen = {d["name"] for d in defs}
     try:
         for tool_info in await integrations.tools_for_prompt():
+            name = tool_info["qualified"]
+            if name in seen:
+                continue
+            seen.add(name)
             schema = tool_info["input_schema"]
             if not isinstance(schema, dict) or schema.get("type") != "object":
                 schema = {"type": "object", "properties": {}}
             defs.append(
                 {
-                    "name": tool_info["qualified"],
+                    "name": name,
                     "description": tool_info["description"],
                     "input_schema": schema,
                 }
@@ -904,8 +917,21 @@ async def read_memory_note(args: dict, tctx: ToolContext):
 )
 async def notify(args: dict, tctx: ToolContext):
     note = await tctx.ctx.notifications.create(
-        title=args["title"], body=args.get("body", ""), level=args.get("level", "info"), source="aya"
+        title=args["title"],
+        body=args.get("body", ""),
+        level=args.get("level", "info"),
+        source="automation" if tctx.automation_id else "aya",
+        session_id=tctx.session_id,
     )
+    if tctx.telegram_enabled:
+        telegram = getattr(tctx.ctx, "telegram", None)
+        if telegram is not None:
+            try:
+                await telegram.broadcast(title=note.title, body=note.body, level=note.level)
+            except Exception:
+                # The in-app notification already exists; a Telegram outage
+                # must never fail the tool call or the automation run.
+                log.warning("notify: telegram push failed", exc_info=True)
     return {"notification_id": note.id}
 
 

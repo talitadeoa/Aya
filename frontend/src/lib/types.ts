@@ -201,6 +201,7 @@ export interface Notification {
   level: 'info' | 'success' | 'warning' | 'error'
   source: string
   read: number
+  session_id?: string | null
   created_at: string
 }
 
@@ -397,11 +398,23 @@ export interface OnboardingStatus {
   has_any_provider: boolean
 }
 
+export interface TelegramSender {
+  user_id: string
+  username: string
+  name: string
+  chat_id: string
+  chat_type: string
+  chat_title: string
+  seen_at: string
+  authorized: boolean
+}
+
 export interface TelegramStatus {
   configured: boolean
   running: boolean
   bot: string | null
   allowed_user_ids: Array<number | string>
+  seen: TelegramSender[]
 }
 
 export interface SubagentInfo {

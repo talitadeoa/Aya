@@ -247,6 +247,8 @@ export const api = {
     list: (unread = false) => get<Notification[]>(`/notifications${unread ? '?unread=true' : ''}`),
     read: (id: string) => post<{ ok: boolean }>(`/notifications/${id}/read`),
     readAll: () => post<{ ok: boolean }>('/notifications/read-all'),
+    chat: (id: string) =>
+      post<{ session_id: string; session: Session }>(`/notifications/${id}/chat`),
   },
 
   voice: {
@@ -273,6 +275,7 @@ export const api = {
     status: () => get<TelegramStatus>('/telegram/status'),
     start: () => post<TelegramStatus>('/telegram/start'),
     stop: () => post<TelegramStatus>('/telegram/stop'),
+    detect: (timeout_s?: number) => post<TelegramStatus>('/telegram/detect', { timeout_s }),
   },
 
   translate: (text: string, target: string) =>

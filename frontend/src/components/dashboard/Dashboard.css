@@ -360,6 +360,25 @@
 
 .overview-head {
   padding-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.overview-head-copy {
+  min-width: 0;
+}
+
+.overview-head .aya-greeting-avatar {
+  flex-shrink: 0;
+  width: 128px;
+  height: 112px;
+}
+
+.overview-head .aya-greeting-avatar.festive {
+  width: 154px;
+  height: 135px;
 }
 
 .overview-greeting {
@@ -2313,10 +2332,76 @@
   font-size: var(--text-xs);
   color: var(--text-secondary);
   line-height: 1.5;
+  white-space: pre-wrap;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.notification-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--accent-1);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.notification-full {
+  padding: 12px 15px 14px 55px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+}
+
+.notification-full .md {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.notification-full .md > :first-child {
+  margin-top: 0;
+}
+
+.notification-full .md > :last-child {
+  margin-bottom: 0;
+}
+
+.notification-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 15px 9px 55px;
+}
+
+.notification-row.expanded .notification-actions {
+  padding-top: 0;
+}
+
+.notification-chat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: color var(--duration-fast), border-color var(--duration-fast), background var(--duration-fast);
+}
+
+.notification-chat-btn:hover:not(:disabled) {
+  color: var(--accent-1);
+  border-color: color-mix(in srgb, var(--accent-1) 35%, var(--border));
+  background: var(--bg-hover);
+}
+
+.notification-chat-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .notification-meta {
@@ -2648,6 +2733,16 @@
 @container dash (max-width: 520px) {
   .overview-greeting {
     font-size: var(--text-2xl);
+  }
+
+  .overview-head .aya-greeting-avatar {
+    width: 104px;
+    height: 91px;
+  }
+
+  .overview-head .aya-greeting-avatar.festive {
+    width: 126px;
+    height: 110px;
   }
 
   .dash-content {

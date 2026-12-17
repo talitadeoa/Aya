@@ -18,7 +18,7 @@ def _env(name: str) -> str | None:
 class Config:
     data_dir: Path = field(default_factory=lambda: Path(_env("AYA_DATA_DIR") or REPO_ROOT / "data"))
     host: str = field(default_factory=lambda: _env("AYA_HOST") or "127.0.0.1")
-    port: int = field(default_factory=lambda: int(_env("AYA_PORT") or "8765"))
+    port: int = field(default_factory=lambda: int(_env("AYA_PORT") or "8888"))
     frontend_dir: Path = field(default_factory=lambda: REPO_ROOT / "frontend" / "dist")
 
     @property

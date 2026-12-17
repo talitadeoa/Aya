@@ -15,6 +15,20 @@ Telegram ─┘         │
                     └── Voice (STT/TTS) + Subagents
 ```
 
+## Prints
+
+**Chat**
+
+| Tela inicial | Conversa |
+| --- | --- |
+| ![Tela inicial do chat com a Aya](assets/screenshots/chat.png) | ![Conversa com resposta, plano e validação](assets/screenshots/conversation.png) |
+
+**Dashboard**
+
+| Visão geral | Automações |
+| --- | --- |
+| ![Dashboard de visão geral](assets/screenshots/overview.png) | ![Agenda semanal de automações](assets/screenshots/automations.png) |
+
 ## Requisitos
 
 - Python 3.11+ (testado com 3.12)
@@ -27,7 +41,7 @@ Telegram ─┘         │
 cd backend
 python3.12 -m venv .venv
 ./.venv/bin/pip install -e ".[dev,voice]"   # [voice] = STT local sem chave
-./.venv/bin/aya serve            # http://127.0.0.1:8765
+./.venv/bin/aya serve            # http://127.0.0.1:8888
 
 # 2. frontend (dev)
 cd frontend

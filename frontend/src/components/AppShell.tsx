@@ -19,6 +19,7 @@ import { DOCK_SECTIONS, useApp, type NavSection } from '../store/app'
 import { SplitPane } from './SplitPane'
 import { SECTION_META, SplitPicker, applySplitPick, type SplitSide as SplitSideName } from './SplitPicker'
 import { Logo } from './Logo'
+import { HolidayLights } from './chat/HolidayLights'
 import { SessionsSearch, isSearchShortcut } from './SessionsSearch'
 import { LANGUAGES, useI18n } from '../i18n'
 
@@ -614,6 +615,7 @@ export function HeaderBar({ right }: { right?: React.ReactNode }) {
   const isMobile = useMediaQuery('(max-width: 900px)')
   return (
     <>
+      <HolidayLights />
       <div className="header-left">
         {isMobile && <Logo size={26} withWordmark={false} />}
         <SessionsMenu />
